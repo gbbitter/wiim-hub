@@ -94,9 +94,9 @@ interface ReleaseItem {
 const RSS_FEEDS = [
   // International - Indie/Alternative focused
   {
- //   url: "https://pitchfork.com/feed/feed-album-reviews/rss",
- //   source: "Pitchfork",
-//  region: "INT",
+    url: "https://pitchfork.com/feed/feed-album-reviews/rss",
+   source: "Pitchfork",
+  region: "INT",
   },
   {
     url: "https://www.stereogum.com/category/music/feed/",
