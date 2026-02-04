@@ -109,9 +109,9 @@ const RSS_FEEDS = [
     region: "INT",
   },
   {
-   // url: "https://drownedinsound.com/feed",
-   // source: "Drowned In Sound",
-   // region: "INT",
+    url: "https://post-punk.com/feed/",
+    source: "Post-Punk",
+    region: "INT",
   },
   {
    // url: "https://www.thelineofbestfit.com/feed",
