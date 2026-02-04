@@ -119,14 +119,14 @@ const RSS_FEEDS = [
   //  region: "INT",
   },
   {
-    url: "https://diymag.com/feed",
-    source: "DIY Magazine",
-    region: "INT",
+//    url: "https://diymag.com/feed",
+//    source: "DIY Magazine",
+//    region: "INT",
   },
   {
-    url: "https://www.clashmusic.com/feed/",
-    source: "Clash Magazine",
-    region: "INT",
+ //   url: "https://www.clashmusic.com/feed/",
+ //   source: "Clash Magazine",
+ //   region: "INT",
   },
   {
   //  url: "https://www.loudersound.com/feeds/all",
@@ -175,9 +175,9 @@ const RSS_FEEDS = [
     region: "NL",
   },
   {
-    url: "https://www.written-in-music.nl/feed/",
-    source: "Written in Music",
-    region: "NL",
+ //   url: "https://www.written-in-music.nl/feed/",
+ //   source: "Written in Music",
+  //  region: "NL",
   },
   // Belgium
   {
@@ -186,14 +186,14 @@ const RSS_FEEDS = [
     region: "BE",
   },
   {
-    url: "https://luminousdash.be/feed/",
-    source: "Luminous Dash",
-    region: "BE",
+  //  url: "https://luminousdash.be/feed/",
+  //  source: "Luminous Dash",
+  //  region: "BE",
   },
   {
-    url: "https://www.peek-a-boo-magazine.be/feed/",
-    source: "Peek-A-Boo",
-    region: "BE",
+//    url: "https://www.peek-a-boo-magazine.be/feed/",
+ //   source: "Peek-A-Boo",
+ //   region: "BE",
   },
 ];
 
