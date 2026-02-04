@@ -94,9 +94,9 @@ interface ReleaseItem {
 const RSS_FEEDS = [
   // International - Indie/Alternative focused
   {
-    url: "https://pitchfork.com/feed/feed-album-reviews/rss",
-    source: "Pitchfork",
-    region: "INT",
+ //   url: "https://pitchfork.com/feed/feed-album-reviews/rss",
+ //   source: "Pitchfork",
+//  region: "INT",
   },
   {
     url: "https://www.stereogum.com/feed/",
@@ -104,19 +104,19 @@ const RSS_FEEDS = [
     region: "INT",
   },
   {
-    url: "https://www.brooklynvegan.com/feed/",
-    source: "BrooklynVegan",
+    url: "https://www.indieisnotagenre.com/feed/",
+    source: "IndieIsNotAGenre",
     region: "INT",
   },
   {
-    url: "https://drownedinsound.com/feed",
-    source: "Drowned In Sound",
-    region: "INT",
+   // url: "https://drownedinsound.com/feed",
+   // source: "Drowned In Sound",
+   // region: "INT",
   },
   {
-    url: "https://www.thelineofbestfit.com/feed",
-    source: "Line of Best Fit",
-    region: "INT",
+   // url: "https://www.thelineofbestfit.com/feed",
+  //  source: "Line of Best Fit",
+  //  region: "INT",
   },
   {
     url: "https://diymag.com/feed",
@@ -129,29 +129,29 @@ const RSS_FEEDS = [
     region: "INT",
   },
   {
-    url: "https://www.loudersound.com/feeds/all",
-    source: "Louder Sound",
-    region: "INT",
+  //  url: "https://www.loudersound.com/feeds/all",
+  //  source: "Louder Sound",
+  //  region: "INT",
   },
   {
-    url: "https://consequenceofsound.net/feed/",
-    source: "Consequence",
-    region: "INT",
+  //  url: "https://consequenceofsound.net/feed/",
+   // source: "Consequence",
+  //  region: "INT",
   },
   {
-    url: "https://thequietus.com/feed",
-    source: "The Quietus",
-    region: "INT",
+  //  url: "https://thequietus.com/feed",
+ //  source: "The Quietus",
+  //  region: "INT",
   },
   {
-    url: "https://www.nme.com/feed",
-    source: "NME",
-    region: "INT",
+ //   url: "https://www.nme.com/feed",
+ //   source: "NME",
+ //   region: "INT",
   },
   {
-    url: "https://exclaim.ca/music/feed",
-    source: "Exclaim!",
-    region: "INT",
+ //   url: "https://exclaim.ca/music/feed",
+//    source: "Exclaim!",
+//    region: "INT",
   },
   // Netherlands
   {
