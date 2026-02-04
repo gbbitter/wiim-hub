@@ -99,24 +99,24 @@ const RSS_FEEDS = [
 //  region: "INT",
   },
   {
-    url: "https://www.stereogum.com/feed/",
+    url: "https://www.stereogum.com/category/music/feed/",
     source: "Stereogum",
     region: "INT",
   },
   {
-    url: "https://www.indieisnotagenre.com/feed/",
+    url: "https://www.indieisnotagenre.com/music/feed/",
     source: "IndieIsNotAGenre",
     region: "INT",
   },
   {
-    url: "https://post-punk.com/feed/",
+    url: "https://post-punk.com/category/music/feed/",
     source: "Post-Punk",
     region: "INT",
   },
   {
-   // url: "https://www.thelineofbestfit.com/feed",
-  //  source: "Line of Best Fit",
-  //  region: "INT",
+    url: "https://www.brooklynvegan.com/category/new-music/feed/",
+    source: "Brookly Vegan",
+    region: "INT",
   },
   {
 //    url: "https://diymag.com/feed",
@@ -160,7 +160,7 @@ const RSS_FEEDS = [
     region: "NL",
   },
   {
-    url: "https://www.oor.nl/feed/",
+    url: "https://oor.nl/music/feed/",
     source: "OOR",
     region: "NL",
   },
@@ -170,9 +170,9 @@ const RSS_FEEDS = [
     region: "NL",
   },
   {
-    url: "https://www.kindamuzik.net/feed/",
-    source: "KindaMuzik",
-    region: "NL",
+//    url: "https://www.kindamuzik.net/feed/",
+//    source: "KindaMuzik",
+//    region: "NL",
   },
   {
  //   url: "https://www.written-in-music.nl/feed/",
