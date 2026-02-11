@@ -94,9 +94,9 @@ interface ReleaseItem {
 const RSS_FEEDS = [
   // International - Indie/Alternative focused
     {
-//    url: "https://www.musicbutler.io/users/feeds/299d17cc-fb7e-4ad2-8a56-a2068151681a/",
-//   source: "Music Butler",
-//  region: "INT",
+    url: "https://www.musicbutler.io/users/feeds/299d17cc-fb7e-4ad2-8a56-a2068151681a/",
+   source: "Music Butler",
+  region: "INT",
   },
   {
  //   url: "https://pitchfork.com/feed/feed-album-reviews/rss",
