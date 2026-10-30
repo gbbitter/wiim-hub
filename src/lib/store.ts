@@ -58,7 +58,7 @@ export interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   // In de browser/op iPhone kan de app de WiiM niet rechtstreeks bereiken.
   output: isNative ? 'wiim' : 'phone',
-  updateUrl: 'https://wiim-hub.vercel.app',
+  updateUrl: 'https://radio.gijsbitter.nl',
   wiimHost: '192.168.2.132',
   spotifyClientId: '',
 };

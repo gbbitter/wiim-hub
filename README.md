@@ -24,7 +24,7 @@ iPhone gebruik je de app via de browser.
 
 1. Ga naar [vercel.com/new](https://vercel.com/new) en importeer de repository `gbbitter/wiim-hub`.
 2. Vercel herkent de instellingen zelf (`vercel.json`). Kies **Deploy**.
-3. Staat de site niet op `https://wiim-hub.vercel.app`? Vul het echte adres in de app in bij
+3. Staat de site niet op `https://radio.gijsbitter.nl`? Vul het echte adres in de app in bij
    *Instellingen → App bijwerken → Update-adres*.
 
 Daarna bouwt Vercel bij elke push automatisch een nieuwe versie.
@@ -44,7 +44,7 @@ naar de WiiM sturen.
 1. Ga naar [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) en maak een app aan.
 2. Redirect URI's:
    - `nl.gijsbitter.wiimhub://callback` (Android-app)
-   - het Vercel-adres met een `/` erachter, bijv. `https://wiim-hub.vercel.app/` (iPhone/browser)
+   - het Vercel-adres met een `/` erachter, bijv. `https://radio.gijsbitter.nl/` (iPhone/browser)
 3. Vink **Web API** aan en sla op.
 4. Plak de **Client ID** in de app bij *Instellingen → Spotify* en tik op *Inloggen bij Spotify*.
    Het client secret is niet nodig.
