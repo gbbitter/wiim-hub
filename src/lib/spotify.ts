@@ -8,20 +8,28 @@ import { store } from './store';
  * Afspelen gaat via Spotify Connect: Spotify stuurt de muziek rechtstreeks
  * naar de WiiM, de telefoon is alleen de afstandsbediening.
  *
- * Let op: gebruikt de endpoints van na de wijzigingen van februari 2026
- * (POST /me/playlists, /playlists/{id}/items, search-limit max 10).
+ * Gebruikt de endpoints van na de wijzigingen van februari 2026:
+ * POST /me/playlists, /playlists/{id}/items, /me/library (uris als query),
+ * search-limit max 10. Browse-endpoints (genres, nieuwe releases,
+ * top-tracks van artiesten) bestaan niet meer voor eigen apps.
  */
 
 const NATIVE_REDIRECT = 'nl.gijsbitter.wiimhub://callback';
-const SCOPES = [
+const SCOPE_LIST = [
   'user-read-playback-state',
   'user-modify-playback-state',
   'user-read-currently-playing',
+  'user-read-recently-played',
+  'user-top-read',
+  'user-follow-read',
+  'user-library-read',
+  'user-library-modify',
   'playlist-read-private',
   'playlist-read-collaborative',
   'playlist-modify-private',
   'playlist-modify-public',
-].join(' ');
+];
+const SCOPES = SCOPE_LIST.join(' ');
 
 const API = 'https://api.spotify.com/v1';
 export const HEARD_PLAYLIST_NAME = 'Gehoord op de radio';
@@ -30,6 +38,7 @@ interface Tokens {
   access: string;
   refresh: string;
   expires: number; // epoch ms
+  scope?: string;
 }
 
 export function redirectUri() {
@@ -58,6 +67,14 @@ export function isLoggedIn() {
   return tokens() !== null;
 }
 
+/** Ingelogd met een oudere versie die minder rechten vroeg? Dan opnieuw inloggen. */
+export function needsReauth() {
+  const t = tokens();
+  if (!t) return false;
+  const granted = new Set((t.scope ?? '').split(' '));
+  return SCOPE_LIST.some((s) => !granted.has(s));
+}
+
 export function logout() {
   saveTokens(null);
 }
@@ -74,7 +91,6 @@ export async function login() {
   if (!clientId) throw new Error('Vul eerst je Spotify Client ID in bij Instellingen.');
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  sessionStorage.setItem('pkceVerifier', verifier);
   localStorage.setItem('pkceVerifier', verifier);
 
   const url = new URL('https://accounts.spotify.com/authorize');
@@ -92,7 +108,7 @@ export async function login() {
 }
 
 async function exchange(code: string) {
-  const verifier = localStorage.getItem('pkceVerifier') ?? sessionStorage.getItem('pkceVerifier') ?? '';
+  const verifier = localStorage.getItem('pkceVerifier') ?? '';
   const res = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -106,7 +122,12 @@ async function exchange(code: string) {
   });
   if (!res.ok) throw new Error(`Inloggen bij Spotify mislukt (${res.status})`);
   const j = await res.json();
-  saveTokens({ access: j.access_token, refresh: j.refresh_token, expires: Date.now() + j.expires_in * 1000 });
+  saveTokens({
+    access: j.access_token,
+    refresh: j.refresh_token,
+    expires: Date.now() + j.expires_in * 1000,
+    scope: j.scope,
+  });
   localStorage.removeItem('pkceVerifier');
 }
 
@@ -116,7 +137,7 @@ export function listenForLogin(onDone: (err?: Error) => void) {
     const u = new URL(raw);
     const code = u.searchParams.get('code');
     const err = u.searchParams.get('error');
-    if (!code && !err) return false;
+    if (!code && !err) return;
     try {
       if (err) throw new Error(`Spotify: ${err}`);
       await exchange(code!);
@@ -124,7 +145,6 @@ export function listenForLogin(onDone: (err?: Error) => void) {
     } catch (e) {
       onDone(e as Error);
     }
-    return true;
   };
 
   if (isNative) {
@@ -162,22 +182,37 @@ async function accessToken(): Promise<string> {
     throw new Error('Spotify-sessie verlopen, log opnieuw in.');
   }
   const j = await res.json();
-  const next = { access: j.access_token, refresh: j.refresh_token ?? t.refresh, expires: Date.now() + j.expires_in * 1000 };
+  const next: Tokens = {
+    access: j.access_token,
+    refresh: j.refresh_token ?? t.refresh,
+    expires: Date.now() + j.expires_in * 1000,
+    scope: j.scope ?? t.scope,
+  };
   saveTokens(next);
   return next.access;
 }
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await accessToken();
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (init.body) headers['Content-Type'] = 'application/json';
   const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
     ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    headers: { ...headers, ...((init.headers as Record<string, string>) ?? {}) },
   });
   if (res.status === 204 || res.status === 202) return undefined as T;
   const text = await res.text();
-  const body = text ? JSON.parse(text) : undefined;
+  let body: { error?: { message?: string; reason?: string } } | undefined;
+  try {
+    body = text ? JSON.parse(text) : undefined;
+  } catch {
+    body = undefined;
+  }
   if (!res.ok) {
-    const msg = body?.error?.message ?? `HTTP ${res.status}`;
+    const msg =
+      res.status === 429
+        ? 'Spotify vraagt even rustig aan te doen. Probeer het zo opnieuw.'
+        : body?.error?.message ?? `Spotify gaf foutcode ${res.status}`;
     const err = new Error(msg) as Error & { status?: number; reason?: string };
     err.status = res.status;
     err.reason = body?.error?.reason;
@@ -186,63 +221,276 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-export interface SpotifyItem {
+/* ---------- Eén vorm voor alles wat je kunt tonen en afspelen ---------- */
+
+export type Kind = 'track' | 'album' | 'artist' | 'playlist' | 'show' | 'episode';
+
+export interface Item {
+  kind: Kind;
   id: string;
-  name: string;
   uri: string;
-  image?: string;
+  name: string;
   subtitle: string;
+  image?: string;
+  durationMs?: number;
+  /** Voor nummers: het album, zodat afspelen daarna doorloopt. */
+  albumUri?: string;
+  albumId?: string;
+  artistId?: string;
+  explicit?: boolean;
+  /** Voor albums: 'album', 'single' of 'compilation'. */
+  group?: string;
 }
 
-interface RawPlaylist {
-  id: string;
-  name: string;
-  uri: string;
-  images?: { url: string }[] | null;
-  owner?: { display_name?: string };
-  items?: { total?: number };
-  tracks?: { total?: number };
+type Img = { url: string; width?: number | null }[] | null | undefined;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Raw = Record<string, any>;
+
+/** Kies een afbeelding van ongeveer de gewenste breedte (scheelt data). */
+function pick(images: Img, want = 300): string | undefined {
+  if (!images?.length) return undefined;
+  const sorted = [...images].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  return (sorted.find((i) => (i.width ?? 0) >= want) ?? sorted[sorted.length - 1]).url;
 }
 
-export async function myPlaylists(): Promise<SpotifyItem[]> {
-  const out: SpotifyItem[] = [];
-  let next: string | null = '/me/playlists?limit=50';
-  while (next && out.length < 200) {
-    const page: { items: (RawPlaylist | null)[]; next: string | null } = await api(next);
-    for (const p of page.items) {
-      if (!p) continue;
-      const total = p.items?.total ?? p.tracks?.total;
-      out.push({
-        id: p.id,
-        name: p.name,
-        uri: p.uri,
-        image: p.images?.[0]?.url,
-        subtitle: [p.owner?.display_name, total != null ? `${total} nummers` : null].filter(Boolean).join(' · '),
-      });
+const names = (a: Raw[] | undefined) => (a ?? []).map((x) => x.name).join(', ');
+
+export function toTrack(t: Raw): Item {
+  return {
+    kind: 'track',
+    id: t.id,
+    uri: t.uri,
+    name: t.name,
+    subtitle: names(t.artists),
+    image: pick(t.album?.images, 120),
+    durationMs: t.duration_ms,
+    albumUri: t.album?.uri,
+    albumId: t.album?.id,
+    artistId: t.artists?.[0]?.id,
+    explicit: t.explicit,
+  };
+}
+
+function toAlbum(a: Raw): Item {
+  const year = (a.release_date ?? '').slice(0, 4);
+  const type = a.album_type === 'single' ? 'Single' : a.album_type === 'compilation' ? 'Verzamelalbum' : 'Album';
+  return {
+    kind: 'album',
+    id: a.id,
+    uri: a.uri,
+    name: a.name,
+    subtitle: [names(a.artists), year, type].filter(Boolean).join(', '),
+    image: pick(a.images),
+    group: a.album_type,
+  };
+}
+
+function toArtist(a: Raw): Item {
+  return { kind: 'artist', id: a.id, uri: a.uri, name: a.name, subtitle: 'Artiest', image: pick(a.images) };
+}
+
+function toPlaylist(p: Raw): Item {
+  const total = p.items?.total ?? p.tracks?.total;
+  return {
+    kind: 'playlist',
+    id: p.id,
+    uri: p.uri,
+    name: p.name,
+    subtitle: [p.owner?.display_name, total != null ? `${total} nummers` : null].filter(Boolean).join(', '),
+    image: pick(p.images),
+  };
+}
+
+function toShow(s: Raw): Item {
+  return { kind: 'show', id: s.id, uri: s.uri, name: s.name, subtitle: s.publisher ?? 'Podcast', image: pick(s.images) };
+}
+
+function toEpisode(e: Raw, showName?: string): Item {
+  const date = e.release_date ? new Date(e.release_date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return {
+    kind: 'episode',
+    id: e.id,
+    uri: e.uri,
+    name: e.name,
+    subtitle: [showName ?? e.show?.name, date].filter(Boolean).join(', '),
+    image: pick(e.images, 120),
+    durationMs: e.duration_ms,
+  };
+}
+
+const compact = <T,>(a: (T | null | undefined)[] | undefined) => (a ?? []).filter((x): x is T => !!x);
+
+/* ---------- Zoeken ---------- */
+
+export interface SearchResults {
+  tracks: Item[];
+  artists: Item[];
+  albums: Item[];
+  playlists: Item[];
+  shows: Item[];
+  episodes: Item[];
+}
+
+export async function search(q: string): Promise<SearchResults> {
+  const r = await api<Raw>(
+    `/search?type=track,artist,album,playlist,show,episode&limit=10&q=${encodeURIComponent(q)}`,
+  );
+  return {
+    tracks: compact<Raw>(r.tracks?.items).map(toTrack),
+    artists: compact<Raw>(r.artists?.items).map(toArtist),
+    albums: compact<Raw>(r.albums?.items).map(toAlbum),
+    playlists: compact<Raw>(r.playlists?.items).map(toPlaylist),
+    shows: compact<Raw>(r.shows?.items).map(toShow),
+    episodes: compact<Raw>(r.episodes?.items).map((e) => toEpisode(e)),
+  };
+}
+
+/* ---------- Je bibliotheek ---------- */
+
+async function paged<T>(first: string, map: (x: Raw) => T | null, max = 200): Promise<T[]> {
+  const out: T[] = [];
+  let next: string | null = first;
+  while (next && out.length < max) {
+    const page: { items: Raw[]; next: string | null } = await api(next);
+    for (const x of page.items ?? []) {
+      const m = x ? map(x) : null;
+      if (m) out.push(m);
     }
     next = page.next;
   }
   return out;
 }
 
-export async function search(q: string): Promise<SpotifyItem[]> {
-  if (!q.trim()) return [];
-  const r = await api<{
-    playlists?: { items: (RawPlaylist | null)[] };
-    albums?: { items: { id: string; name: string; uri: string; images?: { url: string }[]; artists: { name: string }[] }[] };
-  }>(`/search?type=album,playlist&limit=8&q=${encodeURIComponent(q)}`);
-  const albums: SpotifyItem[] = (r.albums?.items ?? []).map((a) => ({
-    id: a.id,
-    name: a.name,
-    uri: a.uri,
-    image: a.images?.[0]?.url,
-    subtitle: `Album · ${a.artists.map((x) => x.name).join(', ')}`,
-  }));
-  const playlists: SpotifyItem[] = (r.playlists?.items ?? [])
-    .filter((p): p is RawPlaylist => !!p)
-    .map((p) => ({ id: p.id, name: p.name, uri: p.uri, image: p.images?.[0]?.url, subtitle: `Playlist · ${p.owner?.display_name ?? ''}` }));
-  return [...albums, ...playlists];
+export const myPlaylists = () => paged('/me/playlists?limit=50', toPlaylist);
+export const savedAlbums = () => paged('/me/albums?limit=50', (x) => (x.album ? toAlbum(x.album) : null), 100);
+export const savedShows = () => paged('/me/shows?limit=50', (x) => (x.show ? toShow(x.show) : null), 100);
+
+export async function followedArtists(): Promise<Item[]> {
+  const r = await api<Raw>('/me/following?type=artist&limit=50');
+  return compact<Raw>(r.artists?.items).map(toArtist);
 }
+
+export async function topArtists(): Promise<Item[]> {
+  const r = await api<Raw>('/me/top/artists?limit=20&time_range=medium_term');
+  return compact<Raw>(r.items).map(toArtist);
+}
+
+export async function topTracks(): Promise<Item[]> {
+  const r = await api<Raw>('/me/top/tracks?limit=20&time_range=short_term');
+  return compact<Raw>(r.items).map(toTrack);
+}
+
+export async function recentlyPlayed(): Promise<Item[]> {
+  const r = await api<Raw>('/me/player/recently-played?limit=30');
+  const seen = new Set<string>();
+  return compact<Raw>(r.items)
+    .map((x) => x.track && toTrack(x.track))
+    .filter((t): t is Item => !!t && !seen.has(t.uri) && !!seen.add(t.uri));
+}
+
+export async function likedTracks(offset = 0): Promise<{ items: Item[]; total: number }> {
+  const r = await api<Raw>(`/me/tracks?limit=50&offset=${offset}`);
+  return { items: compact<Raw>(r.items).map((x) => x.track && toTrack(x.track)).filter(Boolean) as Item[], total: r.total ?? 0 };
+}
+
+/* ---------- Detailpagina's ---------- */
+
+export interface Detail {
+  head: Item;
+  /** Extra regel onder de titel, bijv. "12 nummers, 48 min". */
+  meta?: string;
+  tracks: Item[];
+  albums?: Item[];
+  /** Spotify geeft de nummers van playlists van anderen niet meer vrij. */
+  tracksHidden?: boolean;
+}
+
+const totalMinutes = (items: Item[]) => Math.round(items.reduce((s, t) => s + (t.durationMs ?? 0), 0) / 60000);
+
+export async function album(id: string): Promise<Detail> {
+  const a = await api<Raw>(`/albums/${id}`);
+  const head = toAlbum(a);
+  const tracks: Item[] = compact<Raw>(a.tracks?.items).map((t) => toTrack({ ...t, album: a }));
+  let next: string | null = a.tracks?.next ?? null;
+  while (next) {
+    const page: Raw = await api(next);
+    tracks.push(...compact<Raw>(page.items).map((t) => toTrack({ ...t, album: a })));
+    next = page.next;
+  }
+  return { head, tracks, meta: `${tracks.length} nummers, ${totalMinutes(tracks)} min` };
+}
+
+export async function artist(id: string): Promise<Detail> {
+  const [a, albums] = await Promise.all([
+    api<Raw>(`/artists/${id}`),
+    paged(`/artists/${id}/albums?include_groups=album,single,compilation&limit=50`, toAlbum, 150),
+  ]);
+  const genres = (a.genres ?? []).slice(0, 3).join(', ');
+  // Dubbele releases (deluxe/remaster met dezelfde naam) samenvoegen.
+  const seen = new Set<string>();
+  const unique = albums.filter((x) => {
+    const key = x.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { head: toArtist(a), tracks: [], albums: unique, meta: genres || undefined };
+}
+
+export async function playlist(id: string): Promise<Detail> {
+  const p = await api<Raw>(`/playlists/${id}`);
+  const head = toPlaylist(p);
+  const declaredTotal: number = p.items?.total ?? p.tracks?.total ?? 0;
+  let tracks: Item[] = [];
+  let hidden = false;
+  try {
+    tracks = await paged(
+      `/playlists/${id}/items?limit=100`,
+      (x) => {
+        // Na feb 2026 heet het nummer 'item'; oudere antwoorden gebruiken 'track'.
+        const t = x.item ?? (typeof x.track === 'object' ? x.track : null);
+        if (!t || !t.id) return null;
+        return t.type === 'episode' ? toEpisode(t) : toTrack(t);
+      },
+      500,
+    );
+  } catch (e) {
+    if ((e as { status?: number }).status === 403 || (e as { status?: number }).status === 404) hidden = true;
+    else throw e;
+  }
+  if (!tracks.length && declaredTotal > 0) hidden = true;
+  const desc = (p.description ?? '').replace(/<[^>]+>/g, '').trim();
+  return {
+    head,
+    tracks,
+    tracksHidden: hidden,
+    meta: tracks.length ? `${tracks.length} nummers, ${totalMinutes(tracks)} min` : desc || undefined,
+  };
+}
+
+export async function show(id: string): Promise<Detail> {
+  const s = await api<Raw>(`/shows/${id}`);
+  const head = toShow(s);
+  const episodes = await paged(`/shows/${id}/episodes?limit=50`, (e) => toEpisode(e, s.name), 100);
+  return { head, tracks: episodes, meta: `${s.total_episodes ?? episodes.length} afleveringen` };
+}
+
+export function openDetail(kind: Kind, id: string): Promise<Detail> {
+  switch (kind) {
+    case 'album':
+      return album(id);
+    case 'artist':
+      return artist(id);
+    case 'playlist':
+      return playlist(id);
+    case 'show':
+      return show(id);
+    default:
+      throw new Error('Geen detailpagina voor dit type');
+  }
+}
+
+/* ---------- Afspelen op de WiiM ---------- */
 
 interface Device {
   id: string;
@@ -271,7 +519,7 @@ export async function findWiim(wiimName?: string): Promise<Device | null> {
 
 export class WiimNotInSpotifyError extends Error {}
 
-export async function playOnWiim(contextUri: string, wiimName?: string) {
+async function wiimDevice(wiimName?: string): Promise<string> {
   const device = await findWiim(wiimName);
   if (!device) {
     throw new WiimNotInSpotifyError(
@@ -279,32 +527,68 @@ export async function playOnWiim(contextUri: string, wiimName?: string) {
     );
   }
   store.saveSettings({ spotifyDeviceId: device.id });
-  await api(`/me/player/play?device_id=${encodeURIComponent(device.id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ context_uri: contextUri }),
-  });
+  return device.id;
 }
 
-/* ---------- Het hartje: radionummer bewaren in Spotify ---------- */
-
-export interface FoundTrack {
-  uri: string;
-  name: string;
-  artist: string;
-  image?: string;
+export interface PlayRequest {
+  /** Album, playlist, artiest of podcast. */
+  contextUri?: string;
+  /** Losse lijst nummers (bijv. 'Nummers die je leuk vindt'). */
+  uris?: string[];
+  /** Begin bij dit nummer. */
+  offsetUri?: string;
 }
 
-export async function findTrack(title: string, artist: string): Promise<FoundTrack | null> {
-  const tries = [
-    artist ? `track:${title} artist:${artist}` : `track:${title}`,
-    `${artist} ${title}`.trim(),
-  ];
+export async function play(req: PlayRequest, wiimName?: string) {
+  const id = await wiimDevice(wiimName);
+  const body: Raw = {};
+  if (req.contextUri) body.context_uri = req.contextUri;
+  if (req.uris) body.uris = req.uris;
+  // Een artiest-context accepteert geen offset.
+  if (req.offsetUri && !req.contextUri?.startsWith('spotify:artist:')) body.offset = { uri: req.offsetUri };
+  await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
+}
+
+/** Oude naam, nog gebruikt voor zenders op de knop. */
+export const playOnWiim = (contextUri: string, wiimName?: string) =>
+  play(contextUri.startsWith('spotify:track:') || contextUri.startsWith('spotify:episode:') ? { uris: [contextUri] } : { contextUri }, wiimName);
+
+export async function addToQueue(uri: string, wiimName?: string) {
+  const id = await wiimDevice(wiimName);
+  await api(`/me/player/queue?uri=${encodeURIComponent(uri)}&device_id=${encodeURIComponent(id)}`, { method: 'POST' });
+}
+
+export async function currentItem(): Promise<Item | null> {
+  const r = await api<Raw | undefined>('/me/player/currently-playing?additional_types=episode');
+  const it = r?.item;
+  if (!it) return null;
+  return it.type === 'episode' ? toEpisode(it) : toTrack(it);
+}
+
+/* ---------- Bibliotheek: opslaan ('liken') ---------- */
+
+export async function savedState(uris: string[]): Promise<Record<string, boolean>> {
+  const out: Record<string, boolean> = {};
+  for (let i = 0; i < uris.length; i += 40) {
+    const chunk = uris.slice(i, i + 40);
+    const r = await api<boolean[]>(`/me/library/contains?uris=${chunk.map(encodeURIComponent).join(',')}`);
+    chunk.forEach((u, j) => (out[u] = !!r?.[j]));
+  }
+  return out;
+}
+
+export async function setSaved(uri: string, saved: boolean) {
+  await api(`/me/library?uris=${encodeURIComponent(uri)}`, { method: saved ? 'PUT' : 'DELETE' });
+}
+
+/* ---------- Het hartje bij radio: nummer bewaren in Spotify ---------- */
+
+export async function findTrack(title: string, artist: string): Promise<Item | null> {
+  const tries = [artist ? `track:${title} artist:${artist}` : `track:${title}`, `${artist} ${title}`.trim()];
   for (const q of tries) {
-    const r = await api<{
-      tracks: { items: { uri: string; name: string; artists: { name: string }[]; album: { images?: { url: string }[] } }[] };
-    }>(`/search?type=track&limit=3&q=${encodeURIComponent(q)}`);
+    const r = await api<Raw>(`/search?type=track&limit=3&q=${encodeURIComponent(q)}`);
     const t = r.tracks?.items?.[0];
-    if (t) return { uri: t.uri, name: t.name, artist: t.artists.map((a) => a.name).join(', '), image: t.album.images?.[0]?.url };
+    if (t) return toTrack(t);
   }
   return null;
 }
@@ -330,18 +614,19 @@ async function heardPlaylistId(): Promise<string> {
   return created.id;
 }
 
-export async function saveHeard(title: string, artist: string): Promise<FoundTrack> {
+export async function saveHeard(title: string, artist: string): Promise<Item> {
   const track = await findTrack(title, artist);
-  if (!track) throw new Error(`“${title}” niet gevonden op Spotify`);
+  if (!track) throw new Error(`“${title}” staat niet op Spotify`);
   let id = await heardPlaylistId();
+  const add = () => api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: [track.uri], position: 0 }) });
   try {
-    await api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: [track.uri], position: 0 }) });
+    await add();
   } catch (e) {
     // Playlist verwijderd? Opnieuw aanmaken en nog één keer proberen.
     if ((e as { status?: number }).status === 404) {
       store.saveSettings({ heardPlaylistId: undefined });
       id = await heardPlaylistId();
-      await api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: [track.uri], position: 0 }) });
+      await add();
     } else throw e;
   }
   return track;

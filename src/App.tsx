@@ -1,3 +1,4 @@
+import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DialWindow } from './components/DialWindow';
 import { Knob } from './components/Knob';
@@ -58,6 +59,12 @@ export function App() {
   const volumeTouched = useRef(0);
   const volumeTimer = useRef<number | undefined>(undefined);
   const lastDetent = useRef(initialIndex);
+  const backHandler = useRef<(() => boolean) | null>(null);
+  const registerBack = useCallback((fn: (() => boolean) | null) => {
+    backHandler.current = fn;
+  }, []);
+  /** Het nummer dat Spotify nu op de WiiM speelt, en of het is opgeslagen. */
+  const [spotifyNow, setSpotifyNow] = useState<{ item: sp.Item; saved: boolean } | null>(null);
 
   const wiim = useMemo(() => new Wiim(settings.wiimHost), [settings.wiimHost]);
 
@@ -120,6 +127,40 @@ export function App() {
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [wiim]);
+
+  /* ---------- Android-terugknop ---------- */
+
+  useEffect(() => {
+    const sub = CapApp.addListener('backButton', () => {
+      if (backHandler.current?.()) return;
+      if (tab !== 'tune') setTab('tune');
+      else void CapApp.minimizeApp();
+    });
+    return () => void sub.then((s) => s.remove());
+  }, [tab]);
+
+  /* ---------- Spotify: huidig nummer + opgeslagen? ---------- */
+
+  useEffect(() => {
+    if (!loggedIn || status.source !== 'spotify' || !status.title) {
+      setSpotifyNow(null);
+      return;
+    }
+    let alive = true;
+    (async () => {
+      try {
+        const item = await sp.currentItem();
+        if (!item || !alive) return;
+        const saved = item.kind === 'track' ? (await sp.savedState([item.uri]))[item.uri] : false;
+        if (alive) setSpotifyNow({ item, saved });
+      } catch {
+        /* geen extra info: dan geen hartje */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [loggedIn, status.source, status.title]);
 
   /* ---------- Afspelen ---------- */
 
@@ -186,6 +227,18 @@ export function App() {
   };
 
   const heart = async () => {
+    if (spotifyNow) {
+      const { item, saved } = spotifyNow;
+      setSpotifyNow({ item, saved: !saved });
+      try {
+        await sp.setSaved(item.uri, !saved);
+        say(saved ? `“${item.name}” verwijderd uit je opgeslagen nummers` : `“${item.name}” opgeslagen`);
+      } catch (e) {
+        setSpotifyNow({ item, saved });
+        say((e as Error).message, 'err');
+      }
+      return;
+    }
     try {
       if (!loggedIn) {
         say('Koppel eerst Spotify bij Instellingen', 'err');
@@ -200,7 +253,7 @@ export function App() {
 
   /* ---------- Vastzetten op de knop ---------- */
 
-  const toggleSpotifyPin = (item: sp.SpotifyItem) => {
+  const toggleSpotifyPin = (item: sp.Item) => {
     const exists = stations.find((s) => s.kind === 'spotify' && s.uri === item.uri);
     if (exists) updateStations(stations.filter((s) => s !== exists));
     else
@@ -241,7 +294,8 @@ export function App() {
   }
 
   const artwork = status.artUrl ?? (active?.kind === 'spotify' ? active.image : active?.logo);
-  const canHeart = status.online && status.source === 'radio' && !!status.title;
+  const canHeartRadio = status.online && status.source === 'radio' && !!status.title;
+  const canHeartSpotify = status.online && !!spotifyNow && spotifyNow.item.kind === 'track';
 
   return (
     <div className="faceplate">
@@ -257,6 +311,7 @@ export function App() {
         readout={readout}
         subReadout={sub}
         online={status.online}
+        compact={tab !== 'tune'}
         onPick={tuneTo}
       />
 
@@ -270,9 +325,20 @@ export function App() {
               <div className="now-title">{status.title || active?.name || 'Niets aan het spelen'}</div>
               <div className="now-sub">{status.artist || (status.online ? SOURCE_LABEL[status.source] : 'WiiM niet bereikbaar')}</div>
             </div>
-            {canHeart && (
-              <button className="heart" onClick={heart} aria-label={`Bewaar in ${sp.HEARD_PLAYLIST_NAME}`}>
-                ♥
+            {(canHeartRadio || canHeartSpotify) && (
+              <button
+                className={`heart ${canHeartSpotify && !spotifyNow?.saved ? 'empty' : ''}`}
+                onClick={heart}
+                aria-pressed={canHeartSpotify ? !!spotifyNow?.saved : undefined}
+                aria-label={
+                  canHeartSpotify
+                    ? spotifyNow?.saved
+                      ? 'Niet meer opslaan in je nummers'
+                      : 'Opslaan in je nummers'
+                    : `Bewaar in ${sp.HEARD_PLAYLIST_NAME}`
+                }
+              >
+                {canHeartSpotify && !spotifyNow?.saved ? '♡' : '♥'}
               </button>
             )}
           </div>
@@ -322,18 +388,21 @@ export function App() {
         </main>
       )}
 
-      {tab === 'spotify' && (
+      {/* Spotify blijft geladen bij het wisselen van tabblad, zodat je niet steeds opnieuw begint. */}
+      <div hidden={tab !== 'spotify'}>
         <SpotifyView
+          active={tab === 'spotify'}
           loggedIn={loggedIn}
           hasClientId={!!settings.spotifyClientId}
-          pinned={stations}
-          onPlay={(item) =>
-            void playStation({ kind: 'spotify', id: `sp-${item.id}`, name: item.name, uri: item.uri, image: item.image })
-          }
+          wiimName={wiimName}
+          stations={stations}
           onTogglePin={toggleSpotifyPin}
           onGoSettings={() => setTab('settings')}
+          onPlayed={() => window.setTimeout(() => void wiim.status().then(setStatus), 1500)}
+          say={say}
+          registerBack={registerBack}
         />
-      )}
+      </div>
 
       {tab === 'radio' && (
         <RadioView

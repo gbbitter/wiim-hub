@@ -715,3 +715,323 @@ button {
   color: var(--ink-soft);
   font-size: 26px;
 }
+
+/* ---------- Spotify bladeren ---------- */
+
+.spotify {
+  gap: 18px;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--glass);
+  color: #f0e8d6;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.back {
+  align-self: flex-start;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.block-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.link {
+  flex: none;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--groove);
+  text-underline-offset: 3px;
+}
+
+/* Een rij hoesjes die je opzij schuift, als platen in de kast. */
+.shelf {
+  display: flex;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 2px 16px 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+}
+
+.shelf::-webkit-scrollbar {
+  display: none;
+}
+
+.tile {
+  flex: none;
+  width: 128px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  scroll-snap-align: start;
+}
+
+.tile-art {
+  width: 128px;
+  height: 128px;
+  margin-bottom: 6px;
+  border-radius: 3px;
+  object-fit: cover;
+  background: var(--plate-lo);
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.25),
+    0 1px 1px rgba(0, 0, 0, 0.2);
+}
+
+.tile.tile-artist .tile-art {
+  border-radius: 50%;
+}
+
+.tile.tile-artist {
+  text-align: center;
+}
+
+.tile-name {
+  font-weight: 600;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tile-sub {
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile.tile-artist .tile-sub {
+  display: none;
+}
+
+.shelf.loading .tile-art {
+  flex: none;
+  box-shadow: none;
+  opacity: 0.5;
+}
+
+.liked-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--groove);
+  background: none;
+  text-align: left;
+}
+
+.liked-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 3px;
+  background: var(--glass);
+  color: var(--needle);
+  font-size: 26px;
+}
+
+.liked-art.big {
+  width: 120px;
+  height: 120px;
+  font-size: 52px;
+}
+
+.chev {
+  margin-left: auto;
+  font-size: 24px;
+  color: var(--ink-soft);
+}
+
+/* Nummerlijsten */
+.tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--groove);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.track-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.track-art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 2px;
+  object-fit: cover;
+  background: var(--plate-lo);
+}
+
+.track-no {
+  flex: none;
+  width: 24px;
+  text-align: right;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.track-act {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 22px;
+  color: var(--ink-soft);
+}
+
+.track-act:active {
+  background: var(--groove);
+}
+
+.heart-sm.on {
+  color: var(--needle);
+}
+
+.explicit {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--ink-soft);
+  color: var(--plate-hi);
+  font-size: 11px;
+  line-height: 16px;
+  vertical-align: 2px;
+}
+
+/* Detailpagina */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.detail-art {
+  flex: none;
+  width: 120px;
+  height: 120px;
+  border-radius: 3px;
+  object-fit: cover;
+  background: var(--plate-lo);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+
+.detail-head.artist .detail-art {
+  border-radius: 50%;
+}
+
+.detail-text {
+  min-width: 0;
+}
+
+.detail-text .row-sub {
+  margin: 2px 0 0;
+  white-space: normal;
+}
+
+.detail-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.heart.empty {
+  color: var(--ink-soft);
+}
+
+/* Buiten 'Afstemmen' krimpt het venster tot alleen de display. */
+.dial.compact .dial-glass {
+  height: 64px;
+}
+
+.dial.compact .dial-scale,
+.dial.compact .dial-stations,
+.dial.compact .needle {
+  display: none;
+}
+
+.dial.compact .readout {
+  border-top: 0;
+}

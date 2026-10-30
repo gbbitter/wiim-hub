@@ -8,6 +8,7 @@ interface Props {
   readout: string;
   subReadout: string;
   online: boolean;
+  compact?: boolean;
   onPick: (index: number) => void;
 }
 
@@ -16,14 +17,14 @@ export function stationX(i: number, count: number) {
   return 8 + (i / (count - 1)) * 84;
 }
 
-export function DialWindow({ stations, position, activeIndex, readout, subReadout, online, onPick }: Props) {
+export function DialWindow({ stations, position, activeIndex, readout, subReadout, online, compact, onPick }: Props) {
   const count = stations.length;
   const ticks = Array.from({ length: 41 }, (_, i) => i);
   // Fractionele naaldpositie, omgerekend naar procenten van de schaal.
   const needle = count <= 1 ? 50 : 8 + (position / (count - 1)) * 84;
 
   return (
-    <div className="dial">
+    <div className={`dial ${compact ? 'compact' : ''}`}>
       <div className="dial-glass">
         <div className="dial-scale">
           {ticks.map((t) => (
