@@ -1,0 +1,93 @@
+/** Kleine laag rond localStorage; alles blijft op de telefoon zelf. */
+
+export type Station =
+  | {
+      kind: 'radio';
+      id: string;
+      name: string;
+      url: string;
+      logo?: string;
+      tagline?: string;
+    }
+  | {
+      kind: 'spotify';
+      id: string;
+      name: string;
+      uri: string;
+      image?: string;
+      tagline?: string;
+    };
+
+export const DEFAULT_STATIONS: Station[] = [
+  {
+    kind: 'radio',
+    id: 'kink',
+    name: 'KINK',
+    tagline: 'No Alternative',
+    url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/KINK.mp3',
+  },
+  {
+    kind: 'radio',
+    id: 'kink-distortion',
+    name: 'KINK Distortion',
+    tagline: 'Hard & heavy',
+    url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/KINK_DISTORTION.mp3',
+  },
+  {
+    kind: 'radio',
+    id: 'kink-dna',
+    name: 'KINK DNA',
+    tagline: 'De klassiekers',
+    url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/KINK_DNA.mp3',
+  },
+];
+
+export interface Settings {
+  wiimHost: string;
+  spotifyClientId: string;
+  spotifyDeviceId?: string;
+  heardPlaylistId?: string;
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  wiimHost: '192.168.2.132',
+  spotifyClientId: '',
+};
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* opslag niet beschikbaar: negeren */
+  }
+}
+
+export const store = {
+  settings(): Settings {
+    return { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>('settings', {}) };
+  },
+  saveSettings(patch: Partial<Settings>) {
+    write('settings', { ...this.settings(), ...patch });
+  },
+  stations(): Station[] {
+    return read<Station[]>('stations', DEFAULT_STATIONS);
+  },
+  saveStations(list: Station[]) {
+    write('stations', list);
+  },
+  lastStationId(): string | null {
+    return read<string | null>('lastStation', null);
+  },
+  saveLastStationId(id: string) {
+    write('lastStation', id);
+  },
+};

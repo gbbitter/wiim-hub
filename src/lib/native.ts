@@ -1,0 +1,34 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+/**
+ * Native Android-plugin (zie android/app/src/main/java/.../WiimHttpPlugin.java).
+ * De WiiM gebruikt een eigen, zelfondertekend https-certificaat. Een gewone
+ * webview weigert dat, dus lokale verzoeken lopen via deze plugin. Die
+ * accepteert het certificaat alleen voor adressen in het thuisnetwerk.
+ */
+interface WiimHttpPlugin {
+  get(options: { url: string; timeoutMs?: number }): Promise<{ status: number; body: string }>;
+}
+
+const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
+
+export const isNative = Capacitor.isNativePlatform();
+
+export async function lanGet(url: string, timeoutMs = 4000): Promise<string> {
+  if (isNative) {
+    const res = await WiimHttp.get({ url, timeoutMs });
+    if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+    return res.body;
+  }
+  // In een gewone browser (ontwikkelen op de laptop) kan dit alleen werken
+  // als het certificaat van de WiiM eerst handmatig is geaccepteerd.
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(t);
+  }
+}

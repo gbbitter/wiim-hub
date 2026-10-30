@@ -1,0 +1,717 @@
+/* Draaiknop — het voorpaneel van een Technics-tuner uit de jaren tachtig. */
+
+:root {
+  --plate-hi: #c9c6be;
+  --plate: #b7b4ac;
+  --plate-lo: #a3a098;
+  --ink: #22211e;
+  --ink-soft: #4d4b46;
+  --groove: rgba(34, 33, 30, 0.18);
+  --shine: rgba(255, 255, 255, 0.55);
+  --glass: #0d0f10;
+  --glass-edge: #2a2d2f;
+  --vfd: #ffb23f;
+  --vfd-dim: rgba(255, 178, 63, 0.35);
+  --needle: #ff5b1f;
+  --led: #5bd16b;
+  --danger: #b3261e;
+
+  --panel-font: 'Barlow Semi Condensed', 'Roboto Condensed', system-ui, sans-serif;
+  --vfd-font: 'Doto', 'Barlow Semi Condensed', monospace;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--plate);
+  color: var(--ink);
+  font-family: var(--panel-font);
+  font-size: 17px;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--needle);
+  outline-offset: 3px;
+}
+
+/* ---------- Het paneel ---------- */
+
+.faceplate {
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 92px);
+  /* geborsteld aluminium: fijne horizontale lijnen over een zacht verloop */
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 1px, rgba(0, 0, 0, 0.035) 1px 2px),
+    linear-gradient(180deg, var(--plate-hi), var(--plate) 40%, var(--plate-lo));
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.brand {
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 0 var(--shine);
+}
+
+.engraved {
+  color: var(--ink-soft);
+  text-shadow: 0 1px 0 var(--shine);
+  font-weight: 500;
+}
+
+.small {
+  font-size: 15px;
+}
+
+/* ---------- Het afstemvenster ---------- */
+
+.dial {
+  padding: 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #8e8b84, #d6d3cb);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.4),
+    0 1px 0 var(--shine);
+}
+
+.dial-glass {
+  position: relative;
+  height: 196px;
+  border-radius: 6px;
+  overflow: hidden;
+  background:
+    linear-gradient(170deg, rgba(255, 255, 255, 0.07), transparent 38%),
+    radial-gradient(120% 90% at 50% 40%, #191c1e, var(--glass));
+  border: 1px solid var(--glass-edge);
+}
+
+.dial-scale {
+  position: absolute;
+  inset: 12px 4% auto;
+  height: 22px;
+}
+
+.tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 7px;
+  background: var(--vfd-dim);
+}
+
+.tick.major {
+  height: 14px;
+  background: rgba(255, 178, 63, 0.6);
+}
+
+.dial-stations {
+  position: absolute;
+  z-index: 2;
+  inset: 40px 0 auto;
+  height: 66px;
+}
+
+.dial-station {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 82px;
+  padding: 2px 4px 6px;
+  border: 0;
+  background: none;
+  color: rgba(240, 232, 214, 0.55);
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+  transition: color 160ms;
+}
+
+.dial-station-kind {
+  font-size: 10px;
+  color: var(--vfd-dim);
+}
+
+.dial-station-name {
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(13, 15, 16, 0.85);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dial-station.on {
+  color: #fff4dc;
+}
+
+.dial-station.on .dial-station-kind {
+  color: var(--vfd);
+}
+
+.needle {
+  position: absolute;
+  top: 8px;
+  bottom: 70px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--needle);
+  z-index: 1;
+  box-shadow:
+    0 0 10px rgba(255, 91, 31, 0.75),
+    0 0 2px rgba(255, 91, 31, 1);
+  transition: left 90ms linear;
+}
+
+.readout {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border-top: 1px solid rgba(255, 178, 63, 0.12);
+}
+
+.led {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #33241a;
+}
+
+.led.on {
+  background: var(--led);
+  box-shadow: 0 0 8px var(--led);
+}
+
+.readout-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.vfd {
+  font-family: var(--vfd-font);
+  color: var(--vfd);
+  text-shadow: 0 0 6px rgba(255, 178, 63, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vfd-main {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.vfd-sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 178, 63, 0.7);
+}
+
+/* ---------- Bedieningsdeel ---------- */
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 20px;
+}
+
+.now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.now-art {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--plate-lo);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.35),
+    0 1px 0 var(--shine);
+}
+
+.now-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.now-title {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-sub {
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heart {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 0;
+  font-size: 22px;
+  color: var(--needle);
+  background: linear-gradient(180deg, #d8d5cd, #aeaba3);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 var(--shine);
+}
+
+.heart:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+
+/* Toetsen zoals op de tapedeck: rechthoekig, met een korte veerweg. */
+.transport {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: 8px;
+}
+
+.key {
+  height: 54px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 20px;
+  background: linear-gradient(180deg, #dcd9d1, #b3b0a8);
+  box-shadow:
+    0 3px 0 #8a877f,
+    0 4px 6px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 var(--shine);
+  transition: transform 60ms, box-shadow 60ms;
+}
+
+.key:active,
+.key.down {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #8a877f,
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 var(--shine);
+}
+
+.key.main {
+  font-size: 18px;
+  letter-spacing: 0.05em;
+}
+
+.knobs {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  padding: 6px 0 4px;
+}
+
+.knob-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.knob {
+  position: relative;
+  touch-action: none;
+  border-radius: 50%;
+  user-select: none;
+}
+
+.knob-skirt {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #8f8c85, #cfccc4, #8f8c85, #c7c4bc, #8f8c85, #d2cfc7, #8f8c85);
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.35),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.knob-cap {
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  /* gefreesde rand + gedraaid aluminium midden */
+  background:
+    radial-gradient(circle at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.1) 63%, transparent 66%),
+    repeating-conic-gradient(from 0deg, #c6c3bb 0 4deg, #b2afa7 4deg 8deg),
+    #bdbab2;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.7),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.25);
+}
+
+.knob-cap::after {
+  content: '';
+  position: absolute;
+  inset: 20%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #e2dfd8, #b5b2aa 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.knob-mark {
+  position: absolute;
+  left: 50%;
+  top: 7%;
+  width: 4px;
+  height: 14%;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--needle);
+  z-index: 1;
+}
+
+.knob-label {
+  font-size: 15px;
+}
+
+.vol-col {
+  position: relative;
+}
+
+.vol-value {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--vfd-font);
+  font-weight: 800;
+  font-size: 17px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: var(--glass);
+  color: var(--vfd);
+  min-width: 42px;
+  text-align: center;
+}
+
+.vinyl {
+  align-self: center;
+}
+
+/* ---------- Bronkeuze onderaan ---------- */
+
+.selector {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px);
+  gap: 6px;
+  background: linear-gradient(180deg, #aaa79f, #9c9991);
+  box-shadow: 0 -1px 0 var(--shine), 0 -2px 0 var(--groove);
+}
+
+.sel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0 4px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.sel-lamp {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: #6f6c65;
+}
+
+.sel.on {
+  color: var(--ink);
+}
+
+.sel.on .sel-lamp {
+  background: var(--vfd);
+  box-shadow: 0 0 6px var(--vfd);
+}
+
+/* ---------- Lijsten en formulieren ---------- */
+
+.panel-section {
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-section.empty {
+  align-items: flex-start;
+}
+
+.panel-section h2 {
+  margin: 14px 0 0;
+  font-size: 17px;
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #d9d6ce;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.3),
+    0 1px 0 var(--shine);
+}
+
+.field-label {
+  font-size: 15px;
+  color: var(--ink-soft);
+  margin-bottom: -6px;
+}
+
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.btn {
+  flex: none;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 4px;
+  font-weight: 600;
+  background: linear-gradient(180deg, #dcd9d1, #b3b0a8);
+  box-shadow:
+    0 2px 0 #8a877f,
+    0 3px 4px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 var(--shine);
+}
+
+.btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #8a877f;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.btn.ghost {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--groove);
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 15px;
+}
+
+.code {
+  font-family: var(--panel-font);
+  font-weight: 600;
+  word-break: break-all;
+  color: var(--ink);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--groove);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.row-art {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 3px;
+  object-fit: cover;
+  background: var(--plate-lo);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.row-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-sub {
+  font-size: 14px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin {
+  flex: none;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 14px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--groove);
+}
+
+.pin.on {
+  background: var(--glass);
+  color: var(--vfd);
+  box-shadow: none;
+}
+
+.row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 20px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--groove);
+}
+
+.icon-btn:disabled {
+  opacity: 0.3;
+}
+
+.rows.compact .row {
+  padding: 6px 0;
+}
+
+/* ---------- Melding ---------- */
+
+.toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom) + 86px);
+  max-width: 528px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--glass);
+  color: var(--vfd);
+  font-weight: 500;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.toast.err {
+  color: #ffb4a8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .needle,
+  .dial-station,
+  .key {
+    transition: none;
+  }
+}
+
+.now-art.blank {
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  font-size: 26px;
+}
