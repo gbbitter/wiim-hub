@@ -101,14 +101,18 @@ export async function login() {
     code_challenge_method: 'S256',
     code_challenge: challenge,
     scope: SCOPES,
+    state: `${verifier}.${clientId}`,
   }).toString();
 
   if (isNative) await Browser.open({ url: url.toString() });
   else window.location.href = url.toString();
 }
 
-async function exchange(code: string) {
-  const verifier = localStorage.getItem('pkceVerifier') ?? '';
+async function exchange(code: string, state: string | null) {
+  // iPhone: de terugkeer kan in een venster zonder onze opslag landen.
+  const [stateVerifier, stateClient] = (state ?? '').split('.');
+  if (stateClient && !store.settings().spotifyClientId) store.saveSettings({ spotifyClientId: stateClient });
+  const verifier = localStorage.getItem('pkceVerifier') || stateVerifier || '';
   const res = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -139,8 +143,8 @@ export function listenForLogin(onDone: (err?: Error) => void) {
     const err = u.searchParams.get('error');
     if (!code && !err) return;
     try {
-      if (err) throw new Error(`Spotify: ${err}`);
-      await exchange(code!);
+        if (err) throw new Error(err === 'access_denied' ? 'Spotify-koppeling geweigerd.' : `Spotify: ${err}`);
+      await exchange(code!, u.searchParams.get('state'));
       onDone();
     } catch (e) {
       onDone(e as Error);

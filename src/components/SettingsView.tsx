@@ -151,6 +151,25 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       <p className="hint">
         Redirect URI voor je Spotify-app: <code className="code">{sp.redirectUri()}</code>
       </p>
+      {settings.spotifyClientId && (
+        <button
+          className="btn ghost"
+          onClick={async () => {
+            const link = `${(settings.updateUrl || 'https://radio.gijsbitter.nl').replace(/\/+$/, '')}/?cid=${settings.spotifyClientId}`;
+            try {
+              if (navigator.share) await navigator.share({ title: 'BitterFM', text: 'Open BitterFM met deze link', url: link });
+              else {
+                await navigator.clipboard.writeText(link);
+                setTest('Link gekopieerd. Open hem op de iPhone in Safari.');
+              }
+            } catch {
+              setTest(link);
+            }
+          }}
+        >
+          Deel BitterFM met iPhone
+        </button>
+      )}
       {loggedIn ? (
         <button
           className="btn ghost"

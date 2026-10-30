@@ -21,6 +21,7 @@ interface Props {
 export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify }: Props) {
   const [radio, setRadio] = useState<RadioResult[] | null>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!query.trim() || filter === 'spotify') {
@@ -29,9 +30,11 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
     }
     const t = setTimeout(() => {
       setError('');
+      setBusy(true);
       searchStations(query)
         .then(setRadio)
-        .catch((e: Error) => setError(`Zoeken naar zenders lukt niet: ${e.message}`));
+        .catch((e: Error) => setError(`Zoeken naar zenders lukt niet (${e.name === 'AbortError' ? 'geen antwoord' : e.message}). Probeer het zo nog eens.`))
+        .finally(() => setBusy(false));
     }, 400);
     return () => clearTimeout(t);
   }, [query, filter]);
@@ -73,6 +76,8 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
         </p>
       )}
       {error && <p className="error">{error}</p>}
+      {busy && filter !== 'spotify' && <p className="hint">Zenders zoeken…</p>}
+      {!busy && radio && radio.length === 0 && filter === 'radio' && <p className="hint">Geen zenders gevonden voor “{query}”.</p>}
 
       {radioList && radioList.length > 0 && (
         <div className="block">

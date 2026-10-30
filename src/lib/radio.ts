@@ -14,7 +14,7 @@ export interface RadioResult {
   tags: string;
 }
 
-const SERVERS = ['de1', 'nl1', 'fi1', 'de2'];
+const SERVERS = ['de2', 'fi1', 'de1', 'nl1'];
 
 export async function searchStations(q: string): Promise<RadioResult[]> {
   if (!q.trim()) return [];
@@ -28,7 +28,12 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
   let lastErr: unknown;
   for (const s of SERVERS) {
     try {
-      const res = await fetch(`https://${s}.api.radio-browser.info/json/stations/search?${params}`);
+      // Safari wacht anders minutenlang op een server die niet reageert.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(`https://${s}.api.radio-browser.info/json/stations/search?${params}`, { signal: ctrl.signal }).finally(() =>
+        clearTimeout(timer),
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const raw: Record<string, string | number>[] = await res.json();
       const seen = new Set<string>();
