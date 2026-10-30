@@ -558,6 +558,19 @@ export async function addToQueue(uri: string, wiimName?: string) {
   await api(`/me/player/queue?uri=${encodeURIComponent(uri)}&device_id=${encodeURIComponent(id)}`, { method: 'POST' });
 }
 
+/** Wat Spotify hierna afspeelt. */
+export async function upNext(): Promise<Item[]> {
+  const r = await api<Raw>('/me/player/queue');
+  return compact<Raw>(r?.queue)
+    .slice(0, 10)
+    .map((it) => (it.type === 'episode' ? toEpisode(it) : toTrack(it)));
+}
+
+export async function seek(ms: number, wiimName?: string) {
+  const id = await wiimDevice(wiimName);
+  await api(`/me/player/seek?position_ms=${Math.max(0, Math.round(ms))}&device_id=${encodeURIComponent(id)}`, { method: 'PUT' });
+}
+
 export async function currentItem(): Promise<Item | null> {
   const r = await api<Raw | undefined>('/me/player/currently-playing?additional_types=episode');
   const it = r?.item;

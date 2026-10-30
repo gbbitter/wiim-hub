@@ -1,6 +1,7 @@
 import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DialWindow } from './components/DialWindow';
+import { MiniPlayer, PlayerSheet, ProgressLine, type NowInfo } from './components/Player';
 import { Knob } from './components/Knob';
 import { RadioView } from './components/RadioView';
 import { SettingsView } from './components/SettingsView';
@@ -40,6 +41,7 @@ const EMPTY_STATUS: WiimStatus = {
   album: '',
   positionMs: 0,
   durationMs: 0,
+  fetchedAt: 0,
 };
 
 export function App() {
@@ -65,6 +67,8 @@ export function App() {
   }, []);
   /** Het nummer dat Spotify nu op de WiiM speelt, en of het is opgeslagen. */
   const [spotifyNow, setSpotifyNow] = useState<{ item: sp.Item; saved: boolean } | null>(null);
+  const [playerOpen, setPlayerOpen] = useState(false);
+  const [upNext, setUpNext] = useState<sp.Item[] | null>(null);
 
   const wiim = useMemo(() => new Wiim(settings.wiimHost), [settings.wiimHost]);
 
@@ -132,12 +136,32 @@ export function App() {
 
   useEffect(() => {
     const sub = CapApp.addListener('backButton', () => {
+      if (playerOpen) {
+        setPlayerOpen(false);
+        return;
+      }
       if (backHandler.current?.()) return;
       if (tab !== 'tune') setTab('tune');
       else void CapApp.minimizeApp();
     });
     return () => void sub.then((s) => s.remove());
-  }, [tab]);
+  }, [tab, playerOpen]);
+
+  /* ---------- Wat komt er hierna (Spotify) ---------- */
+
+  useEffect(() => {
+    if (!playerOpen || !loggedIn || status.source !== 'spotify') {
+      setUpNext(null);
+      return;
+    }
+    let alive = true;
+    sp.upNext()
+      .then((q) => alive && setUpNext(q))
+      .catch(() => alive && setUpNext(null));
+    return () => {
+      alive = false;
+    };
+  }, [playerOpen, loggedIn, status.source, status.title]);
 
   /* ---------- Spotify: huidig nummer + opgeslagen? ---------- */
 
@@ -207,12 +231,24 @@ export function App() {
     tuneTo(Math.round(position));
   };
 
-  const onVolume = (angle: number) => {
-    const v = Math.round(((angle - VOL_MIN) / (VOL_MAX - VOL_MIN)) * 100);
+  const onVolume = (angle: number) => setVol(((angle - VOL_MIN) / (VOL_MAX - VOL_MIN)) * 100);
+
+  const setVol = (raw: number) => {
+    const v = Math.max(0, Math.min(100, Math.round(raw)));
     setVolume(v);
     volumeTouched.current = Date.now();
     window.clearTimeout(volumeTimer.current);
     volumeTimer.current = window.setTimeout(() => void wiim.setVolume(v).catch(() => undefined), 120);
+  };
+
+  const seek = async (ms: number) => {
+    setStatus((s) => ({ ...s, positionMs: ms, fetchedAt: Date.now() }));
+    try {
+      if (status.source === 'spotify' && loggedIn) await sp.seek(ms, wiimName);
+      else await wiim.seek(ms / 1000);
+    } catch (e) {
+      say((e as Error).message, 'err');
+    }
   };
 
   const togglePlay = async () => {
@@ -297,8 +333,31 @@ export function App() {
   const canHeartRadio = status.online && status.source === 'radio' && !!status.title;
   const canHeartSpotify = status.online && !!spotifyNow && spotifyNow.item.kind === 'track';
 
+  const nowInfo: NowInfo = {
+    title: status.title || active?.name || (status.online ? SOURCE_LABEL[status.source] : 'WiiM niet bereikbaar'),
+    artist: status.artist,
+    album: status.album,
+    art: spotifyNow?.item.image && status.source === 'spotify' ? (status.artUrl ?? spotifyNow.item.image) : artwork,
+    source: status.source === 'radio' && active?.kind === 'radio' ? active.name : SOURCE_LABEL[status.source],
+    quality: status.quality,
+    glyph: status.source === 'spotify' ? '◉' : '≋',
+  };
+  const heartProps =
+    canHeartRadio || canHeartSpotify
+      ? {
+          filled: canHeartSpotify ? !!spotifyNow?.saved : true,
+          label: canHeartSpotify
+            ? spotifyNow?.saved
+              ? 'Niet meer opslaan in je nummers'
+              : 'Opslaan in je nummers'
+            : `Bewaar in ${sp.HEARD_PLAYLIST_NAME}`,
+          onClick: heart,
+        }
+      : null;
+  const showMini = tab !== 'tune' && status.online && status.source !== 'idle';
+
   return (
-    <div className="faceplate">
+    <div className={`faceplate ${showMini ? 'has-mini' : ''}`}>
       <header className="topbar">
         <span className="brand">Draaiknop</span>
         <span className="engraved small">{wiimName ?? 'WiiM'}</span>
@@ -317,30 +376,33 @@ export function App() {
 
       {tab === 'tune' && (
         <main className="deck">
-          <div className="now">
-            {artwork ? <img className="now-art" src={artwork} alt="" /> : <div className="now-art blank" aria-hidden>
-                {status.source === 'spotify' ? '◉' : '≋'}
-              </div>}
-            <div className="now-text">
-              <div className="now-title">{status.title || active?.name || 'Niets aan het spelen'}</div>
-              <div className="now-sub">{status.artist || (status.online ? SOURCE_LABEL[status.source] : 'WiiM niet bereikbaar')}</div>
-            </div>
-            {(canHeartRadio || canHeartSpotify) && (
-              <button
-                className={`heart ${canHeartSpotify && !spotifyNow?.saved ? 'empty' : ''}`}
-                onClick={heart}
-                aria-pressed={canHeartSpotify ? !!spotifyNow?.saved : undefined}
-                aria-label={
-                  canHeartSpotify
-                    ? spotifyNow?.saved
-                      ? 'Niet meer opslaan in je nummers'
-                      : 'Opslaan in je nummers'
-                    : `Bewaar in ${sp.HEARD_PLAYLIST_NAME}`
-                }
-              >
-                {canHeartSpotify && !spotifyNow?.saved ? '♡' : '♥'}
+          <div className="now-block">
+            <div className="now">
+              <button className="now-open" onClick={() => setPlayerOpen(true)} aria-label="Speler openen">
+                {nowInfo.art ? (
+                  <img className="now-art" src={nowInfo.art} alt="" />
+                ) : (
+                  <span className="now-art blank" aria-hidden>
+                    {nowInfo.glyph}
+                  </span>
+                )}
+                <span className="now-text">
+                  <span className="now-title">{nowInfo.title}</span>
+                  <span className="now-sub">{status.artist || nowInfo.source}</span>
+                </span>
               </button>
-            )}
+              {heartProps && (
+                <button
+                  className={`heart ${heartProps.filled ? '' : 'empty'}`}
+                  onClick={heartProps.onClick}
+                  aria-pressed={heartProps.filled}
+                  aria-label={heartProps.label}
+                >
+                  {heartProps.filled ? '♥' : '♡'}
+                </button>
+              )}
+            </div>
+            <ProgressLine status={status} />
           </div>
 
           <div className="transport">
@@ -420,6 +482,26 @@ export function App() {
           onSettings={updateSettings}
           onStations={updateStations}
           onLoggedOut={() => setLoggedIn(false)}
+        />
+      )}
+
+      {showMini && !playerOpen && (
+        <MiniPlayer status={status} info={nowInfo} onOpen={() => setPlayerOpen(true)} onToggle={togglePlay} />
+      )}
+
+      {playerOpen && (
+        <PlayerSheet
+          status={status}
+          info={nowInfo}
+          volume={volume}
+          heart={heartProps}
+          upNext={upNext}
+          onClose={() => setPlayerOpen(false)}
+          onToggle={togglePlay}
+          onPrev={() => void wiim.prev().catch(() => undefined)}
+          onNext={() => void wiim.next().catch(() => undefined)}
+          onSeek={seek}
+          onVolume={setVol}
         />
       )}
 

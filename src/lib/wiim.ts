@@ -19,6 +19,8 @@ export interface WiimStatus {
   quality?: string;
   positionMs: number;
   durationMs: number;
+  /** Moment van uitlezen, om de voortgang tussen twee metingen door te laten lopen. */
+  fetchedAt: number;
 }
 
 export type Source = 'spotify' | 'radio' | 'line-in' | 'bluetooth' | 'optical' | 'airplay' | 'tidal' | 'other' | 'idle';
@@ -35,21 +37,29 @@ const OFFLINE: WiimStatus = {
   album: '',
   positionMs: 0,
   durationMs: 0,
+  fetchedAt: 0,
 };
 
 /** Demostand (?demo in de adresbalk) om het scherm te bekijken zonder WiiM. */
-const DEMO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('demo');
-const DEMO_STATUS: WiimStatus = {
-  ...OFFLINE,
-  online: true,
-  playing: true,
-  state: 'play',
-  volume: 34,
-  source: 'radio',
-  title: 'Everlong',
-  artist: 'Foo Fighters',
-  quality: 'MP3  128 kbps',
-};
+const DEMO_PARAM = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('demo') : null;
+const DEMO = DEMO_PARAM !== null;
+const DEMO_STATUS: WiimStatus =
+  DEMO_PARAM === 'radio'
+    ? { ...OFFLINE, online: true, playing: true, state: 'play', volume: 34, source: 'radio', title: 'Everlong', artist: 'Foo Fighters', quality: 'MP3  128 kbps' }
+    : {
+        ...OFFLINE,
+        online: true,
+        playing: true,
+        state: 'play',
+        volume: 34,
+        source: 'spotify',
+        title: 'Everlong',
+        artist: 'Foo Fighters',
+        album: 'The Colour and the Shape',
+        quality: '16-bit · 44.1 kHz',
+        positionMs: 95_000,
+        durationMs: 250_000,
+      };
 
 function sourceFromMode(mode: string): Source {
   switch (mode) {
@@ -121,7 +131,7 @@ export class Wiim {
   }
 
   async status(): Promise<WiimStatus> {
-    if (DEMO) return { ...DEMO_STATUS };
+    if (DEMO) return { ...DEMO_STATUS, fetchedAt: Date.now() };
     let p: Record<string, string>;
     try {
       p = await this.json<Record<string, string>>('getPlayerStatus');
@@ -141,6 +151,7 @@ export class Wiim {
       album: clean(decodeHex(p.Album)),
       positionMs: Number(p.curpos ?? 0),
       durationMs: Number(p.totlen ?? 0),
+      fetchedAt: Date.now(),
     };
 
     // Rijkere metadata (albumhoes, kwaliteit) op nieuwere firmware.
@@ -176,6 +187,10 @@ export class Wiim {
   setVolume(v: number) {
     const vol = Math.max(0, Math.min(100, Math.round(v)));
     return this.command(`setPlayerCmd:vol:${vol}`);
+  }
+  /** Naar een positie springen (seconden). */
+  seek(seconds: number) {
+    return this.command(`setPlayerCmd:seek:${Math.max(0, Math.round(seconds))}`);
   }
   setMute(on: boolean) {
     return this.command(`setPlayerCmd:mute:${on ? 1 : 0}`);
