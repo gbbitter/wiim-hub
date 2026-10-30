@@ -13,10 +13,10 @@ interface Props {
   onSettings: (patch: Partial<Settings>) => void;
   onStations: (list: Station[]) => void;
   onLoggedOut: () => void;
-  say: (text: string, tone?: 'ok' | 'err') => void;
+  say?: (text: string, tone?: "ok" | "err") => void;
 }
 
-export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, say }: Props) {
+export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut }: Props) {
   const [host, setHost] = useState(settings.wiimHost);
   const [clientId, setClientId] = useState(settings.spotifyClientId);
   const [test, setTest] = useState('');
@@ -24,15 +24,17 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
   const [updateUrl, setUpdateUrl] = useState(settings.updateUrl);
   const [upState, setUpState] = useState<upd.Check | null>(null);
   const [upBusy, setUpBusy] = useState('');
+  const [upError, setUpError] = useState('');
 
   const checkUpdate = async () => {
     setUpBusy('Zoeken…');
     setUpState(null);
+    setUpError('');
     try {
       onSettings({ updateUrl: updateUrl.trim() });
       setUpState(await upd.check(updateUrl));
     } catch (e) {
-      say(`Zoeken naar een update lukt niet: ${(e as Error).message}`, 'err');
+      setUpError((e as Error).message);
     } finally {
       setUpBusy('');
     }
@@ -42,7 +44,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     try {
       await upd.install(updateUrl, m, (d, t) => setUpBusy(`Downloaden ${d} van ${t}…`));
     } catch (e) {
-      say(`Update mislukt: ${(e as Error).message}`, 'err');
+      setUpError(`Bijwerken mislukt: ${(e as Error).message}`);
       setUpBusy('');
     }
   };
@@ -77,6 +79,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
           {upBusy || 'Zoeken naar update'}
         </button>
       </div>
+      {upError && <p className="error">{upError}</p>}
       {upState?.state === 'current' && <p className="hint">Je hebt de nieuwste versie.</p>}
       {upState?.state === 'available' && (
         <div className="notice">
@@ -94,7 +97,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
           </button>
         </div>
       )}
-      <details className="more">
+      <details className="more" open={!!upError || undefined}>
         <summary>Update-adres</summary>
         <label className="field-label" htmlFor="upurl">
           Adres van de webversie op Vercel

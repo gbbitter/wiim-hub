@@ -209,6 +209,12 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     body = undefined;
   }
   if (!res.ok) {
+    // Spotify verlaagde in 2026 voor eigen apps de maximale 'limit' van diverse
+    // lijsten. Is onze limit te hoog, dan opnieuw proberen met 10 (de pagina's
+    // lopen daarna gewoon door via 'next').
+    if (res.status === 400 && /invalid limit/i.test(body?.error?.message ?? '') && /[?&]limit=(?!10\b)\d+/.test(path)) {
+      return api<T>(path.replace(/([?&]limit=)\d+/, (_m, p1: string) => `${p1}10`), init);
+    }
     const msg =
       res.status === 429
         ? 'Spotify vraagt even rustig aan te doen. Probeer het zo opnieuw.'
@@ -423,7 +429,7 @@ export async function album(id: string): Promise<Detail> {
 export async function artist(id: string): Promise<Detail> {
   const [a, albums] = await Promise.all([
     api<Raw>(`/artists/${id}`),
-    paged(`/artists/${id}/albums?include_groups=album,single,compilation&limit=50`, toAlbum, 150),
+    paged(`/artists/${id}/albums?include_groups=album,single,compilation&limit=50`, toAlbum, 60),
   ]);
   const genres = (a.genres ?? []).slice(0, 3).join(', ');
   // Dubbele releases (deluxe/remaster met dezelfde naam) samenvoegen.

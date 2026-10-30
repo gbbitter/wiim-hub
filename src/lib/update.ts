@@ -56,7 +56,16 @@ async function getText(url: string): Promise<string> {
 }
 
 export async function check(updateUrl: string): Promise<Check> {
-  const text = await getText(`${base(updateUrl)}/update.json?t=${Date.now()}`);
+  let text: string;
+  try {
+    text = await getText(`${base(updateUrl)}/update.json?t=${Date.now()}`);
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (/HTTP 404/.test(msg)) {
+      throw new Error(`Op ${base(updateUrl)} staat nog geen Draaiknop. Zet de app eerst op Vercel, of vul hieronder het juiste update-adres in.`);
+    }
+    throw new Error(`${base(updateUrl)} is niet bereikbaar (${msg}). Klopt het update-adres?`);
+  }
   let manifest: Manifest;
   try {
     manifest = JSON.parse(text);
