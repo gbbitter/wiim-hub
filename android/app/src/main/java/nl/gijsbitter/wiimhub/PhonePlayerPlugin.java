@@ -1,0 +1,218 @@
+package nl.gijsbitter.wiimhub;
+
+import android.content.ComponentName;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.NonNull;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Bediening van de telefoonspeler (PlaybackService) vanuit de app.
+ * Alle Player-aanroepen gebeuren op de hoofdthread, zoals Media3 vereist.
+ */
+@CapacitorPlugin(name = "PhonePlayer")
+public class PhonePlayerPlugin extends Plugin {
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ListenableFuture<MediaController> future;
+    private MediaController controller;
+    private String lastError = null;
+
+    private interface WithController {
+        void run(MediaController c) throws Exception;
+    }
+
+    /** Verbindt zo nodig met de dienst en voert dan de actie uit op de hoofdthread. */
+    private void withController(PluginCall call, WithController action) {
+        main.post(() -> {
+            if (controller != null && controller.isConnected()) {
+                runSafe(call, action, controller);
+                return;
+            }
+            SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
+            future = new MediaController.Builder(getContext(), token).buildAsync();
+            future.addListener(() -> {
+                try {
+                    controller = future.get();
+                    controller.addListener(listener);
+                    runSafe(call, action, controller);
+                } catch (Exception e) {
+                    call.reject("Telefoonspeler niet beschikbaar: " + e.getMessage());
+                }
+            }, main::post);
+        });
+    }
+
+    private void runSafe(PluginCall call, WithController action, MediaController c) {
+        try {
+            action.run(c);
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    private final Player.Listener listener = new Player.Listener() {
+        @Override
+        public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
+            notifyListeners("state", snapshot(player));
+        }
+
+        @Override
+        public void onPlayerError(@NonNull PlaybackException error) {
+            lastError = error.getErrorCodeName();
+        }
+    };
+
+    private JSObject snapshot(Player p) {
+        JSObject o = new JSObject();
+        o.put("playing", p.isPlaying());
+        o.put("playWhenReady", p.getPlayWhenReady());
+        o.put("buffering", p.getPlaybackState() == Player.STATE_BUFFERING);
+        o.put("index", p.getCurrentMediaItemIndex());
+        o.put("count", p.getMediaItemCount());
+        o.put("volume", p.getVolume());
+        MediaItem item = p.getCurrentMediaItem();
+        o.put("id", item != null ? item.mediaId : null);
+        // Bij radio vult de stream (ICY) de titel, vaak als "Artiest - Titel".
+        MediaMetadata md = p.getMediaMetadata();
+        o.put("title", md.title != null ? md.title.toString() : null);
+        o.put("artist", md.artist != null ? md.artist.toString() : null);
+        o.put("station", md.station != null ? md.station.toString() : null);
+        o.put("error", lastError);
+        return o;
+    }
+
+    @PluginMethod
+    public void load(PluginCall call) {
+        JSArray items = call.getArray("items");
+        int index = call.getInt("index", 0);
+        if (items == null || items.length() == 0) {
+            call.reject("Geen zenders opgegeven");
+            return;
+        }
+        List<MediaItem> list = new ArrayList<>();
+        try {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.getJSONObject(i);
+                String name = it.optString("title", "Radio");
+                MediaMetadata.Builder md = new MediaMetadata.Builder()
+                    .setTitle(name)
+                    .setArtist(name)
+                    .setStation(name)
+                    .setIsPlayable(true);
+                String art = it.optString("artwork", "");
+                if (!art.isEmpty()) md.setArtworkUri(Uri.parse(art));
+                list.add(new MediaItem.Builder()
+                    .setMediaId(it.getString("id"))
+                    .setUri(it.getString("url"))
+                    .setMediaMetadata(md.build())
+                    .build());
+            }
+        } catch (Exception e) {
+            call.reject("Ongeldige zenderlijst: " + e.getMessage());
+            return;
+        }
+        withController(call, c -> {
+            lastError = null;
+            c.setMediaItems(list, Math.max(0, Math.min(index, list.size() - 1)), 0);
+            c.prepare();
+            c.play();
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void play(PluginCall call) {
+        withController(call, c -> {
+            // Radio is live: na een pauze opnieuw aansluiten in plaats van achter te lopen.
+            if (c.isCurrentMediaItemLive() || c.getPlaybackState() == Player.STATE_IDLE) {
+                c.seekToDefaultPosition();
+                c.prepare();
+            }
+            c.play();
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void pause(PluginCall call) {
+        withController(call, c -> {
+            c.pause();
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        withController(call, c -> {
+            c.stop();
+            c.clearMediaItems();
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void next(PluginCall call) {
+        withController(call, c -> {
+            c.seekToNextMediaItem();
+            c.play();
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void prev(PluginCall call) {
+        withController(call, c -> {
+            c.seekToPreviousMediaItem();
+            c.play();
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void setVolume(PluginCall call) {
+        double v = call.getDouble("value", 1.0);
+        withController(call, c -> {
+            c.setVolume((float) Math.max(0, Math.min(1, v)));
+            call.resolve(snapshot(c));
+        });
+    }
+
+    @PluginMethod
+    public void getState(PluginCall call) {
+        withController(call, c -> call.resolve(snapshot(c)));
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        main.post(() -> {
+            if (controller != null) {
+                controller.removeListener(listener);
+                controller.release();
+                controller = null;
+            } else if (future != null) {
+                MediaController.releaseFuture(future);
+            }
+        });
+    }
+}

@@ -32,9 +32,27 @@ jobs:
 
       - name: APK bouwen
         working-directory: android
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee ../build.log
+
+      # Bij een fout het bouwlog als bijlage publiceren, zodat het buiten Actions te lezen is.
+      - name: Bouwlog publiceren bij fout
+        if: failure()
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
+        with:
+          tag: bouwlog
+          name: Bouwlog (laatste mislukte build)
+          body: "Mislukte build #${{ github.run_number }} van ${{ github.sha }}."
+          artifacts: build.log
+          allowUpdates: true
+          replacesArtifacts: true
+          removeArtifacts: true
+          makeLatest: false
+          prerelease: true
+          commit: ${{ github.sha }}
 
       - name: APK hernoemen
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Draaiknop.apk

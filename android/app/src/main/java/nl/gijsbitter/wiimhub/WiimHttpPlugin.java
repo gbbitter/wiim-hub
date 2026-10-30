@@ -29,6 +29,19 @@ import javax.net.ssl.X509TrustManager;
 @CapacitorPlugin(name = "WiimHttp")
 public class WiimHttpPlugin extends Plugin {
 
+    /**
+     * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
+     * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
+     */
+    public static final int NATIVE_API = 2;
+
+    @PluginMethod
+    public void nativeInfo(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("nativeApi", NATIVE_API);
+        call.resolve(ret);
+    }
+
     private static SSLContext lanSslContext;
 
     private static synchronized SSLContext lanContext() throws Exception {
