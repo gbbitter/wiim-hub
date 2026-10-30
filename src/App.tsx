@@ -547,10 +547,24 @@ export function App() {
     title: status.title || active?.name || (status.online ? SOURCE_LABEL[status.source] : 'WiiM niet bereikbaar'),
     artist: status.artist,
     album: status.album,
-    art: status.source === 'spotify' ? (status.artUrl ?? spotifyNow?.item.image) : artwork,
+    art:
+      status.source === 'spotify'
+        ? (status.artUrl ?? spotifyNow?.item.image)
+        : status.source === 'radio' && active?.kind === 'radio'
+          ? (active.logo ?? status.artUrl)
+          : artwork,
     source: sourceLabel,
     quality: status.source === 'radio' ? 'LIVE' : status.quality,
-    glyph: status.source === 'spotify' ? '◉' : '≋',
+    // Geen logo? Dan de beginletters van de zender, zoals 'PR' voor Pinguin Radio.
+    glyph:
+      status.source === 'spotify'
+        ? '◉'
+        : (active?.name ?? '')
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase())
+            .join('') || '≋',
   };
   const heartProps =
     canHeartRadio || canHeartSpotify

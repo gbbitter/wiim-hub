@@ -28,7 +28,7 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
           </button>
         )}
       </div>
-      <div className="keys">
+      <div className={`keys ${edit ? 'editing' : ''}`}>
         {stations.map((s, i) => {
           const on = s.id === activeId && playing;
           return (
@@ -42,11 +42,11 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
               </button>
               {edit && (
                 <span className="key-edit">
-                  <button onClick={() => onMove(s.id, -1)} disabled={i === 0} aria-label={`${s.name} naar voren`}>
-                    ‹
+                  <button onClick={() => onMove(s.id, -1)} disabled={i === 0} aria-label={`${s.name} omhoog`}>
+                    ↑
                   </button>
-                  <button onClick={() => onMove(s.id, 1)} disabled={i === stations.length - 1} aria-label={`${s.name} naar achteren`}>
-                    ›
+                  <button onClick={() => onMove(s.id, 1)} disabled={i === stations.length - 1} aria-label={`${s.name} omlaag`}>
+                    ↓
                   </button>
                   <button onClick={() => onRemove(s.id)} aria-label={`${s.name} verwijderen`}>
                     ×
@@ -56,9 +56,9 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
             </div>
           );
         })}
-        <button className="key add" onClick={onAdd}>
+        {!edit && <button className="key add" onClick={onAdd}>
           ＋ Zender
-        </button>
+        </button>}
       </div>
     </section>
   );

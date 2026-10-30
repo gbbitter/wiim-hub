@@ -105,7 +105,7 @@ export function decodeHex(value: string | undefined): string {
 function clean(v: string | undefined): string {
   if (!v) return '';
   const t = v.trim();
-  return /^(un_?known|unknown|null|none)$/i.test(t) ? '' : t;
+  return /^(un_?known?|null|none|-)$/i.test(t) || /^https?:\/\//i.test(t) ? '' : t;
 }
 
 export class Wiim {

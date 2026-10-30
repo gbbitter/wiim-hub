@@ -39,9 +39,13 @@ export const clock = (ms: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 };
 
+export const safeImg = (url?: string) => (url ? url.replace(/^http:\/\//i, 'https://') : undefined);
+
 function Art({ info, className }: { info: NowInfo; className: string }) {
-  return info.art ? (
-    <img className={className} src={info.art} alt="" />
+  const [broken, setBroken] = useState<string | null>(null);
+  const src = safeImg(info.art);
+  return src && broken !== src ? (
+    <img className={className} src={src} alt="" onError={() => setBroken(src)} />
   ) : (
     <span className={`${className} blank`} aria-hidden>
       {info.glyph}
