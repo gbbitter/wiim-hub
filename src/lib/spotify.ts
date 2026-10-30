@@ -517,12 +517,34 @@ export async function findWiim(wiimName?: string): Promise<Device | null> {
   );
 }
 
-export class WiimNotInSpotifyError extends Error {}
+export class DeviceNotFoundError extends Error {}
 
-async function wiimDevice(wiimName?: string): Promise<string> {
-  const device = await findWiim(wiimName);
+/** Waar Spotify moet spelen: op de WiiM thuis, of in de Spotify-app op deze telefoon. */
+export interface Dest {
+  output: 'wiim' | 'phone';
+  wiimName?: string;
+}
+
+/** Zoekt de Spotify-app op deze telefoon in de lijst Connect-apparaten. */
+export async function findPhone(): Promise<Device | null> {
+  const list = await devices();
+  const phones = list.filter((d) => d.type.toLowerCase() === 'smartphone');
+  return phones.find((d) => d.is_active) ?? phones[0] ?? null;
+}
+
+async function deviceFor(dest: Dest): Promise<string> {
+  if (dest.output === 'phone') {
+    const d = await findPhone();
+    if (!d) {
+      throw new DeviceNotFoundError(
+        'Spotify ziet je telefoon nog niet. Open de Spotify-app even, ga terug naar Draaiknop en probeer het opnieuw.',
+      );
+    }
+    return d.id;
+  }
+  const device = await findWiim(dest.wiimName);
   if (!device) {
-    throw new WiimNotInSpotifyError(
+    throw new DeviceNotFoundError(
       'Spotify ziet je WiiM nog niet. Open Spotify één keer, kies de WiiM als speaker, en probeer het opnieuw.',
     );
   }
@@ -539,8 +561,8 @@ export interface PlayRequest {
   offsetUri?: string;
 }
 
-export async function play(req: PlayRequest, wiimName?: string) {
-  const id = await wiimDevice(wiimName);
+export async function play(req: PlayRequest, dest: Dest) {
+  const id = await deviceFor(dest);
   const body: Raw = {};
   if (req.contextUri) body.context_uri = req.contextUri;
   if (req.uris) body.uris = req.uris;
@@ -549,12 +571,12 @@ export async function play(req: PlayRequest, wiimName?: string) {
   await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
-/** Oude naam, nog gebruikt voor zenders op de knop. */
-export const playOnWiim = (contextUri: string, wiimName?: string) =>
-  play(contextUri.startsWith('spotify:track:') || contextUri.startsWith('spotify:episode:') ? { uris: [contextUri] } : { contextUri }, wiimName);
+/** Een zender op de knop (album, playlist, artiest, podcast of los nummer) afspelen. */
+export const playUri = (uri: string, dest: Dest) =>
+  play(uri.startsWith('spotify:track:') || uri.startsWith('spotify:episode:') ? { uris: [uri] } : { contextUri: uri }, dest);
 
-export async function addToQueue(uri: string, wiimName?: string) {
-  const id = await wiimDevice(wiimName);
+export async function addToQueue(uri: string, dest: Dest) {
+  const id = await deviceFor(dest);
   await api(`/me/player/queue?uri=${encodeURIComponent(uri)}&device_id=${encodeURIComponent(id)}`, { method: 'POST' });
 }
 
@@ -566,9 +588,50 @@ export async function upNext(): Promise<Item[]> {
     .map((it) => (it.type === 'episode' ? toEpisode(it) : toTrack(it)));
 }
 
-export async function seek(ms: number, wiimName?: string) {
-  const id = await wiimDevice(wiimName);
-  await api(`/me/player/seek?position_ms=${Math.max(0, Math.round(ms))}&device_id=${encodeURIComponent(id)}`, { method: 'PUT' });
+/* ---------- Bediening van wat Spotify nu afspeelt (waar dan ook) ---------- */
+
+export interface PlayerState {
+  playing: boolean;
+  item: Item | null;
+  album: string;
+  progressMs: number;
+  durationMs: number;
+  volume: number | null;
+  deviceName: string;
+  deviceType: string;
+}
+
+export async function playerState(): Promise<PlayerState | null> {
+  const r = await api<Raw | undefined>('/me/player?additional_types=episode');
+  if (!r || !r.device) return null;
+  const it = r.item;
+  const item = it ? (it.type === 'episode' ? toEpisode(it) : toTrack(it)) : null;
+  if (item && it.album?.images) item.image = pick(it.album.images, 600);
+  return {
+    playing: !!r.is_playing,
+    item,
+    album: it?.album?.name ?? it?.show?.name ?? '',
+    progressMs: r.progress_ms ?? 0,
+    durationMs: it?.duration_ms ?? 0,
+    volume: r.device.supports_volume === false ? null : r.device.volume_percent ?? null,
+    deviceName: r.device.name ?? '',
+    deviceType: (r.device.type ?? '').toLowerCase(),
+  };
+}
+
+export const control = {
+  pause: () => api('/me/player/pause', { method: 'PUT' }),
+  resume: () => api('/me/player/play', { method: 'PUT' }),
+  next: () => api('/me/player/next', { method: 'POST' }),
+  prev: () => api('/me/player/previous', { method: 'POST' }),
+  seek: (ms: number) => api(`/me/player/seek?position_ms=${Math.max(0, Math.round(ms))}`, { method: 'PUT' }),
+  volume: (v: number) => api(`/me/player/volume?volume_percent=${Math.max(0, Math.min(100, Math.round(v)))}`, { method: 'PUT' }),
+};
+
+/** Het afspelen overzetten naar de WiiM of de telefoon. */
+export async function transfer(dest: Dest) {
+  const id = await deviceFor(dest);
+  await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [id], play: true }) });
 }
 
 export async function currentItem(): Promise<Item | null> {

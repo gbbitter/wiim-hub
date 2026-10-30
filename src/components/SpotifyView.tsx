@@ -12,7 +12,7 @@ interface Props {
   active: boolean;
   loggedIn: boolean;
   hasClientId: boolean;
-  wiimName?: string;
+  dest: sp.Dest;
   stations: Station[];
   onTogglePin: (item: Item) => void;
   onGoSettings: () => void;
@@ -27,7 +27,7 @@ type Page = { kind: Kind | 'liked' | 'list'; id: string; title: string; items?: 
 const PINNABLE: Kind[] = ['album', 'playlist', 'artist', 'show'];
 
 export function SpotifyView(props: Props) {
-  const { active, loggedIn, hasClientId, wiimName, stations, onTogglePin, onGoSettings, onPlayed, say, registerBack } = props;
+  const { active, loggedIn, hasClientId, dest, stations, onTogglePin, onGoSettings, onPlayed, say, registerBack } = props;
   const [stack, setStack] = useState<Page[]>([]);
 
   const push = (p: Page) => {
@@ -66,12 +66,12 @@ export function SpotifyView(props: Props) {
   const open = (item: Item) => {
     if (item.kind === 'track' || item.kind === 'episode') {
       void run(() =>
-        sp.play(item.kind === 'track' && item.albumUri ? { contextUri: item.albumUri, offsetUri: item.uri } : { uris: [item.uri] }, wiimName),
+        sp.play(item.kind === 'track' && item.albumUri ? { contextUri: item.albumUri, offsetUri: item.uri } : { uris: [item.uri] }, dest),
       );
     } else push({ kind: item.kind, id: item.id, title: item.name });
   };
 
-  const ctx: Ctx = { wiimName, open, run, isPinned, onTogglePin };
+  const ctx: Ctx = { dest, open, run, isPinned, onTogglePin };
 
   if (!loggedIn) {
     return (
@@ -126,7 +126,7 @@ export function SpotifyView(props: Props) {
 }
 
 interface Ctx {
-  wiimName?: string;
+  dest: sp.Dest;
   open: (item: Item) => void;
   run: (fn: () => Promise<unknown>, done?: string) => Promise<boolean>;
   isPinned: (uri: string) => boolean;
@@ -401,7 +401,7 @@ function TrackList({
           )}
           <button
             className="track-act"
-            onClick={() => ctx.run(() => sp.addToQueue(t.uri, ctx.wiimName), `“${t.name}” staat in de wachtrij`)}
+            onClick={() => ctx.run(() => sp.addToQueue(t.uri, ctx.dest), `“${t.name}” staat in de wachtrij`)}
             aria-label={`${t.name} in de wachtrij zetten`}
           >
             +
@@ -428,7 +428,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
   if (!d) return <p className="hint">Laden…</p>;
 
   const h = d.head;
-  const playAll = () => ctx.run(() => sp.play({ contextUri: h.uri }, ctx.wiimName));
+  const playAll = () => ctx.run(() => sp.play({ contextUri: h.uri }, ctx.dest));
   const shuffleLabel = kind === 'artist' ? 'Afspelen' : kind === 'show' ? 'Nieuwste aflevering' : 'Afspelen';
 
   return (
@@ -445,7 +445,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
         <button
           className="btn"
           onClick={() =>
-            kind === 'show' && d.tracks[0] ? ctx.run(() => sp.play({ uris: [d.tracks[0].uri] }, ctx.wiimName)) : playAll()
+            kind === 'show' && d.tracks[0] ? ctx.run(() => sp.play({ uris: [d.tracks[0].uri] }, ctx.dest)) : playAll()
           }
         >
           ▶ {shuffleLabel}
@@ -471,7 +471,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
           showArt={kind === 'playlist'}
           play={(t) =>
             ctx.run(() =>
-              kind === 'show' ? sp.play({ uris: [t.uri] }, ctx.wiimName) : sp.play({ contextUri: h.uri, offsetUri: t.uri }, ctx.wiimName),
+              kind === 'show' ? sp.play({ uris: [t.uri] }, ctx.dest) : sp.play({ contextUri: h.uri, offsetUri: t.uri }, ctx.dest),
             )
           }
         />
@@ -499,7 +499,7 @@ function ListPage({ ctx, page }: { ctx: Ctx; page: Page }) {
         showArt
         play={(t, i) =>
           ctx.run(() =>
-            t.kind === 'episode' ? sp.play({ uris: [t.uri] }, ctx.wiimName) : sp.play({ uris: items.slice(i, i + 100).map((x) => x.uri) }, ctx.wiimName),
+            t.kind === 'episode' ? sp.play({ uris: [t.uri] }, ctx.dest) : sp.play({ uris: items.slice(i, i + 100).map((x) => x.uri) }, ctx.dest),
           )
         }
       />
@@ -531,7 +531,7 @@ function LikedPage({ ctx }: { ctx: Ctx }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const playFrom = (i: number) => ctx.run(() => sp.play({ uris: items.slice(i, i + 100).map((x) => x.uri) }, ctx.wiimName));
+  const playFrom = (i: number) => ctx.run(() => sp.play({ uris: items.slice(i, i + 100).map((x) => x.uri) }, ctx.dest));
 
   return (
     <div className="detail">

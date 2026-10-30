@@ -1,5 +1,8 @@
+import { Browser } from '@capacitor/browser';
 import { useState } from 'react';
+import { isNative } from '../lib/native';
 import * as sp from '../lib/spotify';
+import * as upd from '../lib/update';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
 
@@ -10,13 +13,39 @@ interface Props {
   onSettings: (patch: Partial<Settings>) => void;
   onStations: (list: Station[]) => void;
   onLoggedOut: () => void;
+  say: (text: string, tone?: 'ok' | 'err') => void;
 }
 
-export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut }: Props) {
+export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, say }: Props) {
   const [host, setHost] = useState(settings.wiimHost);
   const [clientId, setClientId] = useState(settings.spotifyClientId);
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
+  const [updateUrl, setUpdateUrl] = useState(settings.updateUrl);
+  const [upState, setUpState] = useState<upd.Check | null>(null);
+  const [upBusy, setUpBusy] = useState('');
+
+  const checkUpdate = async () => {
+    setUpBusy('Zoeken…');
+    setUpState(null);
+    try {
+      onSettings({ updateUrl: updateUrl.trim() });
+      setUpState(await upd.check(updateUrl));
+    } catch (e) {
+      say(`Zoeken naar een update lukt niet: ${(e as Error).message}`, 'err');
+    } finally {
+      setUpBusy('');
+    }
+  };
+
+  const installUpdate = async (m: upd.Manifest) => {
+    try {
+      await upd.install(updateUrl, m, (d, t) => setUpBusy(`Downloaden ${d} van ${t}…`));
+    } catch (e) {
+      say(`Update mislukt: ${(e as Error).message}`, 'err');
+      setUpBusy('');
+    }
+  };
 
   const testWiim = async () => {
     setTest('Verbinden…');
@@ -39,6 +68,50 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
 
   return (
     <section className="panel-section settings">
+      <h2 className="engraved">App bijwerken</h2>
+      <p className="hint">
+        Versie {upd.WEB_VERSION}, gebouwd op {new Date(upd.BUILT_AT).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}.
+      </p>
+      <div className="field-row">
+        <button className="btn" onClick={checkUpdate} disabled={!!upBusy}>
+          {upBusy || 'Zoeken naar update'}
+        </button>
+      </div>
+      {upState?.state === 'current' && <p className="hint">Je hebt de nieuwste versie.</p>}
+      {upState?.state === 'available' && (
+        <div className="notice">
+          <p>Versie {upState.manifest.version} staat klaar. De app start daarna opnieuw op; je instellingen blijven bewaard.</p>
+          <button className="btn" onClick={() => installUpdate(upState.manifest)} disabled={!!upBusy}>
+            {upBusy || 'Bijwerken'}
+          </button>
+        </div>
+      )}
+      {upState?.state === 'needs-app' && (
+        <div className="notice">
+          <p>Deze update heeft een nieuwe app nodig. Download de APK en installeer hem over de huidige heen.</p>
+          <button className="btn" onClick={() => (isNative ? Browser.open({ url: upd.APK_PAGE }) : window.open(upd.APK_PAGE, '_blank'))}>
+            Nieuwe app downloaden
+          </button>
+        </div>
+      )}
+      <details className="more">
+        <summary>Update-adres</summary>
+        <label className="field-label" htmlFor="upurl">
+          Adres van de webversie op Vercel
+        </label>
+        <input
+          id="upurl"
+          className="field"
+          inputMode="url"
+          autoCapitalize="off"
+          value={updateUrl}
+          onChange={(e) => setUpdateUrl(e.target.value)}
+          onBlur={() => onSettings({ updateUrl: updateUrl.trim() })}
+        />
+      </details>
+
+      {isNative && (
+        <>
       <h2 className="engraved">WiiM</h2>
       <label className="field-label" htmlFor="host">
         IP-adres
@@ -50,6 +123,9 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
         </button>
       </div>
       {test && <p className="hint">{test}</p>}
+
+        </>
+      )}
 
       <h2 className="engraved">Spotify</h2>
       <label className="field-label" htmlFor="cid">

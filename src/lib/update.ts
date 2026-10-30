@@ -1,0 +1,110 @@
+import { CapacitorHttp, WebView, registerPlugin } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { isNative } from './native';
+
+/**
+ * Updates zonder nieuwe APK.
+ *
+ * De webversie op Vercel publiceert bij elke build een update.json met de
+ * lijst bestanden. De app downloadt die bestanden naar de telefoon en laat
+ * de webview daarna vanuit die map laden. Alleen als de native code is
+ * veranderd (nieuwe plugin, rechten) is een nieuwe APK nodig; dat staat in
+ * `minNative`.
+ */
+
+declare const __WEB_VERSION__: string;
+declare const __BUILT_AT__: string;
+
+export const WEB_VERSION = __WEB_VERSION__;
+export const BUILT_AT = __BUILT_AT__;
+export const APK_PAGE = 'https://github.com/gbbitter/wiim-hub/releases/tag/laatste';
+
+export interface Manifest {
+  version: string;
+  builtAt: string;
+  minNative: number;
+  files: string[];
+}
+
+export type Check =
+  | { state: 'current'; manifest: Manifest }
+  | { state: 'available'; manifest: Manifest }
+  | { state: 'needs-app'; manifest: Manifest };
+
+const Native = registerPlugin<{ nativeInfo(): Promise<{ nativeApi: number }> }>('WiimHttp');
+
+export async function nativeApi(): Promise<number> {
+  if (!isNative) return Infinity;
+  try {
+    return (await Native.nativeInfo()).nativeApi;
+  } catch {
+    return 1; // eerste APK kende deze vraag nog niet
+  }
+}
+
+const base = (url: string) => url.trim().replace(/\/+$/, '');
+
+async function getText(url: string): Promise<string> {
+  if (isNative) {
+    const r = await CapacitorHttp.get({ url, responseType: 'text', headers: { 'Cache-Control': 'no-cache' } });
+    if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} bij ${url}`);
+    return typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+  }
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`HTTP ${r.status} bij ${url}`);
+  return r.text();
+}
+
+export async function check(updateUrl: string): Promise<Check> {
+  const text = await getText(`${base(updateUrl)}/update.json?t=${Date.now()}`);
+  let manifest: Manifest;
+  try {
+    manifest = JSON.parse(text);
+  } catch {
+    throw new Error('Op dit adres staat geen Draaiknop-update. Klopt het update-adres?');
+  }
+  if (manifest.builtAt <= BUILT_AT || manifest.version === WEB_VERSION) return { state: 'current', manifest };
+  if (manifest.minNative > (await nativeApi())) return { state: 'needs-app', manifest };
+  return { state: 'available', manifest };
+}
+
+const TEXT = /\.(html|js|mjs|css|json|svg|txt|webmanifest|map)$/i;
+
+/** Downloadt de nieuwe versie en start de app daarmee opnieuw op. */
+export async function install(updateUrl: string, manifest: Manifest, onProgress: (done: number, total: number) => void) {
+  if (!isNative) {
+    // In de browser is de nieuwste versie gewoon een herlaadactie.
+    window.location.reload();
+    return;
+  }
+  const root = `ota/${manifest.version}`;
+  const files = manifest.files;
+  let done = 0;
+  for (const file of files) {
+    const url = `${base(updateUrl)}/${file}`;
+    if (TEXT.test(file)) {
+      const data = await getText(url);
+      await Filesystem.writeFile({ directory: Directory.Data, path: `${root}/${file}`, data, encoding: Encoding.UTF8, recursive: true });
+    } else {
+      const r = await CapacitorHttp.get({ url, responseType: 'blob' });
+      if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} bij ${file}`);
+      await Filesystem.writeFile({ directory: Directory.Data, path: `${root}/${file}`, data: r.data as string, recursive: true });
+    }
+    onProgress(++done, files.length);
+  }
+
+  // Oude gedownloade versies opruimen.
+  try {
+    const list = await Filesystem.readdir({ directory: Directory.Data, path: 'ota' });
+    for (const f of list.files) {
+      if (f.name !== manifest.version) await Filesystem.rmdir({ directory: Directory.Data, path: `ota/${f.name}`, recursive: true });
+    }
+  } catch {
+    /* niets op te ruimen */
+  }
+
+  const { uri } = await Filesystem.getUri({ directory: Directory.Data, path: root });
+  const path = decodeURIComponent(uri.replace(/^file:\/\//, ''));
+  await WebView.setServerBasePath({ path });
+  await WebView.persistServerBasePath();
+}
