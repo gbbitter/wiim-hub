@@ -55,21 +55,21 @@ jobs:
           commit: ${{ github.sha }}
 
       - name: APK hernoemen
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Draaiknop.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk BitterFM.apk
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Draaiknop
-          path: Draaiknop.apk
+          name: BitterFM
+          path: BitterFM.apk
 
       # Altijd de nieuwste versie op een vaste plek, makkelijk te downloaden op de Pixel.
       - name: Publiceren als 'laatste versie'
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
         with:
           tag: laatste
-          name: Draaiknop (laatste versie)
-          body: "Build #${{ github.run_number }} van ${{ github.sha }}. Download Draaiknop.apk op je Pixel en open het om te installeren."
-          artifacts: Draaiknop.apk
+          name: BitterFM (laatste versie)
+          body: "Build #${{ github.run_number }} van ${{ github.sha }}. Download BitterFM.apk op je Pixel en open het om te installeren."
+          artifacts: BitterFM.apk
           allowUpdates: true
           replacesArtifacts: true
           removeArtifacts: true

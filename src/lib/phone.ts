@@ -209,7 +209,7 @@ class PhonePlayer {
     if (navigator.mediaSession) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: item.title,
-        artist: 'Draaiknop',
+        artist: 'BitterFM',
         artwork: item.artwork ? [{ src: item.artwork, sizes: '512x512' }] : [],
       });
     }

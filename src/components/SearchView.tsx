@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react';
+import { qualityLabel, searchStations, type RadioResult } from '../lib/radio';
+import type { Station } from '../lib/store';
+
+/** Eén zoekbalk voor radio én Spotify. Amber lampje = radio, groen = Spotify. */
+
+export type Filter = 'all' | 'radio' | 'spotify';
+
+interface Props {
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  query: string;
+  onQuery: (q: string) => void;
+  stations: Station[];
+  onPlayRadio: (r: RadioResult) => void;
+  onToggleRadioPin: (r: RadioResult) => void;
+  /** De Spotify-resultaten (met doorklikken), gerenderd door de ouder. */
+  spotify: React.ReactNode;
+}
+
+export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify }: Props) {
+  const [radio, setRadio] = useState<RadioResult[] | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!query.trim() || filter === 'spotify') {
+      setRadio(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      setError('');
+      searchStations(query)
+        .then(setRadio)
+        .catch((e: Error) => setError(`Zoeken naar zenders lukt niet: ${e.message}`));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [query, filter]);
+
+  const pinned = (url: string) => stations.some((s) => s.kind === 'radio' && s.url === url);
+  const radioList = filter === 'all' ? radio?.slice(0, 5) : radio;
+
+  return (
+    <section className="panel-section search">
+      <input
+        className="field"
+        type="search"
+        enterKeyHint="search"
+        placeholder={filter === 'radio' ? 'Zoek een zender' : filter === 'spotify' ? 'Artiesten, nummers, albums' : 'Zenders, artiesten, nummers'}
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        autoFocus
+      />
+      <div className="sw" role="radiogroup" aria-label="Zoeken in">
+        {(
+          [
+            ['all', 'Alles', ''],
+            ['radio', 'Radio', ''],
+            ['spotify', 'Spotify', 'g'],
+          ] as [Filter, string, string][]
+        ).map(([id, label, cls]) => (
+          <button key={id} role="radio" aria-checked={filter === id} className={`${filter === id ? 'on' : ''} ${cls}`} onClick={() => onFilter(id)}>
+            <i aria-hidden />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {!query.trim() && (
+        <p className="hint">
+          {filter === 'radio'
+            ? 'Zoek een zender en zet hem met ☆ op je voorkeuzetoetsen.'
+            : 'Zoek iets en tik om het af te spelen. Met ☆ zet je het bij je favorieten.'}
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+
+      {radioList && radioList.length > 0 && (
+        <div className="block">
+          {filter === 'all' && <h2 className="engraved">Radiozenders</h2>}
+          <ul className="rows">
+            {radioList.map((r) => (
+              <li key={r.id} className="row">
+                <button className="row-main" onClick={() => onPlayRadio(r)}>
+                  {r.logo ? (
+                    <img src={r.logo} alt="" className="row-art" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+                  ) : (
+                    <span className="row-art blank" />
+                  )}
+                  <span className="row-text">
+                    <span className="row-title">{r.name}</span>
+                    <span className="row-sub">
+                      <span className="lamp radio" aria-hidden />
+                      {['Radio', r.country, qualityLabel(r)].filter(Boolean).join(', ')}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  className={`star ${pinned(r.url) ? 'on' : ''}`}
+                  onClick={() => onToggleRadioPin(r)}
+                  aria-pressed={pinned(r.url)}
+                  aria-label={pinned(r.url) ? `${r.name} van je voorkeuzes halen` : `${r.name} op je voorkeuzes zetten`}
+                >
+                  {pinned(r.url) ? '★' : '☆'}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {filter === 'all' && radio && radio.length > 5 && (
+            <button className="link-btn" onClick={() => onFilter('radio')}>
+              Alle {radio.length} zenders
+            </button>
+          )}
+        </div>
+      )}
+      {radio && radio.length === 0 && filter === 'radio' && <p className="hint">Geen zenders gevonden voor “{query}”.</p>}
+
+      {filter !== 'radio' && query.trim() && (
+        <div className="block">
+          {filter === 'all' && <h2 className="engraved">Spotify</h2>}
+          {spotify}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -543,7 +543,7 @@ async function deviceFor(dest: Dest): Promise<string> {
     const d = await findPhone();
     if (!d) {
       throw new DeviceNotFoundError(
-        'Spotify ziet je telefoon nog niet. Open de Spotify-app even, ga terug naar Draaiknop en probeer het opnieuw.',
+        'Spotify ziet je telefoon nog niet. Open de Spotify-app even, ga terug naar BitterFM en probeer het opnieuw.',
       );
     }
     return d.id;
@@ -565,6 +565,8 @@ export interface PlayRequest {
   uris?: string[];
   /** Begin bij dit nummer. */
   offsetUri?: string;
+  /** Begin op deze positie in het nummer (verder luisteren). */
+  positionMs?: number;
 }
 
 export async function play(req: PlayRequest, dest: Dest) {
@@ -574,6 +576,7 @@ export async function play(req: PlayRequest, dest: Dest) {
   if (req.uris) body.uris = req.uris;
   // Een artiest-context accepteert geen offset.
   if (req.offsetUri && !req.contextUri?.startsWith('spotify:artist:')) body.offset = { uri: req.offsetUri };
+  if (req.positionMs) body.position_ms = Math.max(0, Math.round(req.positionMs));
   await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
@@ -605,6 +608,8 @@ export interface PlayerState {
   volume: number | null;
   deviceName: string;
   deviceType: string;
+  /** Album/playlist waaruit het speelt, om later verder te kunnen. */
+  contextUri: string | null;
 }
 
 export async function playerState(): Promise<PlayerState | null> {
@@ -622,6 +627,7 @@ export async function playerState(): Promise<PlayerState | null> {
     volume: r.device.supports_volume === false ? null : r.device.volume_percent ?? null,
     deviceName: r.device.name ?? '',
     deviceType: (r.device.type ?? '').toLowerCase(),
+    contextUri: r.context?.uri ?? null,
   };
 }
 
@@ -689,7 +695,7 @@ async function heardPlaylistId(): Promise<string> {
     body: JSON.stringify({
       name: HEARD_PLAYLIST_NAME,
       public: false,
-      description: 'Nummers die ik op de radio hoorde, bewaard met Draaiknop.',
+      description: 'Nummers die ik op de radio hoorde, bewaard met BitterFM.',
     }),
   });
   store.saveSettings({ heardPlaylistId: created.id });

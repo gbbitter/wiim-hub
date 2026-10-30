@@ -20,6 +20,10 @@ interface Props {
   say: (text: string, tone?: 'ok' | 'err') => void;
   /** Laat de Android-terugknop eerst binnen Spotify teruggaan. */
   registerBack: (fn: (() => boolean) | null) => void;
+  /** Zoekterm van buitenaf (zoekscherm); dan geen eigen zoekveld en geen bibliotheek. */
+  query?: string;
+  /** Extra blok boven de bibliotheek (verder luisteren, favorieten). */
+  header?: React.ReactNode;
 }
 
 type Page = { kind: Kind | 'liked' | 'list'; id: string; title: string; items?: Item[] };
@@ -111,7 +115,7 @@ export function SpotifyView(props: Props) {
 
       {/* Startpagina blijft gemount, zodat zoekterm en scrollpositie bewaard blijven. */}
       <div hidden={!!top}>
-        <Home ctx={ctx} active={active && !top} onOpenList={(p) => push(p)} />
+        <Home ctx={ctx} active={active && !top} onOpenList={(p) => push(p)} query={props.query} header={props.header} />
       </div>
 
       {top && (top.kind === 'liked' ? (
@@ -157,8 +161,22 @@ function useLoad(key: string, enabled: boolean, load: () => Promise<Item[]>) {
   return { items, error };
 }
 
-function Home({ ctx, active, onOpenList }: { ctx: Ctx; active: boolean; onOpenList: (p: Page) => void }) {
-  const [q, setQ] = useState('');
+function Home({
+  ctx,
+  active,
+  onOpenList,
+  query,
+  header,
+}: {
+  ctx: Ctx;
+  active: boolean;
+  onOpenList: (p: Page) => void;
+  query?: string;
+  header?: React.ReactNode;
+}) {
+  const [ownQ, setQ] = useState('');
+  const external = query !== undefined;
+  const q = external ? query : ownQ;
   const [results, setResults] = useState<sp.SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
@@ -181,14 +199,16 @@ function Home({ ctx, active, onOpenList }: { ctx: Ctx; active: boolean; onOpenLi
 
   return (
     <>
-      <input
-        className="field"
-        type="search"
-        enterKeyHint="search"
-        placeholder="Artiesten, nummers, albums, podcasts"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      {!external && (
+        <input
+          className="field"
+          type="search"
+          enterKeyHint="search"
+          placeholder="Zoek in je Spotify"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      )}
       {error && <p className="error">{error}</p>}
       {q.trim() ? (
         searching && !results ? (
@@ -196,8 +216,11 @@ function Home({ ctx, active, onOpenList }: { ctx: Ctx; active: boolean; onOpenLi
         ) : results ? (
           <SearchResultsView ctx={ctx} r={results} q={q} onOpenList={onOpenList} />
         ) : null
-      ) : (
-        <Library ctx={ctx} active={active} onOpenList={onOpenList} />
+      ) : external ? null : (
+        <>
+          {header}
+          <Library ctx={ctx} active={active} onOpenList={onOpenList} />
+        </>
       )}
     </>
   );

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Draaiknop</string>
-    <string name="title_activity_main">Draaiknop</string>
+    <string name="app_name">BitterFM</string>
+    <string name="title_activity_main">BitterFM</string>
     <string name="package_name">nl.gijsbitter.wiimhub</string>
     <string name="custom_url_scheme">nl.gijsbitter.wiimhub</string>
 </resources>

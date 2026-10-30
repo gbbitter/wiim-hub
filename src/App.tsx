@@ -1,9 +1,9 @@
 import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DialWindow } from './components/DialWindow';
-import { Knob } from './components/Knob';
-import { MiniPlayer, PlayerSheet, ProgressLine, type NowInfo } from './components/Player';
-import { RadioView } from './components/RadioView';
+import { Display } from './components/Display';
+import { MiniPlayer, PlayerSheet, type NowInfo } from './components/Player';
+import { Presets } from './components/Presets';
+import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
 import { isNative } from './lib/native';
@@ -14,15 +14,13 @@ import * as upd from './lib/update';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
-type Tab = 'tune' | 'spotify' | 'radio' | 'settings';
+type Tab = 'listen' | 'search' | 'settings';
 type Output = Settings['output'];
-
-const STEP = 40; // graden draaien per zender
-const VOL_MIN = -135;
-const VOL_MAX = 135;
+type Mode = Settings['mode'];
+type RadioStation = Station & { kind: 'radio' };
 
 const SOURCE_LABEL: Record<Source, string> = {
-  spotify: 'Spotify Connect',
+  spotify: 'Spotify',
   radio: 'Radio',
   'line-in': 'Line-in',
   bluetooth: 'Bluetooth',
@@ -48,39 +46,59 @@ const EMPTY_STATUS: WiimStatus = {
   fetchedAt: 0,
 };
 
+/** Wat je laatst op Spotify luisterde, om na de radio gewoon verder te kunnen. */
+interface LastSpotify {
+  item: sp.Item;
+  contextUri: string | null;
+  progressMs: number;
+}
+
+const readLast = (): LastSpotify | null => {
+  try {
+    return JSON.parse(localStorage.getItem('lastSpotify') ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
 export function App() {
   const [settings, setSettings] = useState<Settings>(store.settings);
   const [stations, setStations] = useState<Station[]>(store.stations);
   const [loggedIn, setLoggedIn] = useState(sp.isLoggedIn());
-  const [tab, setTab] = useState<Tab>('tune');
+  const [tab, setTab] = useState<Tab>('listen');
   const [wiimStatus, setWiimStatus] = useState<WiimStatus>(EMPTY_STATUS);
   const [spState, setSpState] = useState<sp.PlayerState | null>(null);
   const [phoneSt, setPhoneSt] = useState<PhoneState>(phone.current);
   const [wiimName, setWiimName] = useState<string>();
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
-
-  const initialIndex = Math.max(0, stations.findIndex((s) => s.id === store.lastStationId()));
-  const [position, setPosition] = useState(initialIndex);
   const [activeId, setActiveId] = useState<string | null>(store.lastStationId());
-  const [turning, setTurning] = useState(false);
   const [volume, setVolume] = useState(0);
+  const [searchQ, setSearchQ] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [lastSpotify, setLastSpotify] = useState<LastSpotify | null>(readLast);
   const volumeTouched = useRef(0);
   const volumeTimer = useRef<number | undefined>(undefined);
-  const lastDetent = useRef(initialIndex);
   const backHandler = useRef<(() => boolean) | null>(null);
   const registerBack = useCallback((fn: (() => boolean) | null) => {
     backHandler.current = fn;
   }, []);
+  const searchBack = useRef<(() => boolean) | null>(null);
+  const registerSearchBack = useCallback((fn: (() => boolean) | null) => {
+    searchBack.current = fn;
+  }, []);
   /** Het nummer dat Spotify nu afspeelt, en of het is opgeslagen. */
-  const [spotifyNow, setSpotifyNow] = useState<{ item: sp.Item; saved: boolean } | null>(null);
+  const [spotifyNow, setSpotifyNow] = useState<{ item: sp.Item; saved: boolean; contextUri: string | null } | null>(null);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [upNext, setUpNext] = useState<sp.Item[] | null>(null);
 
   const output: Output = settings.output;
+  const mode: Mode = settings.mode;
   const wiim = useMemo(() => new Wiim(settings.wiimHost), [settings.wiimHost]);
   /** De WiiM rechtstreeks via het thuisnetwerk aansturen (alleen in de Android-app). */
   const lanMode = isNative && output === 'wiim';
   const dest: sp.Dest = useMemo(() => ({ output, wiimName }), [output, wiimName]);
+  const radios = stations.filter((s): s is RadioStation => s.kind === 'radio');
+  const favorites = stations.filter((s) => s.kind === 'spotify');
 
   const say = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ text, tone });
@@ -97,7 +115,6 @@ export function App() {
   const updateStations = (list: Station[]) => {
     store.saveStations(list);
     setStations(list);
-    setPosition((p) => Math.min(p, Math.max(0, list.length - 1)));
   };
 
   /* ---------- Spotify-login opvangen ---------- */
@@ -109,9 +126,11 @@ export function App() {
         else {
           setLoggedIn(true);
           say('Spotify gekoppeld');
-          setTab('spotify');
+          updateSettings({ mode: 'spotify' });
+          setTab('listen');
         }
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [say],
   );
 
@@ -132,14 +151,10 @@ export function App() {
 
   useEffect(() => phone.subscribe(setPhoneSt), []);
 
-  // Stuurknoppen in de auto wisselen van zender: laat de knop meedraaien.
+  // Stuurknoppen in de auto wisselen van zender: laat het lampje meelopen.
   useEffect(() => {
-    if (!phoneSt.id || turning) return;
-    const i = stations.findIndex((s) => s.id === phoneSt.id);
-    if (i >= 0) {
+    if (phoneSt.id && stations.some((s) => s.id === phoneSt.id)) {
       setActiveId(phoneSt.id);
-      setPosition(i);
-      lastDetent.current = i;
       store.saveLastStationId(phoneSt.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,12 +247,10 @@ export function App() {
   useEffect(() => {
     if (!isNative) return;
     const sub = CapApp.addListener('backButton', () => {
-      if (playerOpen) {
-        setPlayerOpen(false);
-        return;
-      }
-      if (backHandler.current?.()) return;
-      if (tab !== 'tune') setTab('tune');
+      if (playerOpen) return setPlayerOpen(false);
+      if (tab === 'search' && searchBack.current?.()) return;
+      if (tab === 'listen' && backHandler.current?.()) return;
+      if (tab !== 'listen') setTab('listen');
       else void CapApp.minimizeApp();
     });
     return () => void sub.then((s) => s.remove());
@@ -259,7 +272,7 @@ export function App() {
     };
   }, [playerOpen, loggedIn, status.source, status.title]);
 
-  /* ---------- Spotify: huidig nummer + opgeslagen? ---------- */
+  /* ---------- Spotify: huidig nummer, opgeslagen?, en onthouden ---------- */
 
   useEffect(() => {
     if (!loggedIn || status.source !== 'spotify' || !status.title) {
@@ -269,10 +282,11 @@ export function App() {
     let alive = true;
     (async () => {
       try {
-        const item = spState?.item ?? (await sp.currentItem());
+        const ps = spState?.item ? spState : await sp.playerState();
+        const item = ps?.item;
         if (!item || !alive) return;
         const saved = item.kind === 'track' ? (await sp.savedState([item.uri]))[item.uri] : false;
-        if (alive) setSpotifyNow({ item, saved });
+        if (alive) setSpotifyNow({ item, saved, contextUri: ps?.contextUri ?? null });
       } catch {
         /* geen extra info: dan geen hartje */
       }
@@ -283,51 +297,70 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loggedIn, status.source, status.title]);
 
+  // Positie in Spotify bijhouden, zodat 'Verder luisteren' op de goede plek begint.
+  useEffect(() => {
+    if (status.source !== 'spotify' || !spotifyNow) return;
+    const last: LastSpotify = { item: spotifyNow.item, contextUri: spotifyNow.contextUri, progressMs: status.positionMs };
+    try {
+      localStorage.setItem('lastSpotify', JSON.stringify(last));
+    } catch {
+      /* negeren */
+    }
+    setLastSpotify(last);
+  }, [status.source, status.positionMs, spotifyNow]);
+
   /* ---------- Afspelen ---------- */
 
-  const radioItems = (first: Station & { kind: 'radio' }) => {
-    const onKnob = stations.filter((s): s is Station & { kind: 'radio' } => s.kind === 'radio');
-    const list = onKnob.some((s) => s.id === first.id) ? onKnob : [first, ...onKnob];
+  const radioItems = (first: RadioStation) => {
+    const list = radios.some((s) => s.id === first.id) ? radios : [first, ...radios];
     return {
       items: list.map((s) => ({ id: s.id, url: s.url, title: s.name, artwork: s.logo })),
       index: list.findIndex((s) => s.id === first.id),
     };
   };
 
-  const playStation = useCallback(
-    async (s: Station, on: Output = output) => {
-      setActiveId(s.id);
-      store.saveLastStationId(s.id);
-      try {
-        if (s.kind === 'radio') {
-          if (on === 'phone') {
-            const { items, index } = radioItems(s);
-            await phone.load(items, index);
-          } else if (isNative) {
-            if (phone.current.active) await phone.stop();
-            await wiim.playUrl(s.url);
-          } else {
-            throw new Error('Radio op de WiiM kan alleen vanuit de Android-app. Op iPhone: kies Telefoon en stuur het via AirPlay naar de WiiM.');
-          }
+  const playStation = async (s: Station, on: Output = output) => {
+    setActiveId(s.id);
+    store.saveLastStationId(s.id);
+    try {
+      if (s.kind === 'radio') {
+        if (on === 'phone') {
+          // Spotify op de telefoon eerst pauzeren; de plek wordt onthouden.
+          if (!lanMode && spState?.playing) await sp.control.pause().catch(() => undefined);
+          const { items, index } = radioItems(s);
+          await phone.load(items, index);
+        } else if (isNative) {
+          if (phone.current.active) await phone.stop();
+          await wiim.playUrl(s.url);
         } else {
-          if (on === 'phone' && phone.current.active) await phone.stop();
-          await sp.playUri(s.uri, { output: on, wiimName });
+          throw new Error('Radio op de WiiM kan alleen vanuit de Android-app. Op iPhone: kies Telefoon en stuur het via AirPlay naar de WiiM.');
         }
-        refreshSoon();
-      } catch (e) {
-        say((e as Error).message, 'err');
+      } else {
+        if (phone.current.active) await phone.stop();
+        await sp.playUri(s.uri, { output: on, wiimName });
       }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [output, wiim, wiimName, say, refreshSoon, stations],
-  );
+      refreshSoon();
+    } catch (e) {
+      say((e as Error).message, 'err');
+    }
+  };
 
-  const tuneTo = (index: number) => {
-    if (!stations.length) return;
-    const i = Math.max(0, Math.min(stations.length - 1, index));
-    setPosition(i);
-    lastDetent.current = i;
-    if (stations[i].id !== activeId || !status.playing) void playStation(stations[i]);
+  const resumeSpotify = async () => {
+    const last = lastSpotify;
+    if (!last) return;
+    try {
+      if (phone.current.active) await phone.stop();
+      const { item, contextUri, progressMs } = last;
+      await sp.play(
+        contextUri && !contextUri.startsWith('spotify:artist:')
+          ? { contextUri, offsetUri: item.uri, positionMs: progressMs }
+          : { uris: [item.uri], positionMs: progressMs },
+        dest,
+      );
+      refreshSoon();
+    } catch (e) {
+      say((e as Error).message, 'err');
+    }
   };
 
   /** Wisselen tussen thuis en telefoon; wat er speelt gaat mee. */
@@ -342,7 +375,6 @@ export function App() {
     try {
       if (source === 'spotify') {
         await sp.transfer({ output: next, wiimName });
-        if (next === 'phone' && phone.current.active) await phone.stop();
       } else if (source === 'radio' && station?.kind === 'radio') {
         if (output === 'phone') await phone.stop();
         else if (isNative) await wiim.pause();
@@ -358,13 +390,13 @@ export function App() {
   const controls = {
     async toggle() {
       if (phoneRadioActive) return status.playing ? phone.pause() : phone.play();
-      if (lanMode) {
-        if (status.playing) return wiim.pause();
-        if (status.source === 'idle' && stations[Math.round(position)]) return playStation(stations[Math.round(position)]);
-        return wiim.play();
+      if (status.source === 'idle') {
+        if (mode === 'spotify' && lastSpotify) return resumeSpotify();
+        const st = stations.find((s) => s.id === activeId) ?? radios[0];
+        return st ? playStation(st) : undefined;
       }
+      if (lanMode) return status.playing ? wiim.pause() : wiim.play();
       if (status.source === 'spotify') return status.playing ? sp.control.pause() : sp.control.resume();
-      if (stations[Math.round(position)]) return playStation(stations[Math.round(position)]);
     },
     async next() {
       if (phoneRadioActive) return phone.next();
@@ -410,28 +442,6 @@ export function App() {
     }
   };
 
-  /* ---------- Knoppen ---------- */
-
-  const maxAngle = Math.max(0, (stations.length - 1) * STEP);
-
-  const onTune = (angle: number) => {
-    setTurning(true);
-    const p = angle / STEP;
-    setPosition(p);
-    const detent = Math.round(p);
-    if (detent !== lastDetent.current) {
-      lastDetent.current = detent;
-      navigator.vibrate?.(8);
-    }
-  };
-
-  const onTuneRelease = () => {
-    setTurning(false);
-    tuneTo(Math.round(position));
-  };
-
-  const onVolume = (angle: number) => setVol(((angle - VOL_MIN) / (VOL_MAX - VOL_MIN)) * 100);
-
   const setVol = (raw: number) => {
     const v = Math.max(0, Math.min(100, Math.round(raw)));
     setVolume(v);
@@ -443,21 +453,18 @@ export function App() {
   const heart = async () => {
     if (spotifyNow) {
       const { item, saved } = spotifyNow;
-      setSpotifyNow({ item, saved: !saved });
+      setSpotifyNow({ ...spotifyNow, saved: !saved });
       try {
         await sp.setSaved(item.uri, !saved);
         say(saved ? `“${item.name}” verwijderd uit je opgeslagen nummers` : `“${item.name}” opgeslagen`);
       } catch (e) {
-        setSpotifyNow({ item, saved });
+        setSpotifyNow({ ...spotifyNow, saved });
         say((e as Error).message, 'err');
       }
       return;
     }
     try {
-      if (!loggedIn) {
-        say('Koppel eerst Spotify bij Instellingen', 'err');
-        return;
-      }
+      if (!loggedIn) return say('Koppel eerst Spotify bij Instellingen', 'err');
       const t = await sp.saveHeard(status.title, status.artist);
       say(`“${t.name}” staat in ${sp.HEARD_PLAYLIST_NAME}`);
     } catch (e) {
@@ -465,30 +472,44 @@ export function App() {
     }
   };
 
-  /* ---------- Vastzetten op de knop ---------- */
+  /* ---------- Voorkeuzes en favorieten ---------- */
 
   const toggleSpotifyPin = (item: sp.Item) => {
     const exists = stations.find((s) => s.kind === 'spotify' && s.uri === item.uri);
     if (exists) updateStations(stations.filter((s) => s !== exists));
-    else
-      updateStations([
-        ...stations,
-        { kind: 'spotify', id: `sp-${item.id}`, name: item.name, uri: item.uri, image: item.image },
-      ]);
+    else updateStations([...stations, { kind: 'spotify', id: `sp-${item.id}`, name: item.name, uri: item.uri, image: item.image }]);
   };
 
   const toggleRadioPin = (r: RadioResult) => {
     const exists = stations.find((s) => s.kind === 'radio' && s.url === r.url);
     if (exists) updateStations(stations.filter((s) => s !== exists));
-    else updateStations([...stations, { kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo }]);
+    else {
+      updateStations([...stations, { kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo }]);
+      say(`${r.name} staat op toets ${radios.length + 1}`);
+    }
+  };
+
+  const moveStation = (id: string, dir: -1 | 1) => {
+    // Verplaatsen binnen de radiozenders, Spotify-favorieten blijven op hun plek.
+    const list = [...stations];
+    const ids = radios.map((s) => s.id);
+    const i = ids.indexOf(id);
+    const j = i + dir;
+    if (j < 0 || j >= ids.length) return;
+    const a = list.findIndex((s) => s.id === ids[i]);
+    const b = list.findIndex((s) => s.id === ids[j]);
+    [list[a], list[b]] = [list[b], list[a]];
+    updateStations(list);
+  };
+
+  const openSearch = (f: Filter) => {
+    setFilter(f);
+    setTab('search');
   };
 
   /* ---------- Weergave ---------- */
 
-  const activeIndex = stations.findIndex((s) => s.id === activeId);
-  const underNeedle = stations[Math.round(position)];
-  const active = activeIndex >= 0 ? stations[activeIndex] : undefined;
-
+  const active = stations.find((s) => s.id === activeId);
   const sourceLabel =
     status.source === 'radio' && active?.kind === 'radio'
       ? active.name
@@ -496,23 +517,26 @@ export function App() {
         ? `Spotify op ${spState.deviceName}`
         : SOURCE_LABEL[status.source];
 
-  let readout: string;
-  let sub: string;
-  if (turning && underNeedle) {
-    readout = underNeedle.name;
-    sub = underNeedle.kind === 'spotify' ? 'Spotify' : 'Radio';
-  } else if (!status.online) {
-    readout = 'Geen WiiM';
-    sub = `Zoeken op ${settings.wiimHost}`;
+  let dMain: string;
+  let dLeft: string;
+  let dRight: string | undefined;
+  if (!status.online) {
+    dMain = 'Geen WiiM';
+    dLeft = `Zoeken op ${settings.wiimHost}`;
   } else if (phoneRadioActive && phoneSt.buffering && !phoneSt.playing) {
-    readout = active?.name ?? 'Radio';
-    sub = 'Verbinden…';
+    dMain = active?.name ?? 'Radio';
+    dLeft = 'Verbinden…';
   } else if (status.title) {
-    readout = [status.artist, status.title].filter(Boolean).join(' – ');
-    sub = [sourceLabel, status.quality].filter(Boolean).join('  ');
+    dMain = [status.artist, status.title].filter(Boolean).join(' – ');
+    dLeft = sourceLabel;
+    dRight = status.source === 'radio' ? 'LIVE' : status.quality;
+  } else if (status.source === 'idle') {
+    dMain = 'Stand-by';
+    dLeft = output === 'phone' ? 'Telefoon' : wiimName ?? 'Thuis';
   } else {
-    readout = status.source === 'idle' ? 'Stand-by' : active?.name ?? sourceLabel;
-    sub = status.source === 'idle' ? (output === 'phone' ? 'Telefoon' : 'Thuis') : sourceLabel;
+    dMain = active?.name ?? sourceLabel;
+    dLeft = sourceLabel;
+    dRight = status.source === 'radio' ? 'LIVE' : undefined;
   }
 
   const artwork = status.artUrl ?? (active?.kind === 'spotify' ? active.image : active?.logo);
@@ -525,7 +549,7 @@ export function App() {
     album: status.album,
     art: status.source === 'spotify' ? (status.artUrl ?? spotifyNow?.item.image) : artwork,
     source: sourceLabel,
-    quality: status.quality,
+    quality: status.source === 'radio' ? 'LIVE' : status.quality,
     glyph: status.source === 'spotify' ? '◉' : '≋',
   };
   const heartProps =
@@ -540,14 +564,49 @@ export function App() {
           onClick: heart,
         }
       : null;
-  const showMini = tab !== 'tune' && status.online && status.source !== 'idle';
+  const showMini = status.online && status.source !== 'idle';
+  const spotifyPlayingNow = status.source === 'spotify' && status.playing;
+
+  const spotifyHeader = (
+    <>
+      {lastSpotify && !spotifyPlayingNow && (
+        <div className="block">
+          <h2 className="engraved">Verder luisteren</h2>
+          <button className="resume" onClick={resumeSpotify} aria-label={`Verder met ${lastSpotify.item.name}`}>
+            {lastSpotify.item.image ? <img className="resume-art" src={lastSpotify.item.image} alt="" /> : <span className="resume-art" />}
+            <span className="resume-text">
+              <span className="resume-title">{lastSpotify.item.name}</span>
+              <span className="resume-sub">{lastSpotify.item.subtitle}</span>
+            </span>
+            <span className="resume-play" aria-hidden>
+              ▶
+            </span>
+          </button>
+        </div>
+      )}
+      {favorites.length > 0 && (
+        <div className="block">
+          <h2 className="engraved">Jouw favorieten</h2>
+          <div className="shelf">
+            {favorites.map((f) => (
+              <button key={f.id} className="tile" onClick={() => void playStation(f)}>
+                {f.kind === 'spotify' && f.image ? <img className="tile-art" src={f.image} alt="" loading="lazy" /> : <span className="tile-art blank" />}
+                <span className="tile-name">{f.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className={`faceplate ${showMini ? 'has-mini' : ''}`}>
       <header className="topbar">
-        <span className="brand">Draaiknop</span>
-        {/* Zoals de speakerschakelaar A/B op de versterker */}
-        <div className="outswitch" role="radiogroup" aria-label="Afspelen op">
+        <span className="brand">
+          Bitter<span>FM</span>
+        </span>
+        <div className="sw" role="radiogroup" aria-label="Afspelen op">
           {(
             [
               ['wiim', 'Thuis'],
@@ -555,106 +614,62 @@ export function App() {
             ] as [Output, string][]
           ).map(([id, label]) => (
             <button key={id} role="radio" aria-checked={output === id} className={output === id ? 'on' : ''} onClick={() => void switchOutput(id)}>
-              <span className="sel-lamp" aria-hidden />
+              <i aria-hidden />
               {label}
             </button>
           ))}
         </div>
       </header>
 
-      <DialWindow
-        stations={stations}
-        position={position}
-        activeIndex={activeIndex >= 0 ? activeIndex : null}
-        readout={readout}
-        subReadout={sub}
-        online={status.online}
-        compact={tab !== 'tune'}
-        onPick={tuneTo}
-      />
-
-      {tab === 'tune' && (
-        <main className="deck">
-          <div className="now-block">
-            <div className="now">
-              <button className="now-open" onClick={() => setPlayerOpen(true)} aria-label="Speler openen">
-                {nowInfo.art ? (
-                  <img className="now-art" src={nowInfo.art} alt="" />
-                ) : (
-                  <span className="now-art blank" aria-hidden>
-                    {nowInfo.glyph}
-                  </span>
-                )}
-                <span className="now-text">
-                  <span className="now-title">{nowInfo.title}</span>
-                  <span className="now-sub">{status.artist || nowInfo.source}</span>
-                </span>
+      {tab === 'listen' && (
+        <>
+          <div className="sw wide" role="radiogroup" aria-label="Luisteren naar">
+            {(
+              [
+                ['radio', 'Radio', ''],
+                ['spotify', 'Spotify', 'g'],
+              ] as [Mode, string, string][]
+            ).map(([id, label, cls]) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={mode === id}
+                className={`${mode === id ? 'on' : ''} ${cls}`}
+                onClick={() => updateSettings({ mode: id })}
+              >
+                <i aria-hidden />
+                {label}
               </button>
-              {heartProps && (
-                <button
-                  className={`heart ${heartProps.filled ? '' : 'empty'}`}
-                  onClick={heartProps.onClick}
-                  aria-pressed={heartProps.filled}
-                  aria-label={heartProps.label}
-                >
-                  {heartProps.filled ? '♥' : '♡'}
+            ))}
+          </div>
+
+          <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
+
+          {mode === 'radio' && (
+            <main className="panel-section">
+              <Presets
+                stations={radios}
+                activeId={status.source === 'radio' ? activeId : null}
+                playing={status.playing}
+                onPlay={(s) => void playStation(s)}
+                onAdd={() => openSearch('radio')}
+                onMove={moveStation}
+                onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
+              />
+              {lanMode && (
+                <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
+                  Plaat draaien
                 </button>
               )}
-            </div>
-            <ProgressLine status={status} />
-          </div>
-
-          <div className="transport">
-            <button className="key" onClick={prev} aria-label={phoneRadioActive ? 'Vorige zender' : 'Vorige'}>
-              ⏮
-            </button>
-            <button className={`key main ${status.playing ? 'down' : ''}`} onClick={togglePlay} aria-label={status.playing ? 'Pauze' : 'Afspelen'}>
-              {status.playing ? '❚❚' : '▶'}
-            </button>
-            <button className="key" onClick={next} aria-label={phoneRadioActive ? 'Volgende zender' : 'Volgende'}>
-              ⏭
-            </button>
-          </div>
-
-          <div className="knobs">
-            <Knob
-              size={150}
-              label="Afstemmen"
-              angle={position * STEP}
-              min={0}
-              max={maxAngle}
-              onTurn={onTune}
-              onRelease={onTuneRelease}
-              onStep={(d) => tuneTo(Math.round(position) + d)}
-              ariaValueText={underNeedle?.name ?? 'Geen zenders'}
-            />
-            <div className="vol-col">
-              <Knob
-                size={104}
-                label="Volume"
-                angle={VOL_MIN + (volume / 100) * (VOL_MAX - VOL_MIN)}
-                min={VOL_MIN}
-                max={VOL_MAX}
-                onTurn={onVolume}
-                onStep={(d) => setVol(volume + d * 2)}
-                ariaValueText={`${volume} procent`}
-              />
-              <span className="vol-value vfd-ink">{volume}</span>
-            </div>
-          </div>
-
-          {lanMode && (
-            <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
-              Plaat draaien
-            </button>
+            </main>
           )}
-        </main>
+        </>
       )}
 
-      {/* Spotify blijft geladen bij het wisselen van tabblad, zodat je niet steeds opnieuw begint. */}
-      <div hidden={tab !== 'spotify'}>
+      {/* Spotify blijft geladen bij het wisselen, zodat je niet steeds opnieuw begint. */}
+      <div hidden={!(tab === 'listen' && mode === 'spotify')}>
         <SpotifyView
-          active={tab === 'spotify'}
+          active={tab === 'listen' && mode === 'spotify'}
           loggedIn={loggedIn}
           hasClientId={!!settings.spotifyClientId}
           dest={dest}
@@ -662,19 +677,46 @@ export function App() {
           onTogglePin={toggleSpotifyPin}
           onGoSettings={() => setTab('settings')}
           onPlayed={() => {
-            if (output === 'phone' && phone.current.active) void phone.stop();
+            if (phone.current.active) void phone.stop();
             refreshSoon();
           }}
           say={say}
           registerBack={registerBack}
+          header={spotifyHeader}
         />
       </div>
 
-      {tab === 'radio' && (
-        <RadioView
-          pinned={stations}
-          onPlay={(r) => void playStation({ kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo })}
-          onTogglePin={toggleRadioPin}
+      {tab === 'search' && (
+        <SearchView
+          filter={filter}
+          onFilter={setFilter}
+          query={searchQ}
+          onQuery={setSearchQ}
+          stations={stations}
+          onPlayRadio={(r) => void playStation({ kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo })}
+          onToggleRadioPin={toggleRadioPin}
+          spotify={
+            loggedIn ? (
+              <SpotifyView
+                active
+                loggedIn={loggedIn}
+                hasClientId={!!settings.spotifyClientId}
+                dest={dest}
+                stations={stations}
+                onTogglePin={toggleSpotifyPin}
+                onGoSettings={() => setTab('settings')}
+                onPlayed={() => {
+                  if (phone.current.active) void phone.stop();
+                  refreshSoon();
+                }}
+                say={say}
+                registerBack={registerSearchBack}
+                query={searchQ}
+              />
+            ) : (
+              <p className="hint">Koppel Spotify bij Instellingen om ook in Spotify te zoeken.</p>
+            )
+          }
         />
       )}
 
@@ -686,11 +728,12 @@ export function App() {
           onSettings={updateSettings}
           onStations={updateStations}
           onLoggedOut={() => setLoggedIn(false)}
-          say={say}
         />
       )}
 
-      {showMini && !playerOpen && <MiniPlayer status={status} info={nowInfo} onOpen={() => setPlayerOpen(true)} onToggle={togglePlay} />}
+      {showMini && !playerOpen && (
+        <MiniPlayer status={status} info={nowInfo} onOpen={() => setPlayerOpen(true)} onToggle={togglePlay} />
+      )}
 
       {playerOpen && (
         <PlayerSheet
@@ -708,12 +751,11 @@ export function App() {
         />
       )}
 
-      <nav className="selector" aria-label="Bron">
+      <nav className="selector" aria-label="Menu">
         {(
           [
-            ['tune', 'Afstemmen'],
-            ['spotify', 'Spotify'],
-            ['radio', 'Radio'],
+            ['listen', 'Luisteren'],
+            ['search', 'Zoeken'],
             ['settings', 'Instellingen'],
           ] as [Tab, string][]
         ).map(([id, label]) => (

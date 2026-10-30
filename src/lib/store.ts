@@ -47,6 +47,8 @@ export const DEFAULT_STATIONS: Station[] = [
 export interface Settings {
   /** Waar het geluid uitkomt: de WiiM thuis of deze telefoon (bijv. in de auto). */
   output: 'wiim' | 'phone';
+  /** Laatst gekozen tabblad op Luisteren: radio of Spotify. */
+  mode: 'radio' | 'spotify';
   /** Adres van de webversie op Vercel; daar haalt de update-knop nieuwe versies op. */
   updateUrl: string;
   wiimHost: string;
@@ -58,6 +60,7 @@ export interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   // In de browser/op iPhone kan de app de WiiM niet rechtstreeks bereiken.
   output: isNative ? 'wiim' : 'phone',
+  mode: 'radio',
   updateUrl: 'https://radio.gijsbitter.nl',
   wiimHost: '192.168.2.132',
   spotifyClientId: '',

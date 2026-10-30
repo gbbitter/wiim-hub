@@ -1,6 +1,6 @@
 {
-  "name": "Draaiknop",
-  "short_name": "Draaiknop",
+  "name": "BitterFM",
+  "short_name": "BitterFM",
   "description": "Spotify en radio thuis op de WiiM, of onderweg op je telefoon.",
   "start_url": "/",
   "display": "standalone",

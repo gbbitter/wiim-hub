@@ -62,7 +62,7 @@ export async function check(updateUrl: string): Promise<Check> {
   } catch (e) {
     const msg = (e as Error).message;
     if (/HTTP 404/.test(msg)) {
-      throw new Error(`Op ${base(updateUrl)} staat nog geen Draaiknop. Zet de app eerst op Vercel, of vul hieronder het juiste update-adres in.`);
+      throw new Error(`Op ${base(updateUrl)} staat nog geen BitterFM. Zet de app eerst op Vercel, of vul hieronder het juiste update-adres in.`);
     }
     throw new Error(`${base(updateUrl)} is niet bereikbaar (${msg}). Klopt het update-adres?`);
   }
@@ -70,7 +70,7 @@ export async function check(updateUrl: string): Promise<Check> {
   try {
     manifest = JSON.parse(text);
   } catch {
-    throw new Error('Op dit adres staat geen Draaiknop-update. Klopt het update-adres?');
+    throw new Error('Op dit adres staat geen BitterFM-update. Klopt het update-adres?');
   }
   if (manifest.builtAt <= BUILT_AT || manifest.version === WEB_VERSION) return { state: 'current', manifest };
   if (manifest.minNative > (await nativeApi())) return { state: 'needs-app', manifest };

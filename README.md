@@ -1,4 +1,4 @@
-# Draaiknop
+# BitterFM
 
 Een app om de WiiM Pro Plus thuis te bedienen, in de stijl van een Technics-tuner uit de jaren tachtig.
 Draai aan de afstemknop om te wisselen tussen KINK, andere radiozenders en je Spotify-playlists.
@@ -11,7 +11,7 @@ Draai aan de afstemknop om te wisselen tussen KINK, andere radiozenders en je Sp
 
 ## Installeren op de Pixel
 
-1. Open op je telefoon de [laatste versie](https://github.com/gbbitter/wiim-hub/releases/tag/laatste) en download `Draaiknop.apk`.
+1. Open op je telefoon de [laatste versie](https://github.com/gbbitter/wiim-hub/releases/tag/laatste) en download `BitterFM.apk`.
 2. Open het bestand en installeer het over de vorige versie heen; je instellingen blijven bewaard.
 
 Elke push naar `main` bouwt automatisch een nieuwe APK via GitHub Actions. Mislukt een build, dan staat het bouwlog
