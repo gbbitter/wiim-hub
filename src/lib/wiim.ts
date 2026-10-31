@@ -221,8 +221,8 @@ export class Wiim {
   playUrl(url: string) {
     // Tekens die het commando zelf zouden breken, coderen (bijv. & in een stream-adres).
     const safe = url.replace(/&/g, '%26').replace(/#/g, '%23').replace(/ /g, '%20');
-    // Afspeellijsten (.m3u/.m3u8/.pls) moeten via het m3u-commando.
-    const isList = /\.(m3u8?|pls)(\?|$)/i.test(url);
+    // Afspeellijsten (.m3u/.pls) via het m3u-commando; HLS (.m3u8, o.a. BBC) speelt de WiiM gewoon af.
+    const isList = /\.(m3u|pls)(\?|$)/i.test(url);
     return this.command(isList ? `setPlayerCmd:m3u:play:${safe}` : `setPlayerCmd:play:${safe}`);
   }
   lineIn() {

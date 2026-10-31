@@ -325,12 +325,16 @@ export function App() {
   const tryOtherStream = async (station: RadioStation, reason: string) => {
     const tried = (retried.current[station.id] ??= [station.url]);
     try {
-      const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const key = norm(station.name).slice(0, 4);
-      const alts = (await searchStations(station.name.split(/[\s,]/)[0]))
-        .filter((r) => !tried.includes(r.url) && norm(r.name).includes(key))
-        // MP3/AAC met hogere bitrate eerst; die werken het vaakst.
-        .sort((a, b) => Number(/MP3|AAC/.test(b.codec)) - Number(/MP3|AAC/.test(a.codec)) || b.bitrate - a.bitrate);
+      // Alleen echt dezelfde zender: alle kenmerkende woorden moeten overeenkomen
+      // (anders wordt 'BBC Radio 6 Music' ineens 'BBC Radio 1').
+      const words = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !['radio', 'fm', 'the'].includes(w));
+      const need = words(station.name);
+      const score = (r: { url: string; codec: string }) =>
+        // BBC: wereldwijde streams (/ww/) werken buiten het VK, /uk/ niet.
+        (/\/ww\//i.test(r.url) ? 4 : 0) - (/\/uk\//i.test(r.url) ? 4 : 0) + (/MP3|AAC/.test(r.codec) ? 1 : 0) + (r.url.startsWith('https') ? 1 : 0);
+      const alts = (await searchStations(station.name))
+        .filter((r) => !tried.includes(r.url) && need.every((w) => words(r.name).includes(w)))
+        .sort((a, b) => score(b) - score(a) || b.bitrate - a.bitrate);
       const next = alts[0];
       if (!next || tried.length >= 4) {
         say(`${station.name} speelt niet af (${reason}). Er is geen andere werkende stream gevonden.`, 'err');
