@@ -21,7 +21,10 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
   return (
     <section className="presets">
       <div className="lbl">
-        <span>Voorkeuzezenders</span>
+        <h2 className="sec">
+          <i className="lamp" aria-hidden />
+          Radio
+        </h2>
         {stations.length > 0 && (
           <button className="link-btn" onClick={() => setEdit((e) => !e)}>
             {edit ? 'Klaar' : 'Wijzig'}

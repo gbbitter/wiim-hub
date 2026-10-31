@@ -55,20 +55,23 @@ function Art({ info, className }: { info: NowInfo; className: string }) {
 
 /* ---------------- Balk onderin ---------------- */
 
+type Heart = null | { filled: boolean; label: string; onClick: () => void };
+
 interface MiniProps {
   status: WiimStatus;
   info: NowInfo;
+  device: string;
+  heart: Heart;
   onOpen: () => void;
   onToggle: () => void;
+  onDevice: () => void;
 }
 
-export function MiniPlayer({ status, info, onOpen, onToggle }: MiniProps) {
+/** Speler in de balk onderin, zoals in Spotify: tik voor het volledige scherm. */
+export function MiniPlayer({ status, info, device, heart, onOpen, onToggle, onDevice }: MiniProps) {
   const { pos, dur, live } = useProgress(status);
   return (
     <div className="mini">
-      <div className="mini-progress" aria-hidden>
-        <span style={{ width: live ? '100%' : `${(pos / dur) * 100}%` }} className={live ? 'live' : ''} />
-      </div>
       <button className="mini-main" onClick={onOpen} aria-label="Speler openen">
         <Art info={info} className="mini-art" />
         <span className="mini-text">
@@ -76,9 +79,21 @@ export function MiniPlayer({ status, info, onOpen, onToggle }: MiniProps) {
           <span className="mini-sub">{info.artist || info.source}</span>
         </span>
       </button>
+      <button className="mini-device" onClick={onDevice} aria-label={`Speelt op ${device}. Wijzigen`}>
+        <i className="lamp" aria-hidden />
+        <span>{device}</span>
+      </button>
+      {heart && (
+        <button className={`mini-heart ${heart.filled ? 'on' : ''}`} onClick={heart.onClick} aria-pressed={heart.filled} aria-label={heart.label}>
+          {heart.filled ? '♥' : '♡'}
+        </button>
+      )}
       <button className="mini-toggle" onClick={onToggle} aria-label={status.playing ? 'Pauze' : 'Afspelen'}>
         {status.playing ? '❚❚' : '▶'}
       </button>
+      <div className="mini-progress" aria-hidden>
+        <span style={{ width: live ? '0%' : `${(pos / dur) * 100}%` }} />
+      </div>
     </div>
   );
 }
@@ -105,6 +120,8 @@ interface SheetProps {
   volume: number;
   heart: null | { filled: boolean; label: string; onClick: () => void };
   upNext: Item[] | null;
+  device: string;
+  onDevice: () => void;
   onClose: () => void;
   onToggle: () => void;
   onPrev: () => void;
@@ -126,7 +143,10 @@ export function PlayerSheet(p: SheetProps) {
           ⌄
         </button>
         <span className="engraved sheet-source">{info.source}</span>
-        <span className="sheet-spacer" />
+        <button className="mini-device sheet-device" onClick={p.onDevice} aria-label={`Speelt op ${p.device}. Wijzigen`}>
+          <i className="lamp" aria-hidden />
+          <span>{p.device}</span>
+        </button>
       </div>
 
       <Art info={info} className="sheet-art" />

@@ -14,7 +14,7 @@ import * as upd from './lib/update';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
-type Tab = 'listen' | 'search' | 'settings';
+type Tab = 'home' | 'search' | 'library' | 'settings';
 type Output = Settings['output'];
 type Mode = Settings['mode'];
 type RadioStation = Station & { kind: 'radio' };
@@ -65,7 +65,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(store.settings);
   const [stations, setStations] = useState<Station[]>(store.stations);
   const [loggedIn, setLoggedIn] = useState(sp.isLoggedIn());
-  const [tab, setTab] = useState<Tab>('listen');
+  const [tab, setTab] = useState<Tab>('home');
   const [wiimStatus, setWiimStatus] = useState<WiimStatus>(EMPTY_STATUS);
   const [spState, setSpState] = useState<sp.PlayerState | null>(null);
   const [phoneSt, setPhoneSt] = useState<PhoneState>(phone.current);
@@ -89,6 +89,7 @@ export function App() {
   /** Het nummer dat Spotify nu afspeelt, en of het is opgeslagen. */
   const [spotifyNow, setSpotifyNow] = useState<{ item: sp.Item; saved: boolean; contextUri: string | null } | null>(null);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [deviceOpen, setDeviceOpen] = useState(false);
   const [upNext, setUpNext] = useState<sp.Item[] | null>(null);
 
   const output: Output = settings.output;
@@ -98,7 +99,6 @@ export function App() {
   const lanMode = isNative && output === 'wiim';
   const dest: sp.Dest = useMemo(() => ({ output, wiimName }), [output, wiimName]);
   const radios = stations.filter((s): s is RadioStation => s.kind === 'radio');
-  const favorites = stations.filter((s) => s.kind === 'spotify');
 
   const say = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ text, tone });
@@ -127,7 +127,7 @@ export function App() {
           setLoggedIn(true);
           say('Spotify gekoppeld');
           updateSettings({ mode: 'spotify' });
-          setTab('listen');
+          setTab('library');
         }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -247,14 +247,15 @@ export function App() {
   useEffect(() => {
     if (!isNative) return;
     const sub = CapApp.addListener('backButton', () => {
+      if (deviceOpen) return setDeviceOpen(false);
       if (playerOpen) return setPlayerOpen(false);
       if (tab === 'search' && searchBack.current?.()) return;
-      if (tab === 'listen' && backHandler.current?.()) return;
-      if (tab !== 'listen') setTab('listen');
+      if (tab === 'library' && backHandler.current?.()) return;
+      if (tab !== 'home') setTab('home');
       else void CapApp.minimizeApp();
     });
     return () => void sub.then((s) => s.remove());
-  }, [tab, playerOpen]);
+  }, [tab, playerOpen, deviceOpen]);
 
   /* ---------- Wat komt er hierna (Spotify) ---------- */
 
@@ -321,6 +322,7 @@ export function App() {
 
   const playStation = async (s: Station, on: Output = output) => {
     setActiveId(s.id);
+    if (settings.mode !== s.kind) updateSettings({ mode: s.kind });
     store.saveLastStationId(s.id);
     try {
       if (s.kind === 'radio') {
@@ -581,173 +583,192 @@ export function App() {
   const showMini = status.online && status.source !== 'idle';
   const spotifyPlayingNow = status.source === 'spotify' && status.playing;
 
-  const spotifyHeader = (
-    <>
-      {lastSpotify && !spotifyPlayingNow && (
-        <div className="block">
-          <h2 className="engraved">Verder luisteren</h2>
-          <button className="resume" onClick={resumeSpotify} aria-label={`Verder met ${lastSpotify.item.name}`}>
-            {lastSpotify.item.image ? <img className="resume-art" src={lastSpotify.item.image} alt="" /> : <span className="resume-art" />}
-            <span className="resume-text">
-              <span className="resume-title">{lastSpotify.item.name}</span>
-              <span className="resume-sub">{lastSpotify.item.subtitle}</span>
-            </span>
-            <span className="resume-play" aria-hidden>
-              ▶
-            </span>
-          </button>
-        </div>
-      )}
-      {favorites.length > 0 && (
-        <div className="block">
-          <h2 className="engraved">Jouw favorieten</h2>
-          <div className="shelf">
-            {favorites.map((f) => (
-              <button key={f.id} className="tile" onClick={() => void playStation(f)}>
-                {f.kind === 'spotify' && f.image ? <img className="tile-art" src={f.image} alt="" loading="lazy" /> : <span className="tile-art blank" />}
-                <span className="tile-name">{f.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
-  );
+  const deviceName = output === 'phone' ? 'Deze telefoon' : wiimName ?? 'Woonkamer';
+  const onSpotifyPlayed = () => {
+    if (phone.current.active) void phone.stop();
+    if (mode !== 'spotify') updateSettings({ mode: 'spotify' });
+    refreshSoon();
+  };
+  const spotifyFavs = stations.filter((s): s is Station & { kind: 'spotify' } => s.kind === 'spotify');
+  const hour = new Date().getHours();
+  const greeting = hour < 6 ? 'Goedenacht' : hour < 12 ? 'Goedemorgen' : hour < 18 ? 'Goedemiddag' : 'Goedenavond';
 
   return (
-    <div className={`faceplate ${showMini ? 'has-mini' : ''}`}>
-      <header className="topbar">
-        <span className="brand">
-          Bitter<span>FM</span>
-        </span>
-        <div className="sw" role="radiogroup" aria-label="Afspelen op">
-          {(
-            [
-              ['wiim', 'Thuis'],
-              ['phone', 'Telefoon'],
-            ] as [Output, string][]
-          ).map(([id, label]) => (
-            <button key={id} role="radio" aria-checked={output === id} className={output === id ? 'on' : ''} onClick={() => void switchOutput(id)}>
-              <i aria-hidden />
-              {label}
+    <div className={`app ${showMini ? 'has-mini' : ''}`}>
+      {tab === 'home' && (
+        <main className="page">
+          <header className="page-head">
+            <h1 className="brand">
+              Bitter<span>FM</span>
+            </h1>
+            <button className="icon-btn plain" onClick={() => setTab('settings')} aria-label="Instellingen">
+              <Icon name="gear" />
             </button>
-          ))}
-        </div>
-      </header>
-
-      {tab === 'listen' && (
-        <>
-          <div className="sw wide" role="radiogroup" aria-label="Luisteren naar">
-            {(
-              [
-                ['radio', 'Radio', ''],
-                ['spotify', 'Spotify', 'g'],
-              ] as [Mode, string, string][]
-            ).map(([id, label, cls]) => (
-              <button
-                key={id}
-                role="radio"
-                aria-checked={mode === id}
-                className={`${mode === id ? 'on' : ''} ${cls}`}
-                onClick={() => updateSettings({ mode: id })}
-              >
-                <i aria-hidden />
-                {label}
-              </button>
-            ))}
-          </div>
+          </header>
+          <p className="greeting">{greeting}</p>
 
           <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
 
-          {mode === 'radio' && (
-            <main className="panel-section">
-              <Presets
-                stations={radios}
-                activeId={status.source === 'radio' ? activeId : null}
-                playing={status.playing}
-                onPlay={(s) => void playStation(s)}
-                onAdd={() => openSearch('radio')}
-                onMove={moveStation}
-                onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
-              />
-              {lanMode && (
-                <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
-                  Plaat draaien
-                </button>
-              )}
-            </main>
+          {lastSpotify && !spotifyPlayingNow && (
+            <section className="block">
+              <h2 className="sec">
+                <i className="lamp g" aria-hidden />
+                Verder luisteren
+              </h2>
+              <button className="resume" onClick={resumeSpotify} aria-label={`Verder met ${lastSpotify.item.name}`}>
+                {lastSpotify.item.image ? <img className="resume-art" src={lastSpotify.item.image} alt="" /> : <span className="resume-art" />}
+                <span className="resume-text">
+                  <span className="resume-title">{lastSpotify.item.name}</span>
+                  <span className="resume-sub">{lastSpotify.item.subtitle}</span>
+                </span>
+                <span className="resume-play" aria-hidden>
+                  ▶
+                </span>
+              </button>
+            </section>
           )}
-        </>
+
+          <Presets
+            stations={radios}
+            activeId={status.source === 'radio' ? activeId : null}
+            playing={status.playing}
+            onPlay={(s) => void playStation(s)}
+            onAdd={() => openSearch('radio')}
+            onMove={moveStation}
+            onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
+          />
+
+          <section className="block">
+            <h2 className="sec">
+              <i className="lamp g" aria-hidden />
+              Spotify-favorieten
+            </h2>
+            {spotifyFavs.length > 0 ? (
+              <div className="quick">
+                {spotifyFavs.map((f) => (
+                  <button key={f.id} className={`quick-item ${f.id === activeId && status.source === 'spotify' ? 'on' : ''}`} onClick={() => void playStation(f)}>
+                    {f.image ? <img src={f.image} alt="" loading="lazy" /> : <span className="quick-blank" />}
+                    <span>{f.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button className="empty-cta" onClick={() => openSearch('spotify')}>
+                Zoek een playlist of album en tik op ☆ om hem hier te zetten.
+              </button>
+            )}
+          </section>
+
+          {lanMode && (
+            <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
+              Plaat draaien
+            </button>
+          )}
+        </main>
       )}
 
-      {/* Spotify blijft geladen bij het wisselen, zodat je niet steeds opnieuw begint. */}
-      <div hidden={!(tab === 'listen' && mode === 'spotify')}>
+      {/* Bibliotheek blijft geladen, zodat je niet steeds opnieuw begint. */}
+      <div className="page" hidden={tab !== 'library'}>
+        <header className="page-head">
+          <h1>Bibliotheek</h1>
+        </header>
         <SpotifyView
-          active={tab === 'listen' && mode === 'spotify'}
+          active={tab === 'library'}
           loggedIn={loggedIn}
           hasClientId={!!settings.spotifyClientId}
           dest={dest}
           stations={stations}
           onTogglePin={toggleSpotifyPin}
           onGoSettings={() => setTab('settings')}
-          onPlayed={() => {
-            if (phone.current.active) void phone.stop();
-            refreshSoon();
-          }}
+          onPlayed={onSpotifyPlayed}
           say={say}
           registerBack={registerBack}
-          header={spotifyHeader}
         />
       </div>
 
       {tab === 'search' && (
-        <SearchView
-          filter={filter}
-          onFilter={setFilter}
-          query={searchQ}
-          onQuery={setSearchQ}
-          stations={stations}
-          onPlayRadio={(r) => void playStation({ kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo })}
-          onToggleRadioPin={toggleRadioPin}
-          spotify={
-            loggedIn ? (
-              <SpotifyView
-                active
-                loggedIn={loggedIn}
-                hasClientId={!!settings.spotifyClientId}
-                dest={dest}
-                stations={stations}
-                onTogglePin={toggleSpotifyPin}
-                onGoSettings={() => setTab('settings')}
-                onPlayed={() => {
-                  if (phone.current.active) void phone.stop();
-                  refreshSoon();
-                }}
-                say={say}
-                registerBack={registerSearchBack}
-                query={searchQ}
-              />
-            ) : (
-              <p className="hint">Koppel Spotify bij Instellingen om ook in Spotify te zoeken.</p>
-            )
-          }
-        />
+        <div className="page">
+          <header className="page-head">
+            <h1>Zoeken</h1>
+          </header>
+          <SearchView
+            filter={filter}
+            onFilter={setFilter}
+            query={searchQ}
+            onQuery={setSearchQ}
+            stations={stations}
+            onPlayRadio={(r) => void playStation({ kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo })}
+            onToggleRadioPin={toggleRadioPin}
+            spotify={
+              loggedIn ? (
+                <SpotifyView
+                  active
+                  loggedIn={loggedIn}
+                  hasClientId={!!settings.spotifyClientId}
+                  dest={dest}
+                  stations={stations}
+                  onTogglePin={toggleSpotifyPin}
+                  onGoSettings={() => setTab('settings')}
+                  onPlayed={onSpotifyPlayed}
+                  say={say}
+                  registerBack={registerSearchBack}
+                  query={searchQ}
+                />
+              ) : (
+                <p className="hint">Koppel Spotify bij Instellingen om ook in Spotify te zoeken.</p>
+              )
+            }
+          />
+        </div>
       )}
 
       {tab === 'settings' && (
-        <SettingsView
-          settings={settings}
-          stations={stations}
-          loggedIn={loggedIn}
-          onSettings={updateSettings}
-          onStations={updateStations}
-          onLoggedOut={() => setLoggedIn(false)}
-        />
+        <div className="page">
+          <header className="page-head">
+            <button className="back" onClick={() => setTab('home')}>
+              ‹ Home
+            </button>
+          </header>
+          <h1 className="page-title">Instellingen</h1>
+          <SettingsView
+            settings={settings}
+            stations={stations}
+            loggedIn={loggedIn}
+            onSettings={updateSettings}
+            onStations={updateStations}
+            onLoggedOut={() => setLoggedIn(false)}
+          />
+        </div>
       )}
 
-      {showMini && !playerOpen && (
-        <MiniPlayer status={status} info={nowInfo} onOpen={() => setPlayerOpen(true)} onToggle={togglePlay} />
-      )}
+      {/* Onderin vast: speler + menu, zoals in Spotify. Niets valt over de inhoud. */}
+      <div className="dock">
+        {showMini && (
+          <MiniPlayer
+            status={status}
+            info={nowInfo}
+            device={deviceName}
+            heart={heartProps}
+            onOpen={() => setPlayerOpen(true)}
+            onToggle={togglePlay}
+            onDevice={() => setDeviceOpen(true)}
+          />
+        )}
+        <nav className="nav" aria-label="Menu">
+          {(
+            [
+              ['home', 'Home', 'home'],
+              ['search', 'Zoeken', 'search'],
+              ['library', 'Bibliotheek', 'library'],
+            ] as [Tab, string, IconName][]
+          ).map(([id, label, icon]) => (
+            <button key={id} className={`nav-btn ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)} aria-current={tab === id}>
+              <Icon name={icon} />
+              {label}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {playerOpen && (
         <PlayerSheet
@@ -756,6 +777,8 @@ export function App() {
           volume={volume}
           heart={heartProps}
           upNext={upNext}
+          device={deviceName}
+          onDevice={() => setDeviceOpen(true)}
           onClose={() => setPlayerOpen(false)}
           onToggle={togglePlay}
           onPrev={prev}
@@ -765,20 +788,37 @@ export function App() {
         />
       )}
 
-      <nav className="selector" aria-label="Menu">
-        {(
-          [
-            ['listen', 'Luisteren'],
-            ['search', 'Zoeken'],
-            ['settings', 'Instellingen'],
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <button key={id} className={`sel ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)} aria-current={tab === id}>
-            <span className="sel-lamp" aria-hidden />
-            {label}
-          </button>
-        ))}
-      </nav>
+      {deviceOpen && (
+        <div className="scrim" onClick={() => setDeviceOpen(false)}>
+          <div className="devices" role="dialog" aria-label="Afspelen op" onClick={(e) => e.stopPropagation()}>
+            <h2>Afspelen op</h2>
+            <p className="hint">De muziek gaat gewoon door.</p>
+            {(
+              [
+                ['wiim', wiimName ?? 'Woonkamer', 'WiiM Pro Plus', 'speaker'],
+                ['phone', 'Deze telefoon', 'Speaker, oortjes of bluetooth (auto)', 'phone'],
+              ] as [Output, string, string, IconName][]
+            ).map(([id, name, sub, icon]) => (
+              <button
+                key={id}
+                className={`device ${output === id ? 'on' : ''}`}
+                onClick={() => {
+                  setDeviceOpen(false);
+                  void switchOutput(id);
+                }}
+                aria-pressed={output === id}
+              >
+                <Icon name={icon} />
+                <span className="row-text">
+                  <span className="row-title">{name}</span>
+                  <span className="row-sub">{sub}</span>
+                </span>
+                {output === id && <i className="lamp" aria-hidden />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className={`toast ${toast.tone}`} role="status">
@@ -786,5 +826,45 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+type IconName = 'home' | 'search' | 'library' | 'gear' | 'speaker' | 'phone';
+
+/** Eenvoudige lijn-iconen, zelf getekend zodat er geen extra pakket nodig is. */
+export function Icon({ name }: { name: IconName }) {
+  const p: Record<IconName, React.ReactNode> = {
+    home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
+    search: (
+      <>
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M16 16l4.5 4.5" />
+      </>
+    ),
+    library: <path d="M5 4v16M10 4v16M15 5l4.5 14.5" />,
+    gear: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" />
+      </>
+    ),
+    speaker: (
+      <>
+        <rect x="6" y="3" width="12" height="18" rx="2" />
+        <circle cx="12" cy="14" r="3.5" />
+        <circle cx="12" cy="7" r="1" />
+      </>
+    ),
+    phone: (
+      <>
+        <rect x="7" y="2.5" width="10" height="19" rx="2" />
+        <path d="M11 18.5h2" />
+      </>
+    ),
+  };
+  return (
+    <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {p[name]}
+    </svg>
   );
 }
