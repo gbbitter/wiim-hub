@@ -697,6 +697,40 @@ export function App() {
 
           <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
 
+          <div className="sw wide" role="radiogroup" aria-label="Luisteren naar">
+            {(
+              [
+                ['radio', 'Radio', ''],
+                ['spotify', 'Spotify', 'g'],
+              ] as [Mode, string, string][]
+            ).map(([id, label, cls]) => (
+              <button key={id} role="radio" aria-checked={mode === id} className={`${mode === id ? 'on' : ''} ${cls}`} onClick={() => updateSettings({ mode: id })}>
+                <i aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mode === 'radio' ? (
+            <>
+          <Presets
+            stations={radios}
+            activeId={status.source === 'radio' ? activeId : null}
+            playing={status.playing}
+            onPlay={(s) => void playStation(s)}
+            onAdd={() => openSearch('radio')}
+            onMove={moveStation}
+            onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
+          />
+
+          {lanMode && (
+            <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
+              Plaat draaien
+            </button>
+          )}
+            </>
+          ) : (
+            <>
           {lastSpotify && !spotifyPlayingNow && (
             <section className="block">
               <h2 className="sec">
@@ -715,16 +749,6 @@ export function App() {
               </button>
             </section>
           )}
-
-          <Presets
-            stations={radios}
-            activeId={status.source === 'radio' ? activeId : null}
-            playing={status.playing}
-            onPlay={(s) => void playStation(s)}
-            onAdd={() => openSearch('radio')}
-            onMove={moveStation}
-            onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
-          />
 
           <section className="block">
             <h2 className="sec">
@@ -747,10 +771,10 @@ export function App() {
             )}
           </section>
 
-          {lanMode && (
-            <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
-              Plaat draaien
-            </button>
+              <button className="link-btn more-lib" onClick={() => setTab('library')}>
+                Naar je bibliotheek
+              </button>
+            </>
           )}
         </main>
       )}
