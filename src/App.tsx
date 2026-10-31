@@ -319,12 +319,39 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stations.length]);
 
-  /* ---------- Melding als een stream op de telefoon niet wil ---------- */
+  /* ---------- Kapotte stream? Automatisch een andere stream van dezelfde zender ---------- */
+
+  const retried = useRef<Record<string, string[]>>({});
+  const tryOtherStream = async (station: RadioStation, reason: string) => {
+    const tried = (retried.current[station.id] ??= [station.url]);
+    try {
+      const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const key = norm(station.name).slice(0, 4);
+      const alts = (await searchStations(station.name.split(/[\s,]/)[0]))
+        .filter((r) => !tried.includes(r.url) && norm(r.name).includes(key))
+        // MP3/AAC met hogere bitrate eerst; die werken het vaakst.
+        .sort((a, b) => Number(/MP3|AAC/.test(b.codec)) - Number(/MP3|AAC/.test(a.codec)) || b.bitrate - a.bitrate);
+      const next = alts[0];
+      if (!next || tried.length >= 4) {
+        say(`${station.name} speelt niet af (${reason}). Er is geen andere werkende stream gevonden.`, 'err');
+        return;
+      }
+      tried.push(next.url);
+      say(`${station.name}: andere stream proberen…`);
+      const fixed: RadioStation = { ...station, url: next.url, logo: station.logo ?? next.logo, homepage: station.homepage ?? next.homepage };
+      // Als hij werkt, onthoudt de toets voortaan deze stream.
+      updateStations(store.stations().map((s) => (s.id === station.id ? fixed : s)));
+      await playStation(fixed);
+    } catch {
+      say(`${station.name} speelt niet af (${reason}).`, 'err');
+    }
+  };
 
   useEffect(() => {
     if (!phoneSt.error) return;
-    const name = stations.find((s) => s.id === phoneSt.id)?.name ?? 'Deze zender';
-    say(`${name} speelt niet af (${phoneSt.error}). Probeer bij Zoeken een andere stream van deze zender.`, 'err');
+    const st = stations.find((s): s is RadioStation => s.kind === 'radio' && s.id === phoneSt.id);
+    if (st) void tryOtherStream(st, phoneSt.error);
+    else say(`Deze zender speelt niet af (${phoneSt.error}).`, 'err');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phoneSt.error]);
 
@@ -423,9 +450,7 @@ export function App() {
           // Na een paar seconden controleren of de WiiM de stream echt afspeelt.
           window.setTimeout(async () => {
             const st = await wiim.status();
-            if (st.online && st.state !== 'play' && st.state !== 'load') {
-              say(`${s.name} speelt niet af op de WiiM. Zoek de zender opnieuw en probeer een andere stream (bijv. MP3).`, 'err');
-            }
+            if (st.online && st.state !== 'play' && st.state !== 'load') void tryOtherStream(s, 'geen geluid op de WiiM');
           }, 8000);
         } else {
           throw new Error('Radio op de WiiM kan alleen vanuit de Android-app. Op iPhone: kies Telefoon en stuur het via AirPlay naar de WiiM.');
