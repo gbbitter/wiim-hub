@@ -68,7 +68,8 @@ const DEFAULT_SETTINGS: Settings = {
   mode: 'radio',
   updateUrl: 'https://radio.gijsbitter.nl',
   wiimHost: '192.168.2.132',
-  spotifyClientId: '',
+  // Client ID van de Spotify-app 'Radio' (niet geheim; het secret wordt nergens gebruikt).
+  spotifyClientId: 'eb5899f8560c42178e933355cded2071',
 };
 
 function read<T>(key: string, fallback: T): T {
