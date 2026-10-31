@@ -319,6 +319,15 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stations.length]);
 
+  /* ---------- Melding als een stream op de telefoon niet wil ---------- */
+
+  useEffect(() => {
+    if (!phoneSt.error) return;
+    const name = stations.find((s) => s.id === phoneSt.id)?.name ?? 'Deze zender';
+    say(`${name} speelt niet af (${phoneSt.error}). Probeer bij Zoeken een andere stream van deze zender.`, 'err');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phoneSt.error]);
+
   /* ---------- Android-terugknop ---------- */
 
   useEffect(() => {
@@ -411,6 +420,13 @@ export function App() {
         } else if (isNative) {
           if (phone.current.active) await phone.stop();
           await wiim.playUrl(s.url);
+          // Na een paar seconden controleren of de WiiM de stream echt afspeelt.
+          window.setTimeout(async () => {
+            const st = await wiim.status();
+            if (st.online && st.state !== 'play' && st.state !== 'load') {
+              say(`${s.name} speelt niet af op de WiiM. Zoek de zender opnieuw en probeer een andere stream (bijv. MP3).`, 'err');
+            }
+          }, 8000);
         } else {
           throw new Error('Radio op de WiiM kan alleen vanuit de Android-app. Op iPhone: kies Telefoon en stuur het via AirPlay naar de WiiM.');
         }

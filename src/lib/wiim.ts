@@ -219,7 +219,11 @@ export class Wiim {
   }
   /** Laat de WiiM zelf een stream afspelen (radio): volle kwaliteit, telefoon niet nodig. */
   playUrl(url: string) {
-    return this.command(`setPlayerCmd:play:${url}`);
+    // Tekens die het commando zelf zouden breken, coderen (bijv. & in een stream-adres).
+    const safe = url.replace(/&/g, '%26').replace(/#/g, '%23').replace(/ /g, '%20');
+    // Afspeellijsten (.m3u/.m3u8/.pls) moeten via het m3u-commando.
+    const isList = /\.(m3u8?|pls)(\?|$)/i.test(url);
+    return this.command(isList ? `setPlayerCmd:m3u:play:${safe}` : `setPlayerCmd:play:${safe}`);
   }
   lineIn() {
     return this.command('setPlayerCmd:switchmode:line-in');
