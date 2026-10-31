@@ -17,6 +17,29 @@ export interface RadioResult {
 
 const SERVERS = ['de2', 'fi1', 'de1', 'nl1'];
 
+/**
+ * Zenders waarvan de vermelding in de radiodatabase niet (meer) werkt.
+ * BBC: alleen de wereldwijde HLS-streams werken buiten het VK.
+ */
+const CURATED: RadioResult[] = [
+  {
+    id: 'bitterfm-bbc-6music',
+    name: 'BBC Radio 6 Music',
+    url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d96000.norewind.m3u8',
+    homepage: 'https://www.bbc.co.uk/6music',
+    codec: 'HLS',
+    bitrate: 96,
+    country: 'GB',
+    tags: 'indie,alternative',
+  },
+];
+
+function curatedFor(q: string) {
+  const words = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && w !== 'radio');
+  const want = words(q);
+  return want.length ? CURATED.filter((c) => want.every((w) => words(c.name).some((x) => x.startsWith(w)))) : [];
+}
+
 export async function searchStations(q: string): Promise<RadioResult[]> {
   if (!q.trim()) return [];
   const params = new URLSearchParams({
@@ -26,6 +49,7 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
     order: 'clickcount',
     reverse: 'true',
   });
+  const extra = curatedFor(q);
   let lastErr: unknown;
   for (const s of SERVERS) {
     try {
@@ -38,7 +62,7 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const raw: Record<string, string | number>[] = await res.json();
       const seen = new Set<string>();
-      return raw
+      return [...extra, ...raw
         .map((r) => ({
           id: String(r.stationuuid),
           name: String(r.name).trim(),
@@ -55,7 +79,7 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
           if (seen.has(r.url)) return false;
           seen.add(r.url);
           return r.url.startsWith('http');
-        });
+        })];
     } catch (e) {
       lastErr = e;
     }
