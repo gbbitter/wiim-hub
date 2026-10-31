@@ -723,11 +723,6 @@ export function App() {
             onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
           />
 
-          {lanMode && (
-            <button className="btn ghost vinyl" onClick={() => wiim.pause().then(() => say('WiiM gepauzeerd. Zet de SU-4 op PHONO.'))}>
-              Plaat draaien
-            </button>
-          )}
             </>
           ) : (
             <>
