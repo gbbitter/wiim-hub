@@ -44,17 +44,6 @@
             </intent-filter>
         </service>
 
-        <!-- Pixel 'Nu speelt' meelezen (alleen na toestemming van de gebruiker) -->
-        <service
-            android:name=".NowPlayingListener"
-            android:exported="true"
-            android:label="BitterFM: Nu speelt"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
