@@ -12,6 +12,8 @@ export interface NowInfo {
   artist: string;
   album?: string;
   art?: string;
+  /** Reserve-afbeeldingen als `art` niet laadt (bijv. het websiteicoon van de zender). */
+  fallbacks?: string[];
   /** "Spotify Connect", "KINK", … */
   source: string;
   quality?: string;
@@ -42,10 +44,13 @@ export const clock = (ms: number) => {
 export const safeImg = (url?: string) => (url ? url.replace(/^http:\/\//i, 'https://') : undefined);
 
 function Art({ info, className }: { info: NowInfo; className: string }) {
-  const [broken, setBroken] = useState<string | null>(null);
-  const src = safeImg(info.art);
-  return src && broken !== src ? (
-    <img className={className} src={src} alt="" onError={() => setBroken(src)} />
+  const list = [safeImg(info.art), ...(info.fallbacks ?? [])].filter((x): x is string => !!x);
+  const key = list.join('|');
+  const [fail, setFail] = useState<{ key: string; n: number }>({ key, n: 0 });
+  const n = fail.key === key ? fail.n : 0;
+  const src = list[n];
+  return src ? (
+    <img className={className} src={src} alt="" onError={() => setFail({ key, n: n + 1 })} />
   ) : (
     <span className={`${className} blank`} aria-hidden>
       {info.glyph}
@@ -122,6 +127,8 @@ interface SheetProps {
   upNext: Item[] | null;
   device: string;
   onDevice: () => void;
+  /** Klankinstellingen (alleen als de WiiM bereikbaar is). */
+  eq?: React.ReactNode;
   onClose: () => void;
   onToggle: () => void;
   onPrev: () => void;
@@ -232,6 +239,8 @@ export function PlayerSheet(p: SheetProps) {
         />
         <span className="vol-num">{p.volume}</span>
       </label>
+
+      {p.eq}
 
       {p.upNext && p.upNext.length > 0 && (
         <div className="upnext">

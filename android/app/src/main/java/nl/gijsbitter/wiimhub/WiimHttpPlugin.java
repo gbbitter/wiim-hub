@@ -33,7 +33,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 2;
+    public static final int NATIVE_API = 3;
 
     @PluginMethod
     public void nativeInfo(PluginCall call) {
@@ -115,6 +115,25 @@ public class WiimHttpPlugin extends Plugin {
             call.reject(e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Eenvoudige GET naar de WiiM vanuit native code (alleen thuisnetwerk). */
+    static void lanGet(String urlStr, int timeout) throws Exception {
+        URL url = new URL(urlStr);
+        if (!isPrivateHost(url.getHost())) throw new IllegalArgumentException("Geen adres in het thuisnetwerk");
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        try {
+            if (conn instanceof HttpsURLConnection) {
+                HttpsURLConnection https = (HttpsURLConnection) conn;
+                https.setSSLSocketFactory(lanContext().getSocketFactory());
+                https.setHostnameVerifier((h, s) -> true);
+            }
+            conn.setConnectTimeout(timeout);
+            conn.setReadTimeout(timeout);
+            conn.getResponseCode();
+        } finally {
+            conn.disconnect();
         }
     }
 }

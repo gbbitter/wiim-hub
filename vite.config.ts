@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
  * Minimale native versie die deze webversie nodig heeft.
  * Ophogen samen met NATIVE_API in WiimHttpPlugin.java als de native code verandert.
  */
-const MIN_NATIVE = 2;
+const MIN_NATIVE = 3;
 
 const sha = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? '';
 const builtAt = new Date().toISOString();

@@ -8,6 +8,7 @@ export interface RadioResult {
   name: string;
   url: string;
   logo?: string;
+  homepage?: string;
   codec: string;
   bitrate: number;
   country: string;
@@ -43,6 +44,7 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
           name: String(r.name).trim(),
           url: String(r.url_resolved || r.url),
           logo: r.favicon ? String(r.favicon) : undefined,
+          homepage: r.homepage ? String(r.homepage) : undefined,
           codec: String(r.codec || '').toUpperCase(),
           bitrate: Number(r.bitrate || 0),
           country: String(r.countrycode || ''),

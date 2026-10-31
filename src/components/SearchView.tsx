@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { qualityLabel, searchStations, type RadioResult } from '../lib/radio';
 import type { Station } from '../lib/store';
+import { Img, logoSources } from './Logo';
 
 /** Eén zoekbalk voor radio én Spotify. Amber lampje = radio, groen = Spotify. */
 
@@ -86,11 +87,7 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
             {radioList.map((r) => (
               <li key={r.id} className="row">
                 <button className="row-main" onClick={() => onPlayRadio(r)}>
-                  {r.logo ? (
-                    <img src={r.logo} alt="" className="row-art" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-                  ) : (
-                    <span className="row-art blank" />
-                  )}
+                  <Img srcs={logoSources(r)} name={r.name} className="row-art" />
                   <span className="row-text">
                     <span className="row-title">{r.name}</span>
                     <span className="row-sub">

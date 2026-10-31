@@ -188,6 +188,28 @@ export class Wiim {
     const vol = Math.max(0, Math.min(100, Math.round(v)));
     return this.command(`setPlayerCmd:vol:${vol}`);
   }
+  /* ---------- Klank (EQ) ---------- */
+
+  async eqState(): Promise<{ on: boolean; presets: string[]; current?: string }> {
+    if (DEMO) return { on: true, presets: ['Flat', 'Rock', 'Pop', 'Jazz', 'Classical', 'Bass Booster', 'Treble Booster', 'Vocal Booster', 'Loudness'], current: 'Rock' };
+    const [stat, list] = await Promise.all([this.json<{ EQStat?: string }>('EQGetStat'), this.json<string[]>('EQGetList')]);
+    let current: string | undefined;
+    try {
+      // Nieuwere firmware geeft hier de naam van de actieve preset.
+      const band = await this.json<{ Name?: string; name?: string }>('EQGetBand');
+      current = band.Name ?? band.name;
+    } catch {
+      /* oudere firmware */
+    }
+    return { on: stat.EQStat === 'On', presets: Array.isArray(list) ? list : [], current };
+  }
+  eqOn(on: boolean) {
+    return this.command(on ? 'EQOn' : 'EQOff');
+  }
+  eqLoad(name: string) {
+    return this.command(`EQLoad:${encodeURIComponent(name)}`);
+  }
+
   /** Naar een positie springen (seconden). */
   seek(seconds: number) {
     return this.command(`setPlayerCmd:seek:${Math.max(0, Math.round(seconds))}`);

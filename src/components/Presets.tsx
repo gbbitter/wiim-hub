@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Station } from '../lib/store';
+import { StationLogo } from './Logo';
 
 /*
  * Voorkeuzetoetsen zoals op een autoradio: groot, genummerd, met een lampje
@@ -41,7 +42,10 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
                   {i + 1}
                   <i aria-hidden />
                 </span>
-                <span className="key-t">{s.name}</span>
+                <span className="key-body">
+                  <StationLogo station={s} className="key-logo" />
+                  <span className="key-t">{s.name}</span>
+                </span>
               </button>
               {edit && (
                 <span className="key-edit">

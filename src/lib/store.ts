@@ -9,6 +9,8 @@ export type Station =
       name: string;
       url: string;
       logo?: string;
+      /** Website van de zender; daar komt het logo vandaan als de radiodatabase er geen heeft. */
+      homepage?: string;
       tagline?: string;
     }
   | {
@@ -27,6 +29,7 @@ export const DEFAULT_STATIONS: Station[] = [
     name: 'KINK',
     tagline: 'No Alternative',
     url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/KINK.mp3',
+    homepage: 'https://kink.nl',
   },
   {
     kind: 'radio',
@@ -34,6 +37,7 @@ export const DEFAULT_STATIONS: Station[] = [
     name: 'KINK Distortion',
     tagline: 'Hard & heavy',
     url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/KINK_DISTORTION.mp3',
+    homepage: 'https://kink.nl',
   },
   {
     kind: 'radio',
@@ -41,6 +45,7 @@ export const DEFAULT_STATIONS: Station[] = [
     name: 'KINK DNA',
     tagline: 'De klassiekers',
     url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/KINK_DNA.mp3',
+    homepage: 'https://kink.nl',
   },
 ];
 

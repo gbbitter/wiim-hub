@@ -2213,3 +2213,86 @@ button {
   align-items: center;
   gap: 4px;
 }
+
+/* ---------- Zenderlogo's ---------- */
+
+.key-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.key-logo {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--groove);
+}
+
+.mono {
+  display: grid;
+  place-items: center;
+  font-family: var(--panel-font);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--vfd);
+  background: var(--glass);
+}
+
+.key-logo.mono {
+  font-size: 13px;
+}
+
+.row-art.mono {
+  font-size: 15px;
+}
+
+/* ---------- Klank (EQ) in de speler ---------- */
+
+.eq {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.eq-presets {
+  display: flex;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 2px 20px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.eq-presets::-webkit-scrollbar {
+  display: none;
+}
+
+.eq-chip {
+  flex: none;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 4px;
+  font-weight: 600;
+  background: linear-gradient(180deg, #e8e6e0, #d3d0c8);
+  box-shadow:
+    0 2px 0 #9a978f,
+    inset 0 1px 0 var(--shine);
+}
+
+.eq-chip.on {
+  transform: translateY(2px);
+  background: var(--glass);
+  color: var(--vfd);
+  box-shadow: inset 0 1px 3px #000;
+}

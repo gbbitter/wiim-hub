@@ -3,14 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Display } from './components/Display';
 import { MiniPlayer, PlayerSheet, type NowInfo } from './components/Player';
 import { Presets } from './components/Presets';
+import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
 import { isNative } from './lib/native';
 import { phone, type PhoneState } from './lib/phone';
-import type { RadioResult } from './lib/radio';
+import { searchStations, type RadioResult } from './lib/radio';
+import { https, logoSources, monogram, siteIcon } from './components/Logo';
 import * as sp from './lib/spotify';
 import * as upd from './lib/update';
+import { hardwareVolume } from './lib/volume';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
@@ -242,6 +245,80 @@ export function App() {
 
   const refreshSoon = useCallback(() => window.setTimeout(() => void poll(), 1200), [poll]);
 
+  /* ---------- Volumeknoppen van de telefoon -> WiiM ---------- */
+
+  const hwOn = lanMode && status.online && status.source !== 'idle';
+  useEffect(() => {
+    if (!hardwareVolume.supported) return;
+    if (!hwOn) {
+      void hardwareVolume.deactivate();
+      return;
+    }
+    const t = window.setTimeout(() => {
+      void hardwareVolume.activate({
+        host: settings.wiimHost,
+        volume,
+        title: status.title || 'BitterFM',
+        artist: status.artist || (wiimName ?? 'WiiM'),
+        playing: status.playing,
+      });
+    }, 300);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hwOn, settings.wiimHost, status.title, status.playing, volume]);
+
+  useEffect(() => {
+    const sub = hardwareVolume.onVolume((v) => {
+      volumeTouched.current = Date.now();
+      setVolume(v);
+    });
+    return () => void sub?.then((h) => h.remove());
+  }, []);
+
+  /* ---------- Zenderlogo's aanvullen ---------- */
+
+  useEffect(() => {
+    let tried: string[] = [];
+    try {
+      tried = JSON.parse(localStorage.getItem('logoTried') ?? '[]');
+    } catch {
+      /* leeg */
+    }
+    const todo = stations.filter((s): s is RadioStation => s.kind === 'radio' && (!s.logo || !s.homepage) && !tried.includes(s.id));
+    if (!todo.length) return;
+    let alive = true;
+    (async () => {
+      const patch: Record<string, { logo?: string; homepage?: string }> = {};
+      for (const s of todo) {
+        tried.push(s.id);
+        try {
+          const res = await searchStations(s.name);
+          const norm = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase();
+          const hit =
+            res.find((r) => norm(r.url) === norm(s.url)) ??
+            res.find((r) => r.name.toLowerCase() === s.name.toLowerCase() && (r.logo || r.homepage)) ??
+            res.find((r) => r.logo || r.homepage);
+          if (hit) patch[s.id] = { logo: s.logo ?? hit.logo, homepage: s.homepage ?? hit.homepage };
+        } catch {
+          /* volgende keer opnieuw */
+          tried.pop();
+        }
+      }
+      try {
+        localStorage.setItem('logoTried', JSON.stringify(tried));
+      } catch {
+        /* negeren */
+      }
+      if (!alive || !Object.keys(patch).length) return;
+      const next = store.stations().map((s) => (s.kind === 'radio' && patch[s.id] ? { ...s, ...patch[s.id] } : s));
+      updateStations(next);
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stations.length]);
+
   /* ---------- Android-terugknop ---------- */
 
   useEffect(() => {
@@ -315,7 +392,7 @@ export function App() {
   const radioItems = (first: RadioStation) => {
     const list = radios.some((s) => s.id === first.id) ? radios : [first, ...radios];
     return {
-      items: list.map((s) => ({ id: s.id, url: s.url, title: s.name, artwork: s.logo })),
+      items: list.map((s) => ({ id: s.id, url: s.url, title: s.name, artwork: https(s.logo) ?? siteIcon(s.homepage) })),
       index: list.findIndex((s) => s.id === first.id),
     };
   };
@@ -486,7 +563,7 @@ export function App() {
     const exists = stations.find((s) => s.kind === 'radio' && s.url === r.url);
     if (exists) updateStations(stations.filter((s) => s !== exists));
     else {
-      updateStations([...stations, { kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo }]);
+      updateStations([...stations, { kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo, homepage: r.homepage }]);
       say(`${r.name} staat op toets ${radios.length + 1}`);
     }
   };
@@ -553,20 +630,16 @@ export function App() {
       status.source === 'spotify'
         ? (status.artUrl ?? spotifyNow?.item.image)
         : status.source === 'radio' && active?.kind === 'radio'
-          ? (active.logo ?? status.artUrl)
+          ? (logoSources(active)[0] ?? status.artUrl)
           : artwork,
+    fallbacks: status.source === 'radio' && active?.kind === 'radio' ? logoSources(active).slice(1) : undefined,
     source: sourceLabel,
     quality: status.source === 'radio' ? 'LIVE' : status.quality,
     // Geen logo? Dan de beginletters van de zender, zoals 'PR' voor Pinguin Radio.
     glyph:
       status.source === 'spotify'
         ? '◉'
-        : (active?.name ?? '')
-            .split(/\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((w) => w[0]?.toUpperCase())
-            .join('') || '≋',
+        : monogram(active?.name ?? ''),
   };
   const heartProps =
     canHeartRadio || canHeartSpotify
@@ -712,7 +785,7 @@ export function App() {
             query={searchQ}
             onQuery={setSearchQ}
             stations={stations}
-            onPlayRadio={(r) => void playStation({ kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo })}
+            onPlayRadio={(r) => void playStation({ kind: 'radio', id: `rb-${r.id}`, name: r.name, url: r.url, logo: r.logo, homepage: r.homepage })}
             onToggleRadioPin={toggleRadioPin}
             spotify={
               loggedIn ? (
@@ -794,6 +867,7 @@ export function App() {
           upNext={upNext}
           device={deviceName}
           onDevice={() => setDeviceOpen(true)}
+          eq={lanMode && status.online ? <EqPanel wiim={wiim} /> : undefined}
           onClose={() => setPlayerOpen(false)}
           onToggle={togglePlay}
           onPrev={prev}
