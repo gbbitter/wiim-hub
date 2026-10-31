@@ -1769,10 +1769,6 @@ button {
   grid-template-columns: repeat(3, 1fr);
 }
 
-html,
-body {
-  overflow-x: hidden;
-}
 
 .key-t {
   overflow: hidden;
@@ -2205,4 +2201,15 @@ body {
 .presets .lbl {
   align-items: center;
   margin-bottom: 4px;
+}
+
+/* Breedte afsnijden zonder het scrollen te blokkeren */
+.app {
+  overflow-x: clip;
+}
+
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }

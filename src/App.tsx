@@ -601,9 +601,24 @@ export function App() {
             <h1 className="brand">
               Bitter<span>FM</span>
             </h1>
-            <button className="icon-btn plain" onClick={() => setTab('settings')} aria-label="Instellingen">
-              <Icon name="gear" />
-            </button>
+            <div className="head-right">
+              <div className="sw" role="radiogroup" aria-label="Afspelen op">
+                {(
+                  [
+                    ['wiim', 'Thuis'],
+                    ['phone', 'Telefoon'],
+                  ] as [Output, string][]
+                ).map(([id, label]) => (
+                  <button key={id} role="radio" aria-checked={output === id} className={output === id ? 'on' : ''} onClick={() => void switchOutput(id)}>
+                    <i aria-hidden />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button className="icon-btn plain" onClick={() => setTab('settings')} aria-label="Instellingen">
+                <Icon name="gear" />
+              </button>
+            </div>
           </header>
           <p className="greeting">{greeting}</p>
 
