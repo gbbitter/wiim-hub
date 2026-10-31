@@ -1,9 +1,10 @@
 import { Browser } from '@capacitor/browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isNative } from '../lib/native';
 import * as sp from '../lib/spotify';
 import * as upd from '../lib/update';
 import { levels } from '../lib/levels';
+import { nowPlaying } from '../lib/nowplaying';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
 
@@ -23,6 +24,14 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
   const [levelCount, setLevelCount] = useState(() => levels.count());
+  const [np, setNp] = useState({ available: false, granted: false });
+  useEffect(() => {
+    const check = () => void nowPlaying.status().then((s) => setNp({ available: s.available, granted: s.granted }));
+    check();
+    // Na terugkomen uit Android-instellingen opnieuw kijken.
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
   const [updateUrl, setUpdateUrl] = useState(settings.updateUrl);
   const [upState, setUpState] = useState<upd.Check | null>(null);
   const [upBusy, setUpBusy] = useState('');
@@ -129,6 +138,22 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       </div>
       {test && <p className="hint">{test}</p>}
 
+        </>
+      )}
+
+      {np.available && (
+        <>
+          <h2 className="engraved">Nu speelt (Pixel)</h2>
+          <p className="hint">
+            {np.granted
+              ? 'BitterFM ziet welke nummers je Pixel om je heen herkent. Ze staan op Home, met een hartje om ze in Spotify te bewaren.'
+              : 'Laat op Home zien welk nummer je Pixel om je heen herkent. Zet eerst Nu speelt aan: Instellingen → Scherm → Vergrendelscherm → Nu speelt. Geef BitterFM daarna toegang tot meldingen; de app kijkt alleen naar de meldingen van Nu speelt.'}
+          </p>
+          {!np.granted && (
+            <button className="btn" onClick={() => void nowPlaying.openSettings()}>
+              Toegang geven
+            </button>
+          )}
         </>
       )}
 

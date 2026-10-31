@@ -15,6 +15,7 @@ import * as sp from './lib/spotify';
 import * as upd from './lib/update';
 import { hardwareVolume } from './lib/volume';
 import { levels } from './lib/levels';
+import { nowPlaying, type Heard } from './lib/nowplaying';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
@@ -276,6 +277,31 @@ export function App() {
     });
     return () => void sub?.then((h) => h.remove());
   }, []);
+
+  /* ---------- Pixel 'Nu speelt' ---------- */
+
+  const [heard, setHeard] = useState<Heard | null>(null);
+  const [heardSaved, setHeardSaved] = useState(false);
+  useEffect(() => {
+    void nowPlaying.status().then((s) => s.last && setHeard(s.last));
+    const sub = nowPlaying.onSong((h) => {
+      setHeard(h);
+      setHeardSaved(false);
+    });
+    return () => void sub?.then((h) => h?.remove());
+  }, []);
+
+  const saveHeardSong = async () => {
+    if (!heard) return;
+    if (!loggedIn) return say('Koppel eerst Spotify bij Instellingen', 'err');
+    try {
+      const t = await sp.saveHeard(heard.title, heard.artist);
+      setHeardSaved(true);
+      say(`“${t.name}” staat in ${sp.HEARD_PLAYLIST_NAME}`);
+    } catch (e) {
+      say((e as Error).message, 'err');
+    }
+  };
 
   /* ---------- Zenderlogo's aanvullen ---------- */
 
@@ -755,6 +781,19 @@ export function App() {
           <p className="greeting">{greeting}</p>
 
           <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
+
+          {heard && Date.now() - heard.at < 15 * 60_000 && (
+            <div className="heard" role="status">
+              <span className="heard-label">Om je heen</span>
+              <span className="heard-text">
+                <span className="heard-title">{heard.title}</span>
+                {heard.artist && <span className="heard-artist">{heard.artist}</span>}
+              </span>
+              <button className={`mini-heart ${heardSaved ? 'on' : ''}`} onClick={saveHeardSong} aria-label={`Bewaar in ${sp.HEARD_PLAYLIST_NAME}`}>
+                {heardSaved ? '♥' : '♡'}
+              </button>
+            </div>
+          )}
 
           <div className="sw wide" role="radiogroup" aria-label="Luisteren naar">
             {(

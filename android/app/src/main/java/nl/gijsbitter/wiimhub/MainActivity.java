@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WiimHttpPlugin.class);
         registerPlugin(PhonePlayerPlugin.class);
         registerPlugin(WiimVolumePlugin.class);
+        registerPlugin(NowPlayingPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

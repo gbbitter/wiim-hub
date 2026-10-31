@@ -2296,3 +2296,52 @@ button {
   color: var(--vfd);
   box-shadow: inset 0 1px 3px #000;
 }
+
+/* ---------- Om je heen (Pixel Nu speelt) ---------- */
+
+.heard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: -6px;
+  padding: 8px 6px 8px 12px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--groove);
+}
+
+.heard-label {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.heard-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.heard-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heard-artist {
+  font-size: 14px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heard .mini-heart {
+  color: var(--ink-soft);
+}
+
+.heard .mini-heart.on {
+  color: var(--needle);
+}
