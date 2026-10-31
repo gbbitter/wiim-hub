@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { isNative } from '../lib/native';
 import * as sp from '../lib/spotify';
 import * as upd from '../lib/update';
+import { levels } from '../lib/levels';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
 
@@ -21,6 +22,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
   const [clientId, setClientId] = useState(settings.spotifyClientId);
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
+  const [levelCount, setLevelCount] = useState(() => levels.count());
   const [updateUrl, setUpdateUrl] = useState(settings.updateUrl);
   const [upState, setUpState] = useState<upd.Check | null>(null);
   const [upBusy, setUpBusy] = useState('');
@@ -128,6 +130,24 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       {test && <p className="hint">{test}</p>}
 
         </>
+      )}
+
+      <h2 className="engraved">Volume per zender</h2>
+      <p className="hint">
+        Zenders zenden niet even hard uit. Draai je vlak na het wisselen van zender aan het volume, dan onthoudt BitterFM dat
+        voor die zender en zet hij het volume de volgende keer zelf goed.
+        {levelCount > 0 && ` Nu aangepast voor ${levelCount} ${levelCount === 1 ? 'zender' : 'zenders'}.`}
+      </p>
+      {levelCount > 0 && (
+        <button
+          className="btn ghost"
+          onClick={() => {
+            levels.reset();
+            setLevelCount(0);
+          }}
+        >
+          Opnieuw laten leren
+        </button>
       )}
 
       <h2 className="engraved">Spotify</h2>

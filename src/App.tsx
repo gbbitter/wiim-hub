@@ -14,6 +14,7 @@ import { https, logoSources, monogram, siteIcon } from './components/Logo';
 import * as sp from './lib/spotify';
 import * as upd from './lib/update';
 import { hardwareVolume } from './lib/volume';
+import { levels } from './lib/levels';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
@@ -271,6 +272,7 @@ export function App() {
     const sub = hardwareVolume.onVolume((v) => {
       volumeTouched.current = Date.now();
       setVolume(v);
+      levels.learn(v);
     });
     return () => void sub?.then((h) => h.remove());
   }, []);
@@ -463,6 +465,15 @@ export function App() {
         if (phone.current.active) await phone.stop();
         await sp.playUri(s.uri, { output: on, wiimName });
       }
+      // Zenders even hard laten klinken: volume op 'jouw volume + correctie van deze zender'.
+      const target = levels.switchTo(s.kind === 'radio' ? s.id : 'spotify', volume);
+      if (target != null && target !== volume) {
+        setVolume(target);
+        volumeTouched.current = Date.now();
+        if (on === 'phone' && s.kind === 'radio') await phone.setVolume(target / 100).catch(() => undefined);
+        else if (isNative) await wiim.setVolume(target).catch(() => undefined);
+        else if (s.kind === 'spotify') await sp.control.volume(target).catch(() => undefined);
+      }
       refreshSoon();
     } catch (e) {
       say((e as Error).message, 'err');
@@ -474,6 +485,7 @@ export function App() {
     if (!last) return;
     try {
       if (phone.current.active) await phone.stop();
+      levels.switchTo('spotify', volume);
       const { item, contextUri, progressMs } = last;
       await sp.play(
         contextUri && !contextUri.startsWith('spotify:artist:')
@@ -569,6 +581,7 @@ export function App() {
   const setVol = (raw: number) => {
     const v = Math.max(0, Math.min(100, Math.round(raw)));
     setVolume(v);
+    levels.learn(v);
     volumeTouched.current = Date.now();
     window.clearTimeout(volumeTimer.current);
     volumeTimer.current = window.setTimeout(() => void controls.volume(v)?.catch(() => undefined), 150);
@@ -703,6 +716,7 @@ export function App() {
 
   const deviceName = output === 'phone' ? 'Deze telefoon' : wiimName ?? 'Woonkamer';
   const onSpotifyPlayed = () => {
+    levels.switchTo('spotify', volume);
     if (phone.current.active) void phone.stop();
     if (mode !== 'spotify') updateSettings({ mode: 'spotify' });
     refreshSoon();
