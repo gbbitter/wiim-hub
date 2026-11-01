@@ -10,7 +10,12 @@ try {
   const cid = url.searchParams.get('cid');
   if (cid && /^[0-9a-f]{32}$/i.test(cid)) {
     store.saveSettings({ spotifyClientId: cid });
+  }
+  const audd = url.searchParams.get('audd');
+  if (audd && /^[0-9a-z]{16,64}$/i.test(audd)) store.saveSettings({ auddToken: audd });
+  if (cid || audd) {
     url.searchParams.delete('cid');
+    url.searchParams.delete('audd');
     window.history.replaceState({}, '', url.pathname + url.search);
   }
 } catch {

@@ -56,6 +56,8 @@ export interface Settings {
   mode: 'radio' | 'spotify';
   /** Adres van de webversie op Vercel; daar haalt de update-knop nieuwe versies op. */
   updateUrl: string;
+  /** Token voor nummerherkenning via AudD. */
+  auddToken?: string;
   wiimHost: string;
   spotifyClientId: string;
   spotifyDeviceId?: string;

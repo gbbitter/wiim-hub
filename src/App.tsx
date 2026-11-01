@@ -16,6 +16,7 @@ import * as upd from './lib/update';
 import { hardwareVolume } from './lib/volume';
 import { levels } from './lib/levels';
 import { nowPlaying, type Heard } from './lib/nowplaying';
+import { listenAndRecognize } from './lib/recognize';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
@@ -290,6 +291,30 @@ export function App() {
     });
     return () => void sub?.then((h) => h?.remove());
   }, []);
+
+  const [listening, setListening] = useState<number | null>(null);
+  const [heardUri, setHeardUri] = useState<string | undefined>();
+  const whatsPlaying = async () => {
+    // Speelt Spotify? Dan weet de app het al.
+    if (status.source === 'spotify' && status.title) {
+      setHeard({ title: status.title, artist: status.artist, at: Date.now() });
+      setHeardUri(spotifyNow?.item.uri);
+      setHeardSaved(!!spotifyNow?.saved);
+      return;
+    }
+    try {
+      setListening(8);
+      const r = await listenAndRecognize(settings.auddToken ?? '', 8, setListening);
+      if (!r) return say('Niet herkend. Probeer het nog eens, dichter bij de speaker.', 'err');
+      setHeard({ title: r.title, artist: r.artist, at: Date.now() });
+      setHeardUri(r.spotifyUri);
+      setHeardSaved(false);
+    } catch (e) {
+      say((e as Error).message, 'err');
+    } finally {
+      setListening(null);
+    }
+  };
 
   const saveHeardSong = async () => {
     if (!heard) return;
@@ -782,13 +807,22 @@ export function App() {
 
           <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
 
+          <button className="btn ghost listen-btn" onClick={whatsPlaying} disabled={listening != null}>
+            {listening != null ? `Luisteren… ${listening}` : 'Wat speelt er?'}
+          </button>
+
           {heard && Date.now() - heard.at < 15 * 60_000 && (
             <div className="heard" role="status">
-              <span className="heard-label">Om je heen</span>
+              <span className="heard-label">Herkend</span>
               <span className="heard-text">
                 <span className="heard-title">{heard.title}</span>
                 {heard.artist && <span className="heard-artist">{heard.artist}</span>}
               </span>
+              {heardUri && loggedIn && (
+                <button className="mini-heart" onClick={() => void sp.play({ uris: [heardUri] }, dest).then(onSpotifyPlayed).catch((e: Error) => say(e.message, 'err'))} aria-label="Afspelen via Spotify">
+                  ▶
+                </button>
+              )}
               <button className={`mini-heart ${heardSaved ? 'on' : ''}`} onClick={saveHeardSong} aria-label={`Bewaar in ${sp.HEARD_PLAYLIST_NAME}`}>
                 {heardSaved ? '♥' : '♡'}
               </button>

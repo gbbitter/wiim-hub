@@ -2345,3 +2345,8 @@ button {
 .heard .mini-heart.on {
   color: var(--needle);
 }
+
+.listen-btn {
+  align-self: flex-start;
+  margin-top: -6px;
+}

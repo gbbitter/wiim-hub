@@ -24,6 +24,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
   const [levelCount, setLevelCount] = useState(() => levels.count());
+  const [audd, setAudd] = useState(settings.auddToken ?? '');
   const [np, setNp] = useState({ available: false, granted: false });
   useEffect(() => {
     const check = () => void nowPlaying.status().then((s) => setNp({ available: s.available, granted: s.granted }));
@@ -157,6 +158,23 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
         </>
       )}
 
+      <h2 className="engraved">Nummer herkennen</h2>
+      <p className="hint">Voor de knop ‘Wat speelt er?’ op Home. Plak hier je token van dashboard.audd.io.</p>
+      <div className="field-row">
+        <input
+          className="field"
+          value={audd}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="AudD-token"
+          onChange={(e) => setAudd(e.target.value)}
+        />
+        <button className="btn" onClick={() => onSettings({ auddToken: audd.trim() })}>
+          Bewaren
+        </button>
+      </div>
+
       <h2 className="engraved">Volume per zender</h2>
       <p className="hint">
         Zenders zenden niet even hard uit. Draai je vlak na het wisselen van zender aan het volume, dan onthoudt BitterFM dat
@@ -200,7 +218,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
         <button
           className="btn ghost"
           onClick={async () => {
-            const link = `${(settings.updateUrl || 'https://radio.gijsbitter.nl').replace(/\/+$/, '')}/?cid=${settings.spotifyClientId}`;
+            const link = `${(settings.updateUrl || 'https://radio.gijsbitter.nl').replace(/\/+$/, '')}/?cid=${settings.spotifyClientId}${settings.auddToken ? `&audd=${settings.auddToken}` : ''}`;
             try {
               if (navigator.share) await navigator.share({ title: 'BitterFM', text: 'Open BitterFM met deze link', url: link });
               else {
