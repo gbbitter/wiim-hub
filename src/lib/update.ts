@@ -44,9 +44,28 @@ export async function nativeApi(): Promise<number> {
 
 const base = (url: string) => url.trim().replace(/\/+$/, '');
 
-async function getText(url: string): Promise<string> {
+/** Max. 10 s per verzoek, zodat een haperend netwerk niet eindeloos blijft hangen. */
+const TIMEOUT = { connectTimeout: 10_000, readTimeout: 10_000 };
+
+/** Probeert tot 3 keer: DNS op de telefoon faalt soms kortstondig ('Unable to resolve host'). */
+async function retry<T>(fn: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= 2 || /HTTP 4\d\d/.test((e as Error).message)) throw e;
+      await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+    }
+  }
+}
+
+function getText(url: string): Promise<string> {
+  return retry(() => getTextOnce(url));
+}
+
+async function getTextOnce(url: string): Promise<string> {
   if (isNative) {
-    const r = await CapacitorHttp.get({ url, responseType: 'text', headers: { 'Cache-Control': 'no-cache' } });
+    const r = await CapacitorHttp.get({ url, responseType: 'text', headers: { 'Cache-Control': 'no-cache' }, ...TIMEOUT });
     if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} bij ${url}`);
     return typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
   }
@@ -95,8 +114,11 @@ export async function install(updateUrl: string, manifest: Manifest, onProgress:
       const data = await getText(url);
       await Filesystem.writeFile({ directory: Directory.Data, path: `${root}/${file}`, data, encoding: Encoding.UTF8, recursive: true });
     } else {
-      const r = await CapacitorHttp.get({ url, responseType: 'blob' });
-      if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} bij ${file}`);
+      const r = await retry(async () => {
+        const r = await CapacitorHttp.get({ url, responseType: 'blob', ...TIMEOUT });
+        if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} bij ${file}`);
+        return r;
+      });
       await Filesystem.writeFile({ directory: Directory.Data, path: `${root}/${file}`, data: r.data as string, recursive: true });
     }
     onProgress(++done, files.length);
