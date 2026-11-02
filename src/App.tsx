@@ -20,7 +20,7 @@ import { listenAndRecognize } from './lib/recognize';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
 
-type Tab = 'home' | 'search' | 'library' | 'settings';
+type Tab = 'home' | 'search' | 'settings';
 type Output = Settings['output'];
 type Mode = Settings['mode'];
 type RadioStation = Station & { kind: 'radio' };
@@ -133,7 +133,7 @@ export function App() {
           setLoggedIn(true);
           say('Spotify gekoppeld');
           updateSettings({ mode: 'spotify' });
-          setTab('library');
+          setTab('home');
         }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,12 +420,12 @@ export function App() {
       if (deviceOpen) return setDeviceOpen(false);
       if (playerOpen) return setPlayerOpen(false);
       if (tab === 'search' && searchBack.current?.()) return;
-      if (tab === 'library' && backHandler.current?.()) return;
+      if (tab === 'home' && mode === 'spotify' && backHandler.current?.()) return;
       if (tab !== 'home') setTab('home');
       else void CapApp.minimizeApp();
     });
     return () => void sub.then((s) => s.remove());
-  }, [tab, playerOpen, deviceOpen]);
+  }, [tab, mode, playerOpen, deviceOpen]);
 
   /* ---------- Wat komt er hierna (Spotify) ---------- */
 
@@ -778,8 +778,8 @@ export function App() {
 
   return (
     <div className={`app ${showMini ? 'has-mini' : ''}`}>
-      {tab === 'home' && (
-        <main className="page">
+      {/* Home blijft geladen, zodat de Spotify-bibliotheek niet steeds opnieuw begint. */}
+      <main className="page" hidden={tab !== 'home'}>
           <header className="page-head">
             <h1 className="brand">
               Bitter<span>FM</span>
@@ -798,9 +798,6 @@ export function App() {
                   </button>
                 ))}
               </div>
-              <button className="icon-btn plain" onClick={() => setTab('settings')} aria-label="Instellingen">
-                <Icon name="gear" />
-              </button>
             </div>
           </header>
           <p className="greeting">{greeting}</p>
@@ -843,87 +840,77 @@ export function App() {
             ))}
           </div>
 
-          {mode === 'radio' ? (
-            <>
-          <Presets
-            stations={radios}
-            activeId={status.source === 'radio' ? activeId : null}
-            playing={status.playing}
-            onPlay={(s) => void playStation(s)}
-            onAdd={() => openSearch('radio')}
-            onMove={moveStation}
-            onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
-          />
-
-            </>
-          ) : (
-            <>
-          {lastSpotify && !spotifyPlayingNow && (
-            <section className="block">
-              <h2 className="sec">
-                <i className="lamp g" aria-hidden />
-                Verder luisteren
-              </h2>
-              <button className="resume" onClick={resumeSpotify} aria-label={`Verder met ${lastSpotify.item.name}`}>
-                {lastSpotify.item.image ? <img className="resume-art" src={lastSpotify.item.image} alt="" /> : <span className="resume-art" />}
-                <span className="resume-text">
-                  <span className="resume-title">{lastSpotify.item.name}</span>
-                  <span className="resume-sub">{lastSpotify.item.subtitle}</span>
-                </span>
-                <span className="resume-play" aria-hidden>
-                  ▶
-                </span>
-              </button>
-            </section>
+          {mode === 'radio' && (
+            <Presets
+              stations={radios}
+              activeId={status.source === 'radio' ? activeId : null}
+              playing={status.playing}
+              onPlay={(s) => void playStation(s)}
+              onAdd={() => openSearch('radio')}
+              onMove={moveStation}
+              onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
+            />
           )}
 
-          <section className="block">
-            <h2 className="sec">
-              <i className="lamp g" aria-hidden />
-              Spotify-favorieten
-            </h2>
-            {spotifyFavs.length > 0 ? (
-              <div className="quick">
-                {spotifyFavs.map((f) => (
-                  <button key={f.id} className={`quick-item ${f.id === activeId && status.source === 'spotify' ? 'on' : ''}`} onClick={() => void playStation(f)}>
-                    {f.image ? <img src={f.image} alt="" loading="lazy" /> : <span className="quick-blank" />}
-                    <span>{f.name}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <button className="empty-cta" onClick={() => openSearch('spotify')}>
-                Zoek een playlist of album en tik op ☆ om hem hier te zetten.
-              </button>
-            )}
-          </section>
+          {/* Spotify: de bibliotheek, met verder luisteren en favorieten erboven. */}
+          <div hidden={mode !== 'spotify'}>
+            <SpotifyView
+              active={tab === 'home' && mode === 'spotify'}
+              loggedIn={loggedIn}
+              hasClientId={!!settings.spotifyClientId}
+              dest={dest}
+              stations={stations}
+              onTogglePin={toggleSpotifyPin}
+              onGoSettings={() => setTab('settings')}
+              onPlayed={onSpotifyPlayed}
+              say={say}
+              registerBack={registerBack}
+              header={
+                <>
+                  {lastSpotify && !spotifyPlayingNow && (
+                    <section className="block">
+                      <h2 className="sec">
+                        <i className="lamp g" aria-hidden />
+                        Verder luisteren
+                      </h2>
+                      <button className="resume" onClick={resumeSpotify} aria-label={`Verder met ${lastSpotify.item.name}`}>
+                        {lastSpotify.item.image ? <img className="resume-art" src={lastSpotify.item.image} alt="" /> : <span className="resume-art" />}
+                        <span className="resume-text">
+                          <span className="resume-title">{lastSpotify.item.name}</span>
+                          <span className="resume-sub">{lastSpotify.item.subtitle}</span>
+                        </span>
+                        <span className="resume-play" aria-hidden>
+                          ▶
+                        </span>
+                      </button>
+                    </section>
+                  )}
 
-              <button className="link-btn more-lib" onClick={() => setTab('library')}>
-                Naar je bibliotheek
-              </button>
-            </>
-          )}
-        </main>
-      )}
-
-      {/* Bibliotheek blijft geladen, zodat je niet steeds opnieuw begint. */}
-      <div className="page" hidden={tab !== 'library'}>
-        <header className="page-head">
-          <h1>Bibliotheek</h1>
-        </header>
-        <SpotifyView
-          active={tab === 'library'}
-          loggedIn={loggedIn}
-          hasClientId={!!settings.spotifyClientId}
-          dest={dest}
-          stations={stations}
-          onTogglePin={toggleSpotifyPin}
-          onGoSettings={() => setTab('settings')}
-          onPlayed={onSpotifyPlayed}
-          say={say}
-          registerBack={registerBack}
-        />
-      </div>
+                  <section className="block">
+                    <h2 className="sec">
+                      <i className="lamp g" aria-hidden />
+                      Spotify-favorieten
+                    </h2>
+                    {spotifyFavs.length > 0 ? (
+                      <div className="quick">
+                        {spotifyFavs.map((f) => (
+                          <button key={f.id} className={`quick-item ${f.id === activeId && status.source === 'spotify' ? 'on' : ''}`} onClick={() => void playStation(f)}>
+                            {f.image ? <img src={f.image} alt="" loading="lazy" /> : <span className="quick-blank" />}
+                            <span>{f.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <button className="empty-cta" onClick={() => openSearch('spotify')}>
+                        Zoek een playlist of album en tik op ☆ om hem hier te zetten.
+                      </button>
+                    )}
+                  </section>
+                </>
+              }
+            />
+          </div>
+      </main>
 
       {tab === 'search' && (
         <div className="page">
@@ -964,11 +951,8 @@ export function App() {
       {tab === 'settings' && (
         <div className="page">
           <header className="page-head">
-            <button className="back" onClick={() => setTab('home')}>
-              ‹ Home
-            </button>
+            <h1>Instellingen</h1>
           </header>
-          <h1 className="page-title">Instellingen</h1>
           <SettingsView
             settings={settings}
             stations={stations}
@@ -998,7 +982,7 @@ export function App() {
             [
               ['home', 'Home', 'home'],
               ['search', 'Zoeken', 'search'],
-              ['library', 'Bibliotheek', 'library'],
+              ['settings', 'Instellingen', 'gear'],
             ] as [Tab, string, IconName][]
           ).map(([id, label, icon]) => (
             <button key={id} className={`nav-btn ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)} aria-current={tab === id}>
@@ -1069,7 +1053,7 @@ export function App() {
   );
 }
 
-type IconName = 'home' | 'search' | 'library' | 'gear' | 'speaker' | 'phone';
+type IconName = 'home' | 'search' | 'gear' | 'speaker' | 'phone';
 
 /** Eenvoudige lijn-iconen, zelf getekend zodat er geen extra pakket nodig is. */
 export function Icon({ name }: { name: IconName }) {
@@ -1081,11 +1065,10 @@ export function Icon({ name }: { name: IconName }) {
         <path d="M16 16l4.5 4.5" />
       </>
     ),
-    library: <path d="M5 4v16M10 4v16M15 5l4.5 14.5" />,
     gear: (
       <>
         <circle cx="12" cy="12" r="3" />
-        <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" />
+        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
       </>
     ),
     speaker: (
