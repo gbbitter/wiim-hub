@@ -1,7 +1,15 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
 /**
  * 'Wat speelt er?': 8 seconden luisteren via de microfoon en het nummer laten
  * herkennen door AudD (https://audd.io). Werkt in de Android-app en op iPhone.
  */
+
+/** Native (vanaf NATIVE_API 6): belmodus na het luisteren weer uitzetten. Oudere APK: geen probleem. */
+const PhoneAudio = registerPlugin<{ resetAudio(): Promise<void> }>('PhonePlayer');
+const resetAudio = () => {
+  if (Capacitor.isNativePlatform()) setTimeout(() => PhoneAudio.resetAudio().catch(() => undefined), 300);
+};
 
 export interface Recognized {
   title: string;
@@ -56,7 +64,10 @@ export async function listenAndRecognize(token: string, seconds = 8, onTick?: (l
         rec.stop();
       }
     }, 1000);
-  }).finally(() => stream.getTracks().forEach((t) => t.stop()));
+  }).finally(() => {
+    stream.getTracks().forEach((t) => t.stop());
+    resetAudio();
+  });
 
   const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
   const form = new FormData();

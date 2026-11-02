@@ -132,6 +132,7 @@ public class PhonePlayerPlugin extends Plugin {
             call.reject("Ongeldige zenderlijst: " + e.getMessage());
             return;
         }
+        AudioRoute.reset(getContext());
         withController(call, c -> {
             lastError = null;
             c.setMediaItems(list, Math.max(0, Math.min(index, list.size() - 1)), 0);
@@ -141,8 +142,18 @@ public class PhonePlayerPlugin extends Plugin {
         });
     }
 
+    /** Na 'Wat speelt er?': belmodus uit, zodat de auto weer gewone media-audio krijgt. */
+    @PluginMethod
+    public void resetAudio(PluginCall call) {
+        main.post(() -> {
+            AudioRoute.reset(getContext());
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void play(PluginCall call) {
+        AudioRoute.reset(getContext());
         withController(call, c -> {
             // Radio is live: na een pauze opnieuw aansluiten in plaats van achter te lopen.
             if (c.isCurrentMediaItemLive() || c.getPlaybackState() == Player.STATE_IDLE) {

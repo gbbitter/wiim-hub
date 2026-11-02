@@ -13,6 +13,19 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
     }
 
+    /** Belmodus van de microfoon niet laten hangen (zie AudioRoute). */
+    @Override
+    public void onResume() {
+        super.onResume();
+        AudioRoute.reset(this);
+    }
+
+    @Override
+    public void onPause() {
+        AudioRoute.reset(this);
+        super.onPause();
+    }
+
     /** Speelt er iets thuis op de WiiM? Dan regelen de volumeknoppen de WiiM. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
