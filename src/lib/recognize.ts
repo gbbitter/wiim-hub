@@ -11,13 +11,29 @@ export interface Recognized {
   image?: string;
 }
 
+/**
+ * Met een bluetooth-carkit (bijv. Ford Sync) kiest Android standaard de microfoon van de auto.
+ * Dat gaat via het belprofiel (HFP): de auto denkt dat je belt en de muziek valt weg.
+ * Daarom expliciet de ingebouwde microfoon van de telefoon kiezen als die herkenbaar is.
+ */
+async function builtInMic(): Promise<MediaTrackConstraints> {
+  try {
+    const mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.label);
+    if (!mics.some((d) => /bluetooth|headset/i.test(d.label))) return {};
+    const own = mics.find((d) => /speaker|built-?in|ingebouwd|phone|microphone/i.test(d.label) && !/bluetooth|headset/i.test(d.label));
+    return own ? { deviceId: { exact: own.deviceId } } : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function listenAndRecognize(token: string, seconds = 8, onTick?: (left: number) => void): Promise<Recognized | null> {
   if (!token) throw new Error('Vul eerst je AudD-token in bij Instellingen.');
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microfoon is hier niet beschikbaar.');
 
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(await builtInMic()) } });
   } catch {
     throw new Error('Geen toegang tot de microfoon. Sta die toe in de instellingen van je telefoon.');
   }
