@@ -2350,3 +2350,471 @@ button {
   align-self: flex-start;
   margin-top: -6px;
 }
+
+/* ================= Donker thema, zoals Spotify (nov 2026) ================= */
+
+:root {
+  --plate-hi: #1f1f1f;
+  --plate: #121212;
+  --plate-lo: #0b0b0b;
+  --ink: #ffffff;
+  --ink-soft: #b3b3b3;
+  --groove: rgba(255, 255, 255, 0.1);
+  --shine: transparent;
+  --glass: #000;
+  --glass-edge: #2a2a2a;
+  --green: #1ed760;
+  --vfd: var(--green);
+  --vfd-dim: rgba(30, 215, 96, 0.35);
+  --needle: var(--green);
+  --led: var(--green);
+  --tile: #2a2a2a;
+  --tile-hi: #333;
+  --panel-font: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --vfd-font: var(--panel-font);
+  color-scheme: dark;
+}
+
+body {
+  background: var(--plate);
+  color: var(--ink);
+}
+
+.app {
+  background: linear-gradient(180deg, #1f3a2a 0, #142219 160px, var(--plate) 360px);
+  color: var(--ink);
+}
+
+.app .page-head h1,
+.app .page-title {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.app .brand {
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.app .greeting {
+  margin-top: -14px;
+  font-size: 17px;
+}
+
+.app .sec,
+.app .engraved {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.app .sec .lamp {
+  display: none;
+}
+
+/* Knoppen: rond en plat */
+.app .btn,
+.app .icon-btn,
+.app .link-btn,
+.app .mini-toggle,
+.app .sheet-close,
+.app .eq-chip {
+  font-family: var(--panel-font);
+  color: var(--ink);
+  background: var(--tile);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.app .btn {
+  padding: 12px 22px;
+  font-weight: 700;
+  background: var(--ink);
+  color: #000;
+}
+
+.app .btn.ghost {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #7c7c7c;
+}
+
+.app .btn:active,
+.app .icon-btn:active {
+  transform: scale(0.97);
+}
+
+.app .link-btn {
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.app .icon-btn.plain {
+  background: none;
+}
+
+/* Schakelaars (Thuis/Telefoon, Radio/Spotify, zoekfilters) */
+.app .sw {
+  padding: 4px;
+  gap: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tile);
+  box-shadow: none;
+}
+
+.app .sw button {
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-soft);
+  font-family: var(--panel-font);
+  font-weight: 700;
+  text-shadow: none;
+}
+
+.app .sw button i {
+  background: #6a6a6a;
+  box-shadow: none;
+}
+
+.app .sw button.on {
+  background: var(--ink);
+  color: #000;
+}
+
+.app .sw button.on i {
+  background: var(--green);
+}
+
+.app .sw.wide button.on,
+.app .search .sw button.on {
+  background: var(--green);
+  color: #000;
+}
+
+.app .sw.wide button.on i,
+.app .search .sw button.on i {
+  background: #000;
+}
+
+.app .search .sw {
+  background: none;
+  padding: 0;
+  gap: 8px;
+}
+
+.app .search .sw button {
+  background: var(--tile);
+  color: var(--ink);
+  padding: 8px 16px;
+}
+
+.app .search .sw button i {
+  display: none;
+}
+
+/* Invoervelden */
+.app .field {
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  box-shadow: none;
+  font-family: var(--panel-font);
+  font-weight: 600;
+}
+
+.app .field:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 0;
+}
+
+/* Het display: gewone letters, zoals de nu-speelt-kaart van Spotify */
+.app .vfdbox {
+  border: 0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: none;
+}
+
+.app .vfd {
+  font-family: var(--panel-font);
+  color: var(--ink);
+  text-shadow: none;
+  letter-spacing: 0;
+}
+
+.app .vfd-main {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.app .vfd-sub,
+.app .vfd-q {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.app .led {
+  background: #535353;
+  box-shadow: none;
+}
+
+.app .led.on {
+  background: var(--green);
+  box-shadow: none;
+}
+
+/* Zendertegels: logo links, nummer klein rechtsboven */
+.app .key,
+.app .key-hit {
+  border: 0;
+  border-radius: 6px;
+  background: var(--tile);
+  color: var(--ink);
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.app .key {
+  overflow: hidden;
+}
+
+.app .key.on,
+.app .key.on .key-hit {
+  background: var(--tile-hi);
+}
+
+.app .key.on .key-t {
+  color: var(--green);
+}
+
+.app .key-t {
+  font-weight: 700;
+}
+
+.app .key-n {
+  color: #7c7c7c;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.app .key-logo {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.app .key.add {
+  background: none;
+  color: var(--ink-soft);
+  box-shadow: inset 0 0 0 1px var(--groove);
+}
+
+/* Lijsten en kaarten */
+.app .row,
+.app .quick-item,
+.app .device,
+.app .resume,
+.app .heard,
+.app .notice {
+  border: 0;
+  background: var(--tile);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.app .row {
+  background: none;
+}
+
+.app .quick-item.on,
+.app .device.on {
+  background: var(--tile-hi);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+
+.app .resume {
+  border-radius: 8px;
+  background: linear-gradient(90deg, #4a2240, #2a2a2a);
+}
+
+.app .resume-play,
+.app .sheet .transport button.play {
+  background: var(--green);
+  color: #000;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.app .empty-cta {
+  border-radius: 8px;
+  box-shadow: none;
+  border: 1px dashed #535353;
+}
+
+.app .row-sub,
+.app .resume-sub,
+.app .hint,
+.app .field-label {
+  color: var(--ink-soft);
+}
+
+.app .code {
+  background: var(--tile);
+  color: var(--ink);
+}
+
+/* Onderin: speler en menu */
+.app .dock {
+  background: linear-gradient(180deg, rgba(18, 18, 18, 0), #000 28%);
+  box-shadow: none;
+}
+
+.app .dock .mini {
+  border-radius: 8px;
+  background: #2b3d31;
+  box-shadow: none;
+}
+
+.app .mini-title {
+  font-family: var(--panel-font);
+  font-weight: 700;
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.app .mini-sub {
+  font-family: var(--panel-font);
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.app .mini-art {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.app .mini-device {
+  color: var(--green);
+}
+
+.app .mini-heart {
+  color: var(--ink-soft);
+}
+
+.app .mini-heart.on {
+  color: var(--green);
+}
+
+.app .mini-toggle {
+  background: none;
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.app .dock .mini-progress {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.app .dock .mini-progress span {
+  background: var(--ink);
+}
+
+.app .nav-btn {
+  color: var(--ink-soft);
+  font-family: var(--panel-font);
+  font-weight: 600;
+}
+
+.app .nav-btn.on {
+  color: var(--ink);
+}
+
+/* Schermen die omhoog schuiven */
+.app .sheet,
+.app .devices {
+  background: linear-gradient(180deg, #2b3d31, var(--plate) 55%);
+  color: var(--ink);
+}
+
+.app .toast {
+  background: var(--ink);
+  color: #000;
+  box-shadow: none;
+}
+
+.app .error {
+  color: #ff7a7a;
+}
+
+/* Zendertegel zoals Spotify: logo vult de linkerkant */
+.app .key,
+.app .key.on,
+.app .key:active {
+  min-height: 56px;
+  transform: none;
+}
+
+.app .key-hit {
+  position: relative;
+  min-height: 56px;
+  padding: 0;
+  justify-content: center;
+  color: var(--ink);
+}
+
+.app .key-n {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  font-size: 11px;
+  color: #7c7c7c;
+}
+
+.app .key-n i {
+  display: none;
+}
+
+.app .key-body {
+  gap: 12px;
+  padding-right: 18px;
+}
+
+.app .key-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.app .key-logo.mono {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff;
+  background: #000;
+}
+
+.app .key-t {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app .key.add {
+  min-height: 56px;
+  font-family: var(--panel-font);
+  font-size: 16px;
+  font-weight: 700;
+}
