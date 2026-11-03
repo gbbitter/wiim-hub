@@ -674,15 +674,22 @@ export function App() {
   /* ---------- Weergave ---------- */
 
   // Eerder gedraaid: alleen voor favoriete zenders (de voorkeuzetoetsen).
+  // Alleen echte nummers (met artiest) en nooit een zendernaam; net gewisseld = nog niet opslaan.
   const [played, setPlayed] = useState<Played[]>([]);
   const favId = status.source === 'radio' && radios.some((r) => r.id === activeId) ? activeId : null;
-  const favName = radios.find((r) => r.id === favId)?.name;
+  const lastFav = useRef<string | null>(null);
+  const radioNames = radios.map((r) => r.name.trim().toLowerCase()).join('\n');
   useEffect(() => {
+    const switched = lastFav.current !== favId;
+    lastFav.current = favId;
     if (!favId) return setPlayed([]);
-    const t = status.title?.trim();
-    if (t && t !== favName) setPlayed(recordPlayed(favId, t, status.artist?.trim() ?? ''));
-    else setPlayed(getPlayed(favId));
-  }, [favId, favName, status.title, status.artist]);
+    const names = new Set(radioNames.split('\n'));
+    const isSong = (t: string, a: string) => !!t && !!a && !names.has(t.toLowerCase()) && !names.has(a.toLowerCase());
+    const t = status.title?.trim() ?? '';
+    const a = status.artist?.trim() ?? '';
+    const list = !switched && isSong(t, a) ? recordPlayed(favId, t, a) : getPlayed(favId);
+    setPlayed(list.filter((x) => isSong(x.title, x.artist)));
+  }, [favId, radioNames, status.title, status.artist]);
 
   const active = stations.find((s) => s.id === activeId);
   const sourceLabel =
