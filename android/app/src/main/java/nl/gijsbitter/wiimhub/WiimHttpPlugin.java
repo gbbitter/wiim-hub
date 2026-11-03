@@ -33,7 +33,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 6;
+    public static final int NATIVE_API = 7;
 
     @PluginMethod
     public void nativeInfo(PluginCall call) {
