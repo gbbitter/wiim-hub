@@ -125,6 +125,8 @@ interface SheetProps {
   volume: number;
   heart: null | { filled: boolean; label: string; onClick: () => void };
   upNext: Item[] | null;
+  /** Eerder gedraaid op deze favoriete zender (nieuwste eerst, huidige bovenaan). */
+  played?: { title: string; artist: string; at: number }[] | null;
   device: string;
   onDevice: () => void;
   /** Klankinstellingen (alleen als de WiiM bereikbaar is). */
@@ -241,6 +243,29 @@ export function PlayerSheet(p: SheetProps) {
       </label>
 
       {p.eq}
+
+      {p.played && p.played.length > 0 && (
+        <div className="upnext">
+          <h2 className="engraved">Eerder gedraaid</h2>
+          <ol className="tracks">
+            {p.played
+              .filter((t, i) => !(i === 0 && t.title === info.title))
+              .map((t) => (
+                <li key={t.at} className="track">
+                  <span className="track-main static">
+                    <span className="track-art blank played-time">
+                      {new Date(t.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    <span className="row-text">
+                      <span className="row-title">{t.title}</span>
+                      <span className="row-sub">{t.artist}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+          </ol>
+        </div>
+      )}
 
       {p.upNext && p.upNext.length > 0 && (
         <div className="upnext">

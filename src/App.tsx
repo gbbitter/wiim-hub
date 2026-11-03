@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Display } from './components/Display';
 import { MiniPlayer, PlayerSheet, type NowInfo } from './components/Player';
 import { Presets } from './components/Presets';
+import { getPlayed, recordPlayed, type Played } from './lib/history';
 import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
@@ -672,6 +673,17 @@ export function App() {
 
   /* ---------- Weergave ---------- */
 
+  // Eerder gedraaid: alleen voor favoriete zenders (de voorkeuzetoetsen).
+  const [played, setPlayed] = useState<Played[]>([]);
+  const favId = status.source === 'radio' && radios.some((r) => r.id === activeId) ? activeId : null;
+  const favName = radios.find((r) => r.id === favId)?.name;
+  useEffect(() => {
+    if (!favId) return setPlayed([]);
+    const t = status.title?.trim();
+    if (t && t !== favName) setPlayed(recordPlayed(favId, t, status.artist?.trim() ?? ''));
+    else setPlayed(getPlayed(favId));
+  }, [favId, favName, status.title, status.artist]);
+
   const active = stations.find((s) => s.id === activeId);
   const sourceLabel =
     status.source === 'radio' && active?.kind === 'radio'
@@ -966,6 +978,7 @@ export function App() {
           volume={volume}
           heart={heartProps}
           upNext={upNext}
+          played={favId ? played : null}
           device={deviceName}
           onDevice={() => setDeviceOpen(true)}
           eq={lanMode && status.online ? <EqPanel wiim={wiim} /> : undefined}
