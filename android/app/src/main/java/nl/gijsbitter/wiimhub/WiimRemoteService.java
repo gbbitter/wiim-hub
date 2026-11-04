@@ -1,0 +1,399 @@
+package nl.gijsbitter.wiimhub;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
+import androidx.media3.common.C;
+import androidx.media3.common.DeviceInfo;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.Player;
+import androidx.media3.common.SimpleBasePlayer;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.session.MediaSession;
+import androidx.media3.session.MediaSessionService;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONObject;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Afstandsbediening voor de WiiM in de Android-melding en op het vergrendelscherm.
+ *
+ * Een 'remote' speler: hij speelt zelf niets af, maar leest elke paar seconden de
+ * status van de WiiM uit en stuurt play/pauze, vorige/volgende en volume door.
+ * De volumeknoppen regelen zo ook met het scherm uit het volume van de WiiM.
+ * Blijft werken als de app is weggeveegd, zolang de WiiM speelt.
+ */
+@OptIn(markerClass = UnstableApi.class)
+public class WiimRemoteService extends MediaSessionService {
+
+    /** Krijgt een seintje als het volume via melding of knoppen verandert. */
+    interface VolumeListener {
+        void onVolume(int volume);
+    }
+
+    static volatile String host;
+    static volatile VolumeListener volumeListener;
+    private static WiimRemoteService running;
+
+    /** Start de dienst (of werkt hem bij) vanuit de app. Aanroepen op de hoofdthread. */
+    static void start(Context ctx, String newHost, int volume) {
+        host = newHost;
+        if (running != null) {
+            running.player.knownVolume(volume);
+            running.player.pollSoon(0);
+            return;
+        }
+        ctx.startService(new Intent(ctx, WiimRemoteService.class));
+    }
+
+    static void stop(Context ctx) {
+        ctx.stopService(new Intent(ctx, WiimRemoteService.class));
+    }
+
+    static boolean isRunning() {
+        return running != null && host != null;
+    }
+
+    /** Volumeknop in de app: 2 stappen per druk. */
+    static boolean adjust(int dir) {
+        if (running == null) return false;
+        running.player.changeVolume(running.player.volume + dir * 2, true);
+        return true;
+    }
+
+    private MediaSession session;
+    private WiimPlayer player;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        player = new WiimPlayer(Looper.getMainLooper());
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(
+            this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        session = new MediaSession.Builder(this, player).setId("wiim").setSessionActivity(pi).build();
+        running = this;
+        player.pollSoon(0);
+    }
+
+    @Nullable
+    @Override
+    public MediaSession onGetSession(MediaSession.ControllerInfo controllerInfo) {
+        return session;
+    }
+
+    @Override
+    public void onTaskRemoved(@Nullable Intent rootIntent) {
+        // App weggeveegd terwijl de WiiM niet speelt: niets meer te bedienen.
+        if (player == null || !player.playing) stopSelf();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (running == this) running = null;
+        if (session != null) {
+            session.getPlayer().release();
+            session.release();
+            session = null;
+        }
+        super.onDestroy();
+    }
+
+    /** De WiiM als Media3-speler. Alle statusvelden worden op de hoofdthread gelezen en geschreven. */
+    static final class WiimPlayer extends SimpleBasePlayer {
+
+        private final Handler main = new Handler(Looper.getMainLooper());
+        private final ExecutorService io = Executors.newSingleThreadExecutor();
+        private final ExecutorService volIo = Executors.newSingleThreadExecutor();
+        private final Runnable pollTask = this::poll;
+        private boolean released = false;
+
+        boolean online = false;
+        boolean playing = false;
+        boolean loading = false;
+        String mode = "0";
+        int volume = 30;
+        boolean muted = false;
+        String title = "", artist = "", album = "", art = "";
+        long posMs = 0, durMs = 0;
+
+        private volatile int volTarget = -1;
+        private int volSent = -1;
+        private long volTouched = 0;
+
+        WiimPlayer(Looper looper) {
+            super(looper);
+        }
+
+        /* ---------- Status ---------- */
+
+        @Override
+        protected State getState() {
+            DeviceInfo device = new DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
+                .setMinVolume(0).setMaxVolume(100).build();
+            State.Builder b = new State.Builder()
+                .setDeviceInfo(device)
+                .setDeviceVolume(volume)
+                .setIsDeviceMuted(muted);
+            if (!online || "0".equals(mode) || mode.isEmpty()) {
+                // Niets aan de hand: geen melding tonen.
+                return b.setAvailableCommands(new Commands.Builder().build())
+                    .setPlaybackState(Player.STATE_IDLE)
+                    .build();
+            }
+            Commands.Builder cmds = new Commands.Builder().addAll(
+                COMMAND_PLAY_PAUSE, COMMAND_STOP, COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_PREVIOUS,
+                COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA,
+                COMMAND_GET_DEVICE_VOLUME, COMMAND_SET_DEVICE_VOLUME, COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+                COMMAND_ADJUST_DEVICE_VOLUME, COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS);
+            boolean track = durMs > 0;
+            if (track) cmds.add(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM);
+
+            MediaMetadata.Builder md = new MediaMetadata.Builder()
+                .setTitle(title.isEmpty() ? sourceLabel() : title)
+                .setArtist(artist.isEmpty() ? "WiiM" : artist)
+                .setIsPlayable(true);
+            if (!album.isEmpty()) md.setAlbumTitle(album);
+            if (!art.isEmpty()) md.setArtworkUri(Uri.parse(art));
+            MediaItem item = new MediaItem.Builder().setMediaId("wiim").setMediaMetadata(md.build()).build();
+
+            // Drie items (vorige, huidig, volgende), zodat Android de knoppen vorige/volgende
+            // altijd doorgeeft; we sturen ze als commando naar de WiiM en blijven op het middelste.
+            ImmutableList.Builder<MediaItemData> list = ImmutableList.builder();
+            for (int i = 0; i < 3; i++) {
+                MediaItemData.Builder d = new MediaItemData.Builder("wiim-" + i).setMediaItem(item);
+                if (track) {
+                    d.setDurationUs(durMs * 1000).setIsSeekable(true);
+                } else {
+                    d.setDurationUs(C.TIME_UNSET).setIsSeekable(false).setIsDynamic(true)
+                        .setLiveConfiguration(MediaItem.LiveConfiguration.UNSET);
+                }
+                list.add(d.build());
+            }
+            return b.setAvailableCommands(cmds.build())
+                .setPlaylist(list.build())
+                .setCurrentMediaItemIndex(1)
+                .setPlayWhenReady(playing || loading, PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+                .setPlaybackState(loading ? Player.STATE_BUFFERING : Player.STATE_READY)
+                .setContentPositionMs(track
+                    ? PositionSupplier.getExtrapolating(posMs, playing ? 1f : 0f)
+                    : PositionSupplier.getConstant(0))
+                .build();
+        }
+
+        private String sourceLabel() {
+            switch (mode) {
+                case "31": return "Spotify";
+                case "32": return "Tidal";
+                case "1": case "2": return "AirPlay";
+                case "10": case "11": case "20": case "36": return "Radio";
+                case "40": return "Lijn-in";
+                case "41": return "Bluetooth";
+                case "43": return "Optisch";
+                default: return "WiiM";
+            }
+        }
+
+        /* ---------- Uitlezen ---------- */
+
+        void pollSoon(long delayMs) {
+            main.removeCallbacks(pollTask);
+            if (!released) main.postDelayed(pollTask, delayMs);
+        }
+
+        private void poll() {
+            final String h = host;
+            if (h == null || released) return;
+            io.execute(() -> {
+                JSONObject p = null;
+                JSONObject meta = null;
+                try {
+                    p = new JSONObject(WiimHttpPlugin.lanFetch(url(h, "getPlayerStatus"), 3000));
+                    try {
+                        meta = new JSONObject(WiimHttpPlugin.lanFetch(url(h, "getMetaInfo"), 3000))
+                            .optJSONObject("metaData");
+                    } catch (Exception ignored) {
+                        // oudere firmware: geen getMetaInfo
+                    }
+                } catch (Exception ignored) {
+                    // offline of buiten het thuisnetwerk
+                }
+                final JSONObject fp = p, fm = meta;
+                main.post(() -> apply(fp, fm));
+            });
+        }
+
+        private void apply(@Nullable JSONObject p, @Nullable JSONObject meta) {
+            if (released) return;
+            online = p != null;
+            if (p != null) {
+                String status = p.optString("status");
+                playing = "play".equals(status);
+                loading = "load".equals(status);
+                mode = p.optString("mode", "0");
+                // Tijdens het draaien aan het volume niet terugspringen naar een oude waarde.
+                if (System.currentTimeMillis() - volTouched > 4000) volume = p.optInt("vol", volume);
+                muted = "1".equals(p.optString("mute"));
+                title = clean(hex(p.optString("Title")));
+                artist = clean(hex(p.optString("Artist")));
+                album = clean(hex(p.optString("Album")));
+                posMs = p.optLong("curpos", 0);
+                durMs = p.optLong("totlen", 0);
+                art = "";
+                if (meta != null) {
+                    title = firstNonEmpty(clean(meta.optString("title")), title);
+                    artist = firstNonEmpty(clean(meta.optString("artist")), artist);
+                    album = firstNonEmpty(clean(meta.optString("album")), album);
+                    String a = meta.optString("albumArtURI", "").trim();
+                    if (a.startsWith("http")) art = a;
+                }
+            }
+            invalidateState();
+            // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
+            pollSoon(!online ? 15000 : playing ? 3000 : 5000);
+        }
+
+        /* ---------- Bediening ---------- */
+
+        @Override
+        protected ListenableFuture<?> handleSetPlayWhenReady(boolean play) {
+            playing = play;
+            send(play ? "setPlayerCmd:resume" : "setPlayerCmd:pause");
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleStop() {
+            playing = false;
+            send("setPlayerCmd:stop");
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleSeek(int mediaItemIndex, long positionMs, int seekCommand) {
+            if (seekCommand == COMMAND_SEEK_TO_NEXT || seekCommand == COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) {
+                send("setPlayerCmd:next");
+            } else if (seekCommand == COMMAND_SEEK_TO_PREVIOUS || seekCommand == COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) {
+                send("setPlayerCmd:prev");
+            } else if (positionMs != C.TIME_UNSET) {
+                posMs = Math.max(0, positionMs);
+                send("setPlayerCmd:seek:" + (posMs / 1000));
+            }
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleSetDeviceVolume(int deviceVolume, int flags) {
+            changeVolume(deviceVolume, true);
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleIncreaseDeviceVolume(int flags) {
+            changeVolume(volume + 2, true);
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleDecreaseDeviceVolume(int flags) {
+            changeVolume(volume - 2, true);
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleSetDeviceMuted(boolean mute, int flags) {
+            muted = mute;
+            send("setPlayerCmd:mute:" + (mute ? 1 : 0));
+            return Futures.immediateVoidFuture();
+        }
+
+        @Override
+        protected ListenableFuture<?> handleRelease() {
+            released = true;
+            main.removeCallbacks(pollTask);
+            io.shutdownNow();
+            volIo.shutdownNow();
+            return Futures.immediateVoidFuture();
+        }
+
+        /** Volume dat de app net heeft ingesteld: alleen tonen, niet opnieuw versturen. */
+        void knownVolume(int v) {
+            volume = Math.max(0, Math.min(100, v));
+            volSent = volume;
+            invalidateState();
+        }
+
+        void changeVolume(int v, boolean tellApp) {
+            volume = Math.max(0, Math.min(100, v));
+            volTouched = System.currentTimeMillis();
+            volTarget = volume;
+            invalidateState();
+            // Snel achter elkaar drukken: alleen het laatste volume versturen.
+            volIo.execute(() -> {
+                int target = volTarget;
+                String h = host;
+                if (target == volSent || h == null) return;
+                try {
+                    WiimHttpPlugin.lanGet(url(h, "setPlayerCmd:vol:" + target), 3000);
+                    volSent = target;
+                } catch (Exception ignored) {
+                    // volgende druk probeert het opnieuw
+                }
+            });
+            VolumeListener l = volumeListener;
+            if (tellApp && l != null) l.onVolume(volume);
+        }
+
+        private void send(String command) {
+            final String h = host;
+            if (h == null || released) return;
+            invalidateState();
+            io.execute(() -> {
+                try {
+                    WiimHttpPlugin.lanGet(url(h, command), 3000);
+                } catch (Exception ignored) {
+                    // de volgende uitlezing laat de echte toestand zien
+                }
+            });
+            pollSoon(700);
+        }
+
+        private static String url(String h, String command) {
+            return "https://" + h + "/httpapi.asp?command=" + command;
+        }
+
+        /** LinkPlay levert titels als hex-gecodeerde UTF-8. */
+        private static String hex(String v) {
+            if (v == null || v.isEmpty() || v.length() % 2 != 0 || !v.matches("^[0-9a-fA-F]+$")) return v == null ? "" : v;
+            byte[] out = new byte[v.length() / 2];
+            for (int i = 0; i < out.length; i++) out[i] = (byte) Integer.parseInt(v.substring(i * 2, i * 2 + 2), 16);
+            return new String(out, StandardCharsets.UTF_8);
+        }
+
+        private static String clean(String v) {
+            if (v == null) return "";
+            String t = v.trim();
+            if (t.matches("(?i)^(un_?known?|null|none|-)$") || t.matches("(?i)^https?://.*")) return "";
+            return t;
+        }
+
+        private static String firstNonEmpty(String a, String b) {
+            return a.isEmpty() ? b : a;
+        }
+    }
+}

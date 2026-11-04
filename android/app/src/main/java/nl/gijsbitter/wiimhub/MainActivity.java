@@ -29,10 +29,9 @@ public class MainActivity extends BridgeActivity {
     /** Speelt er iets thuis op de WiiM? Dan regelen de volumeknoppen de WiiM. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        WiimVolumePlugin vol = WiimVolumePlugin.current;
         int key = event.getKeyCode();
-        if (vol != null && vol.isActive() && (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN)) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) vol.adjust(key == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1);
+        if (WiimRemoteService.isRunning() && (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) WiimRemoteService.adjust(key == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1);
             return true;
         }
         return super.dispatchKeyEvent(event);
