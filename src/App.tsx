@@ -8,7 +8,7 @@ import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
-import { isNative, streamTitle } from './lib/native';
+import { isNative, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { searchStations, type RadioResult } from './lib/radio';
@@ -285,6 +285,17 @@ export function App() {
     () => (icy && icy.url === radioUrl ? { ...rawStatus, title: icy.title, artist: icy.artist } : rawStatus),
     [rawStatus, icy, radioUrl],
   );
+
+  // Ook in de Android-melding, op het vergrendelscherm en in de auto laten zien.
+  const nativeTitle = icy && icy.url === radioUrl ? icy.title : '';
+  const nativeArtist = icy && icy.url === radioUrl ? icy.artist : '';
+  useEffect(() => {
+    setNativeNowPlaying(nativeTitle, nativeArtist);
+    if (!nativeTitle) return;
+    // Opnieuw doorgeven zolang het speelt; de native kant vergeet het na 10 min (app weg = terug naar zendernaam).
+    const t = setInterval(() => setNativeNowPlaying(nativeTitle, nativeArtist), 30_000);
+    return () => clearInterval(t);
+  }, [nativeTitle, nativeArtist]);
 
   const refreshSoon = useCallback(() => window.setTimeout(() => void poll(), 1200), [poll]);
 

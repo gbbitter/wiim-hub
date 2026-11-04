@@ -35,7 +35,14 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 10;
+    public static final int NATIVE_API = 11;
+
+    /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
+    @PluginMethod
+    public void setNowPlaying(PluginCall call) {
+        NowPlaying.set(call.getString("title", ""), call.getString("artist", ""));
+        call.resolve();
+    }
 
     @PluginMethod
     public void nativeInfo(PluginCall call) {

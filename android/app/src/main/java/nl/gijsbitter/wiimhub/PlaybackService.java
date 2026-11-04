@@ -6,6 +6,8 @@ import android.content.Intent;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
@@ -23,6 +25,30 @@ import androidx.media3.session.MediaSessionService;
 public class PlaybackService extends MediaSessionService {
 
     private MediaSession session;
+    private static volatile PlaybackService running;
+
+    /** De app weet een nieuwe titel: in de melding en voor de auto zetten (hoofdthread). */
+    static void onNowPlaying() {
+        PlaybackService svc = running;
+        if (svc == null) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(svc::applyNowPlaying);
+    }
+
+    private void applyNowPlaying() {
+        if (session == null) return;
+        Player p = session.getPlayer();
+        MediaItem cur = p.getCurrentMediaItem();
+        if (cur == null) return;
+        MediaMetadata md = cur.mediaMetadata;
+        CharSequence station = md.station != null ? md.station : md.title;
+        boolean fresh = NowPlaying.fresh();
+        CharSequence t = fresh ? NowPlaying.title : station;
+        CharSequence a = fresh ? (NowPlaying.artist.isEmpty() ? station : NowPlaying.artist) : station;
+        if (String.valueOf(t).equals(String.valueOf(md.title)) && String.valueOf(a).equals(String.valueOf(md.artist))) return;
+        MediaMetadata next = md.buildUpon().setTitle(t).setArtist(a).build();
+        // Zelfde stream, alleen andere gegevens: Media3 speelt gewoon door.
+        p.replaceMediaItem(p.getCurrentMediaItemIndex(), cur.buildUpon().setMediaMetadata(next).build());
+    }
 
     @Override
     public void onCreate() {
@@ -52,6 +78,7 @@ public class PlaybackService extends MediaSessionService {
             this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         session = new MediaSession.Builder(this, player).setSessionActivity(pi).build();
+        running = this;
     }
 
     @Nullable
@@ -71,6 +98,7 @@ public class PlaybackService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
+        running = null;
         if (session != null) {
             session.getPlayer().release();
             session.release();

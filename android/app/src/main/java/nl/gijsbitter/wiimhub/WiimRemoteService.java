@@ -262,6 +262,11 @@ public class WiimRemoteService extends MediaSessionService {
                     String a = meta.optString("albumArtURI", "").trim();
                     if (a.startsWith("http")) art = a;
                 }
+                // Radio: de WiiM kent vaak alleen de zendernaam; de app weet het nummer.
+                if (NowPlaying.fresh()) {
+                    title = NowPlaying.title;
+                    artist = NowPlaying.artist;
+                }
             }
             invalidateState();
             // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
