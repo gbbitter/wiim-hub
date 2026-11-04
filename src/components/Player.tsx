@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Item } from '../lib/spotify';
+import { Marquee } from './Marquee';
 import type { WiimStatus } from '../lib/wiim';
 
 /*
@@ -80,8 +81,8 @@ export function MiniPlayer({ status, info, device, heart, onOpen, onToggle, onDe
       <button className="mini-main" onClick={onOpen} aria-label="Speler openen">
         <Art info={info} className="mini-art" />
         <span className="mini-text">
-          <span className="mini-title">{info.title}</span>
-          <span className="mini-sub">{info.artist || info.source}</span>
+          <Marquee className="mini-title" text={info.title} />
+          <Marquee className="mini-sub" text={info.artist || info.source} />
         </span>
       </button>
       <button className="mini-device" onClick={onDevice} aria-label={`Speelt op ${device}. Wijzigen`}>

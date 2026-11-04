@@ -2827,3 +2827,29 @@ body {
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
+
+/* Lichtkrant voor lange titels (zie Marquee.tsx) */
+.marquee {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+.marquee-track {
+  display: inline-flex;
+}
+.marquee.run .marquee-track {
+  gap: 3em;
+  animation: marquee linear infinite;
+  animation-delay: 1.5s;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(calc(-50% - 1.5em));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee.run .marquee-track {
+    animation: none;
+  }
+}
