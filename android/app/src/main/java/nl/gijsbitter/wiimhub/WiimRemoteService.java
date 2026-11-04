@@ -97,6 +97,8 @@ public class WiimRemoteService extends MediaSessionService {
         PendingIntent pi = PendingIntent.getActivity(
             this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         session = new MediaSession.Builder(this, player).setId("wiim").setSessionActivity(pi).build();
+        // Zonder verbonden controller meldt Media3 de sessie niet vanzelf aan: dan geen melding.
+        addSession(session);
         running = this;
         player.pollSoon(0);
     }
