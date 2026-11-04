@@ -43,9 +43,10 @@ public class PlaybackService extends MediaSessionService {
         CharSequence station = md.station != null ? md.station : md.title;
         boolean fresh = NowPlaying.fresh();
         CharSequence t = fresh ? NowPlaying.title : station;
-        CharSequence a = fresh ? (NowPlaying.artist.isEmpty() ? station : NowPlaying.artist) : station;
+        CharSequence a = fresh ? NowPlaying.subline(station) : station;
         if (String.valueOf(t).equals(String.valueOf(md.title)) && String.valueOf(a).equals(String.valueOf(md.artist))) return;
-        MediaMetadata next = md.buildUpon().setTitle(t).setArtist(a).build();
+        // Zender ook als album, zodat de auto (bluetooth) hem apart kan tonen.
+        MediaMetadata next = md.buildUpon().setTitle(t).setArtist(a).setAlbumTitle(station).build();
         // Zelfde stream, alleen andere gegevens: Media3 speelt gewoon door.
         p.replaceMediaItem(p.getCurrentMediaItemIndex(), cur.buildUpon().setMediaMetadata(next).build());
     }

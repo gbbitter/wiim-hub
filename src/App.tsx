@@ -289,13 +289,14 @@ export function App() {
   // Ook in de Android-melding, op het vergrendelscherm en in de auto laten zien.
   const nativeTitle = icy && icy.url === radioUrl ? icy.title : '';
   const nativeArtist = icy && icy.url === radioUrl ? icy.artist : '';
+  const nativeStation = radioNow?.name ?? '';
   useEffect(() => {
-    setNativeNowPlaying(nativeTitle, nativeArtist);
+    setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation);
     if (!nativeTitle) return;
     // Opnieuw doorgeven zolang het speelt; de native kant vergeet het na 10 min (app weg = terug naar zendernaam).
-    const t = setInterval(() => setNativeNowPlaying(nativeTitle, nativeArtist), 30_000);
+    const t = setInterval(() => setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation), 30_000);
     return () => clearInterval(t);
-  }, [nativeTitle, nativeArtist]);
+  }, [nativeTitle, nativeArtist, nativeStation]);
 
   const refreshSoon = useCallback(() => window.setTimeout(() => void poll(), 1200), [poll]);
 

@@ -10,7 +10,7 @@ interface WiimHttpPlugin {
   get(options: { url: string; timeoutMs?: number }): Promise<{ status: number; body: string }>;
   icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
   webGet(options: { url: string }): Promise<{ status: number; body: string }>;
-  setNowPlaying(options: { title: string; artist: string }): Promise<void>;
+  setNowPlaying(options: { title: string; artist: string; station: string }): Promise<void>;
 }
 
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
@@ -60,6 +60,6 @@ export async function webJson<T>(url: string): Promise<T> {
 }
 
 /** Artiest/titel doorgeven aan de Android-melding en de auto (vanaf NATIVE_API 11). */
-export function setNativeNowPlaying(title: string, artist: string) {
-  if (isNative) void WiimHttp.setNowPlaying({ title, artist }).catch(() => undefined);
+export function setNativeNowPlaying(title: string, artist: string, station = '') {
+  if (isNative) void WiimHttp.setNowPlaying({ title, artist, station }).catch(() => undefined);
 }
