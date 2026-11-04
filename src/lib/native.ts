@@ -9,6 +9,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 interface WiimHttpPlugin {
   get(options: { url: string; timeoutMs?: number }): Promise<{ status: number; body: string }>;
   icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
+  webGet(options: { url: string }): Promise<{ status: number; body: string }>;
 }
 
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
@@ -42,4 +43,16 @@ export async function streamTitle(url: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** JSON van een openbare https-API; in de app via native (geen CORS), anders gewone fetch. */
+export async function webJson<T>(url: string): Promise<T> {
+  if (isNative) {
+    const r = await WiimHttp.webGet({ url });
+    if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+    return JSON.parse(r.body) as T;
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()) as T;
 }

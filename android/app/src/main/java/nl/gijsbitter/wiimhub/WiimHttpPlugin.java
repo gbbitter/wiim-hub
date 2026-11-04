@@ -35,7 +35,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 9;
+    public static final int NATIVE_API = 10;
 
     @PluginMethod
     public void nativeInfo(PluginCall call) {
@@ -153,6 +153,54 @@ public class WiimHttpPlugin extends Plugin {
     }
 
     /**
+     * GET naar een openbare https-API (bijv. 'nu op de radio' van een zender), zonder CORS-gedoe.
+     * Gewone certificaatcontrole; alleen https, maximaal 512 kB.
+     */
+    @PluginMethod
+    public void webGet(PluginCall call) {
+        String urlStr = call.getString("url");
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            if (!"https".equals(url.getProtocol())) throw new Exception("alleen https");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) BitterFM/1.0");
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(8000);
+            int code = conn.getResponseCode();
+            InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (in != null) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0 && out.size() < 512 * 1024) out.write(buf, 0, n);
+            }
+            JSObject ret = new JSObject();
+            ret.put("status", code);
+            ret.put("body", out.toString("UTF-8"));
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("webGet: " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Eerste http(s)-adres uit een .pls- of .m3u-bestand (max. 16 kB lezen). */
+    private static String firstStreamUrl(InputStream in) throws Exception {
+        byte[] buf = new byte[16384];
+        int off = 0;
+        while (off < buf.length) {
+            int n = in.read(buf, off, buf.length - off);
+            if (n < 0) break;
+            off += n;
+        }
+        Matcher m = Pattern.compile("(https?://[^\\s\"'<>]+)").matcher(new String(buf, 0, off, StandardCharsets.UTF_8));
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
      * Wat speelt er nu? Leest één ICY-metadatablok ('StreamTitle') uit een radiostream
      * en sluit de verbinding meteen weer. Werkt los van de speler, dus thuis én op de telefoon.
      */
@@ -165,6 +213,8 @@ public class WiimHttpPlugin extends Plugin {
         }
         HttpURLConnection conn = null;
         try {
+          // Een playlist (.pls/.m3u) eerst openen en de eerste stream erin nemen.
+          for (int list = 0; list < 2; list++) {
             URL url = new URL(urlStr);
             for (int hop = 0; hop < 5; hop++) {
                 conn = (HttpURLConnection) url.openConnection();
@@ -189,6 +239,17 @@ public class WiimHttpPlugin extends Plugin {
             ret.put("name", conn.getHeaderField("icy-name"));
             String mi = conn.getHeaderField("icy-metaint");
             if (mi == null) {
+                String type = String.valueOf(conn.getContentType()).toLowerCase();
+                String path = url.getPath().toLowerCase();
+                boolean playlist = !path.endsWith(".m3u8") && !type.contains("vnd.apple")
+                    && (type.contains("mpegurl") || type.contains("scpls") || path.endsWith(".m3u") || path.endsWith(".pls"));
+                String next = playlist ? firstStreamUrl(conn.getInputStream()) : null;
+                if (next != null && list == 0) {
+                    conn.disconnect();
+                    conn = null;
+                    urlStr = next;
+                    continue;
+                }
                 call.resolve(ret); // stream zonder ICY (bijv. HLS)
                 return;
             }
@@ -217,6 +278,9 @@ public class WiimHttpPlugin extends Plugin {
                 .matcher(new String(buf, 0, off, StandardCharsets.UTF_8));
             if (m.find()) ret.put("title", m.group(1).trim());
             call.resolve(ret);
+            return;
+          }
+          call.resolve(new JSObject());
         } catch (Exception e) {
             call.reject("ICY: " + e.getMessage());
         } finally {

@@ -9,6 +9,7 @@ import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
 import { isNative, streamTitle } from './lib/native';
+import { stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
@@ -257,8 +258,9 @@ export function App() {
     let stop = false;
     const tick = async () => {
       const raw = await streamTitle(radioUrl);
+      let now = splitStreamTitle(raw, name);
+      if (!now.title) now = (await stationOnAir(name, radioUrl)) ?? now;
       if (stop) return;
-      const now = splitStreamTitle(raw, name);
       setIcy(now.title ? { url: radioUrl, ...now } : null);
     };
     void tick();
