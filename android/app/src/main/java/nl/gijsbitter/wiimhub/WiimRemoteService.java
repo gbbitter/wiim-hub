@@ -64,6 +64,16 @@ public class WiimRemoteService extends MediaSessionService {
         ctx.stopService(new Intent(ctx, WiimRemoteService.class));
     }
 
+    /** Speelt de WiiM nu radio? Dan haalt NowPlaying zelf het nummer op. */
+    static volatile boolean radioPlaying = false;
+
+    /** NowPlaying heeft een nieuw nummer: meteen in de melding zetten. */
+    static void refreshSoon() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (running != null) running.player.pollSoon(0);
+        });
+    }
+
     static boolean isRunning() {
         return running != null && host != null;
     }
@@ -106,6 +116,7 @@ public class WiimRemoteService extends MediaSessionService {
     @Override
     public void onDestroy() {
         if (running == this) running = null;
+        radioPlaying = false;
         if (session != null) {
             session.getPlayer().release();
             session.release();
@@ -263,12 +274,14 @@ public class WiimRemoteService extends MediaSessionService {
                     if (a.startsWith("http")) art = a;
                 }
                 // Radio: de WiiM kent vaak alleen de zendernaam; de app weet het nummer.
-                if (NowPlaying.fresh()) {
+                boolean radio = "10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode);
+                if (radio && NowPlaying.fresh()) {
                     title = NowPlaying.title;
                     artist = NowPlaying.subline(null);
                     if (!NowPlaying.station.isEmpty()) album = NowPlaying.station;
                 }
             }
+            radioPlaying = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
             invalidateState();
             // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
             pollSoon(!online ? 15000 : playing ? 3000 : 5000);

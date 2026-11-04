@@ -26,6 +26,9 @@ public class PlaybackService extends MediaSessionService {
 
     private MediaSession session;
     private static volatile PlaybackService running;
+    /** Stream en zender die nu op de telefoon spelen (null als er niets speelt), voor NowPlaying. */
+    static volatile String playingUri;
+    static volatile String playingStation = "";
 
     /** De app weet een nieuwe titel: in de melding en voor de auto zetten (hoofdthread). */
     static void onNowPlaying() {
@@ -72,6 +75,17 @@ public class PlaybackService extends MediaSessionService {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build();
         player.setRepeatMode(Player.REPEAT_MODE_ALL); // na de laatste zender weer de eerste
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onEvents(Player p, Player.Events events) {
+                MediaItem cur = p.getCurrentMediaItem();
+                boolean on = p.getPlayWhenReady() && cur != null && cur.localConfiguration != null;
+                playingUri = on ? cur.localConfiguration.uri.toString() : null;
+                CharSequence st = cur == null ? null
+                    : cur.mediaMetadata.station != null ? cur.mediaMetadata.station : cur.mediaMetadata.title;
+                playingStation = st == null ? "" : st.toString();
+            }
+        });
 
         Intent open = new Intent(this, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -100,6 +114,7 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         running = null;
+        playingUri = null;
         if (session != null) {
             session.getPlayer().release();
             session.release();

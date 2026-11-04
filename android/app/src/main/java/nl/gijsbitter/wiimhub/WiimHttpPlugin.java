@@ -35,12 +35,16 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 12;
+    public static final int NATIVE_API = 13;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
     public void setNowPlaying(PluginCall call) {
         NowPlaying.set(call.getString("title", ""), call.getString("artist", ""), call.getString("station", ""));
+        // Bron om ook zonder app bij te werken: de stream en eventueel de omroep-API.
+        if (call.hasOption("url")) {
+            NowPlaying.setSource(call.getString("url", ""), call.getString("apiType", ""), call.getString("apiUrl", ""));
+        }
         call.resolve();
     }
 
@@ -165,7 +169,19 @@ public class WiimHttpPlugin extends Plugin {
      */
     @PluginMethod
     public void webGet(PluginCall call) {
-        String urlStr = call.getString("url");
+        try {
+            String[] r = webFetch(call.getString("url"));
+            JSObject ret = new JSObject();
+            ret.put("status", Integer.parseInt(r[0]));
+            ret.put("body", r[1]);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("webGet: " + e.getMessage());
+        }
+    }
+
+    /** Geeft {status, body} terug. Ook gebruikt door NowPlaying op de achtergrond. */
+    static String[] webFetch(String urlStr) throws Exception {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
@@ -183,12 +199,7 @@ public class WiimHttpPlugin extends Plugin {
                 int n;
                 while ((n = in.read(buf)) > 0 && out.size() < 512 * 1024) out.write(buf, 0, n);
             }
-            JSObject ret = new JSObject();
-            ret.put("status", code);
-            ret.put("body", out.toString("UTF-8"));
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("webGet: " + e.getMessage());
+            return new String[] { String.valueOf(code), out.toString("UTF-8") };
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -218,6 +229,20 @@ public class WiimHttpPlugin extends Plugin {
             call.reject("url ontbreekt");
             return;
         }
+        try {
+            String[] r = icyRead(urlStr);
+            JSObject ret = new JSObject();
+            if (r[0] != null) ret.put("name", r[0]);
+            if (r[1] != null) ret.put("title", r[1]);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("ICY: " + e.getMessage());
+        }
+    }
+
+    /** Geeft {icy-name, StreamTitle} terug; null waar de stream niets meldt. */
+    static String[] icyRead(String urlStr) throws Exception {
+        String[] ret = new String[2];
         HttpURLConnection conn = null;
         try {
           // Een playlist (.pls/.m3u) eerst openen en de eerste stream erin nemen.
@@ -238,12 +263,8 @@ public class WiimHttpPlugin extends Plugin {
                 if (loc == null) break;
                 url = new URL(url, loc); // ook http <-> https
             }
-            JSObject ret = new JSObject();
-            if (conn == null) {
-                call.resolve(ret);
-                return;
-            }
-            ret.put("name", conn.getHeaderField("icy-name"));
+            if (conn == null) return ret;
+            ret[0] = conn.getHeaderField("icy-name");
             String mi = conn.getHeaderField("icy-metaint");
             if (mi == null) {
                 String type = String.valueOf(conn.getContentType()).toLowerCase();
@@ -257,8 +278,7 @@ public class WiimHttpPlugin extends Plugin {
                     urlStr = next;
                     continue;
                 }
-                call.resolve(ret); // stream zonder ICY (bijv. HLS)
-                return;
+                return ret; // stream zonder ICY (bijv. HLS)
             }
             int metaint = Integer.parseInt(mi.trim());
             InputStream in = conn.getInputStream();
@@ -271,8 +291,7 @@ public class WiimHttpPlugin extends Plugin {
             }
             int lenByte = in.read();
             if (lenByte <= 0) {
-                call.resolve(ret); // leeg blok: titel ongewijzigd
-                return;
+                return ret; // leeg blok: titel ongewijzigd
             }
             byte[] buf = new byte[lenByte * 16];
             int off = 0;
@@ -283,13 +302,10 @@ public class WiimHttpPlugin extends Plugin {
             }
             Matcher m = Pattern.compile("StreamTitle='(.*?)';", Pattern.DOTALL)
                 .matcher(new String(buf, 0, off, StandardCharsets.UTF_8));
-            if (m.find()) ret.put("title", m.group(1).trim());
-            call.resolve(ret);
-            return;
+            if (m.find()) ret[1] = m.group(1).trim();
+            return ret;
           }
-          call.resolve(new JSObject());
-        } catch (Exception e) {
-            call.reject("ICY: " + e.getMessage());
+          return ret;
         } finally {
             if (conn != null) conn.disconnect();
         }

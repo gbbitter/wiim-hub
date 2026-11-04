@@ -9,7 +9,7 @@ import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
 import { isNative, setNativeNowPlaying, streamTitle } from './lib/native';
-import { hasOnAirApi, isStationText, stationOnAir } from './lib/onair';
+import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
@@ -290,13 +290,19 @@ export function App() {
   const nativeTitle = icy && icy.url === radioUrl ? icy.title : '';
   const nativeArtist = icy && icy.url === radioUrl ? icy.artist : '';
   const nativeStation = radioNow?.name ?? '';
+  // Met de stream en omroep-API erbij werkt de Android-app het nummer ook zelf bij als BitterFM dicht is.
+  const nativeSource = useMemo(() => {
+    if (!radioUrl) return { url: '' };
+    const api = onAirApi(nativeStation, radioUrl);
+    return { url: radioUrl, apiType: api?.type ?? '', apiUrl: api?.url ?? '' };
+  }, [radioUrl, nativeStation]);
   useEffect(() => {
-    setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation);
+    setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation, nativeSource);
     if (!nativeTitle) return;
     // Opnieuw doorgeven zolang het speelt; de native kant vergeet het na 10 min (app weg = terug naar zendernaam).
-    const t = setInterval(() => setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation), 30_000);
+    const t = setInterval(() => setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation, nativeSource), 30_000);
     return () => clearInterval(t);
-  }, [nativeTitle, nativeArtist, nativeStation]);
+  }, [nativeTitle, nativeArtist, nativeStation, nativeSource]);
 
   const refreshSoon = useCallback(() => window.setTimeout(() => void poll(), 1200), [poll]);
 

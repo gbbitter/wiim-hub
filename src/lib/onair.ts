@@ -30,10 +30,11 @@ interface VrtChannel {
   schedule?: { time?: string; nowOnAirItem?: VrtItem | null }[];
 }
 
+const vrtUrl = (channel: string) =>
+  `https://media-services-public.vrt.be/vualto-video-aggregator-web/rest/external/v2/channels/livestream-audio-${channel}`;
+
 async function vrt(channel: string): Promise<OnAir | null> {
-  const j = await webJson<VrtChannel>(
-    `https://media-services-public.vrt.be/vualto-video-aggregator-web/rest/external/v2/channels/livestream-audio-${channel}`,
-  );
+  const j = await webJson<VrtChannel>(vrtUrl(channel));
   const now = Date.now();
   const items = (j.schedule ?? []).filter((s) => s.nowOnAirItem?.title && (s.nowOnAirItem.nowOnAirType ?? 'MUSIC') === 'MUSIC');
   // Het laatste blok dat al begonnen is; anders het eerste met een nummer.
@@ -73,8 +74,10 @@ interface BobFlow {
   result?: { entry?: { airtime?: string; song?: { entry?: { title?: string; artist?: { entry?: { name?: string }[] } }[] } }[] };
 }
 
+const bobUrl = (station: number) => `https://iris-bob.loverad.io/flow.json?station=${station}&offset=1&count=1`;
+
 async function bob(station: number): Promise<OnAir | null> {
-  const j = await webJson<BobFlow>(`https://iris-bob.loverad.io/flow.json?station=${station}&offset=1&count=1`);
+  const j = await webJson<BobFlow>(bobUrl(station));
   const song = j.result?.entry?.[0]?.song?.entry?.[0];
   const artist = (song?.artist?.entry ?? []).map((a) => a.name?.trim()).filter(Boolean).join(', ');
   return song?.title ? { title: song.title.trim(), artist } : null;
@@ -86,25 +89,39 @@ interface BbcSegments {
   data?: { titles?: { primary?: string; secondary?: string }; offset?: { now_playing?: boolean } }[];
 }
 
+const bbcUrl = (service: string) =>
+  `https://rms.api.bbc.co.uk/v2/services/${service}/segments/latest?experience=domestic&offset=0&limit=1`;
+
 async function bbc(service: string): Promise<OnAir | null> {
-  const j = await webJson<BbcSegments>(`https://rms.api.bbc.co.uk/v2/services/${service}/segments/latest?experience=domestic&offset=0&limit=1`);
+  const j = await webJson<BbcSegments>(bbcUrl(service));
   const s = j.data?.[0];
   return s?.offset?.now_playing && s.titles?.secondary ? { title: s.titles.secondary, artist: s.titles.primary ?? '' } : null;
 }
 
+type ApiType = 'vrt' | 'bob' | 'bbc';
+
+/** Welke omroep-API bij deze zender hoort, met adres (ook voor de Android-app op de achtergrond). */
+export function onAirApi(name: string, url: string): { type: ApiType; url: string; key: string | number } | null {
+  if (/vrt/i.test(url) || /studio brussel|stubru|\bmnm\b|klara/i.test(name)) {
+    const ch = VRT_CHANNELS.find(([re]) => re.test(name) || re.test(url))?.[1];
+    if (ch) return { type: 'vrt', url: vrtUrl(ch), key: ch };
+  }
+  if (/radiobob/i.test(url) || BOB_NAME.test(name)) {
+    const id = bobStation(name, url);
+    if (id) return { type: 'bob', url: bobUrl(id), key: id };
+  }
+  const svc = url.match(/\/(bbc_[a-z0-9_]+)\//i)?.[1]?.toLowerCase();
+  if (svc) return { type: 'bbc', url: bbcUrl(svc), key: svc };
+  return null;
+}
+
 /** Zoekt een API die bij deze zender past; null als er geen is of hij niets weet. */
 export async function stationOnAir(name: string, url: string): Promise<OnAir | null> {
+  const api = onAirApi(name, url);
   try {
-    if (/vrt/i.test(url) || /studio brussel|stubru|\bmnm\b|klara/i.test(name)) {
-      const ch = VRT_CHANNELS.find(([re]) => re.test(name) || re.test(url))?.[1];
-      if (ch) return await vrt(ch);
-    }
-    if (/radiobob/i.test(url) || BOB_NAME.test(name)) {
-      const id = bobStation(name, url);
-      if (id) return await bob(id);
-    }
-    const svc = url.match(/\/(bbc_[a-z0-9_]+)\//i)?.[1];
-    if (svc) return await bbc(svc.toLowerCase());
+    if (api?.type === 'vrt') return await vrt(api.key as string);
+    if (api?.type === 'bob') return await bob(api.key as number);
+    if (api?.type === 'bbc') return await bbc(api.key as string);
   } catch {
     /* API niet bereikbaar: dan maar geen titel */
   }

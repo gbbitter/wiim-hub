@@ -1,5 +1,14 @@
 package nl.gijsbitter.wiimhub;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
  * Wat er nu speelt volgens de app (uit de stream of de omroep-API). De WiiM en de
  * telefoonspeler weten dat zelf vaak niet; zo krijgen de melding, het vergrendelscherm
@@ -31,5 +40,151 @@ final class NowPlaying {
     /** Alleen geldig als de app het onlangs (binnen 10 min) heeft doorgegeven. */
     static boolean fresh() {
         return !title.isEmpty() && System.currentTimeMillis() - at < 600_000;
+    }
+
+    /* ---------- Zelf bijwerken, ook als de app dicht is ---------- */
+
+    // Wat de app als laatste speelde: stream-adres en (bij VRT, Radio BOB!, BBC) de omroep-API.
+    private static volatile String streamUrl = "";
+    private static volatile String apiType = "";
+    private static volatile String apiUrl = "";
+    private static ScheduledExecutorService poller;
+
+    static synchronized void setSource(String url, String type, String api) {
+        streamUrl = url == null ? "" : url;
+        apiType = type == null ? "" : type;
+        apiUrl = api == null ? "" : api;
+        if (poller == null && !streamUrl.isEmpty()) {
+            poller = Executors.newSingleThreadScheduledExecutor();
+            poller.scheduleWithFixedDelay(NowPlaying::tick, 20, 20, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Elke 20 s: speelt er radio (thuis of op de telefoon)? Dan zelf het nummer ophalen. */
+    private static void tick() {
+        try {
+            String url, name, api, type;
+            if (PlaybackService.playingUri != null) {
+                // Telefoon: kan via het stuur van zender gewisseld zijn, dus de huidige stream nemen.
+                url = PlaybackService.playingUri;
+                name = PlaybackService.playingStation;
+                boolean same = url.equals(streamUrl);
+                api = same ? apiUrl : "";
+                type = same ? apiType : "";
+            } else if (WiimRemoteService.radioPlaying && !streamUrl.isEmpty()) {
+                url = streamUrl;
+                name = station;
+                api = apiUrl;
+                type = apiType;
+            } else {
+                return;
+            }
+            String[] now = api.isEmpty() ? null : fromApi(type, api);
+            if (now == null) {
+                String[] icy = WiimHttpPlugin.icyRead(url);
+                if (icy[1] == null) return; // stream meldt niets nieuws: laten staan
+                now = split(icy[1], name);
+                if (now[1].isEmpty() || isStationText(now, name, icy[0])) now = new String[] { "", "" };
+            }
+            if (now[0].equals(title) && now[1].equals(artist) && name.equals(station)) {
+                set(now[0], now[1], name); // alleen vers houden
+                return;
+            }
+            set(now[0], now[1], name);
+            WiimRemoteService.refreshSoon();
+        } catch (Throwable ignored) {
+            // netwerk weg: volgende keer weer
+        }
+    }
+
+    /** {titel, artiest} uit de API van de omroep; null als die niets weet. */
+    private static String[] fromApi(String type, String url) {
+        try {
+            String[] r = WiimHttpPlugin.webFetch(url);
+            if (!r[0].startsWith("2")) return null;
+            JSONObject j = new JSONObject(r[1]);
+            switch (type) {
+                case "bob": {
+                    JSONObject song = j.getJSONObject("result").getJSONArray("entry").getJSONObject(0)
+                        .getJSONObject("song").getJSONArray("entry").getJSONObject(0);
+                    JSONArray arts = song.optJSONObject("artist") != null
+                        ? song.getJSONObject("artist").optJSONArray("entry") : null;
+                    StringBuilder a = new StringBuilder();
+                    for (int i = 0; arts != null && i < arts.length(); i++) {
+                        String n = arts.getJSONObject(i).optString("name").trim();
+                        if (n.isEmpty()) continue;
+                        if (a.length() > 0) a.append(", ");
+                        a.append(n);
+                    }
+                    String t = song.optString("title").trim();
+                    return t.isEmpty() ? null : new String[] { t, a.toString() };
+                }
+                case "bbc": {
+                    JSONObject s = j.getJSONArray("data").getJSONObject(0);
+                    JSONObject off = s.optJSONObject("offset");
+                    JSONObject t = s.optJSONObject("titles");
+                    if (off == null || !off.optBoolean("now_playing") || t == null) return null;
+                    String sec = t.optString("secondary").trim();
+                    return sec.isEmpty() ? null : new String[] { sec, t.optString("primary").trim() };
+                }
+                case "vrt": {
+                    JSONArray sch = j.optJSONArray("schedule");
+                    JSONObject pick = null;
+                    long now = System.currentTimeMillis();
+                    for (int i = 0; sch != null && i < sch.length(); i++) {
+                        JSONObject it = sch.getJSONObject(i).optJSONObject("nowOnAirItem");
+                        if (it == null || it.optString("title").isEmpty()) continue;
+                        if (!"MUSIC".equals(it.optString("nowOnAirType", "MUSIC"))) continue;
+                        String time = sch.getJSONObject(i).optString("time");
+                        long start = parseTime(time);
+                        if (pick == null || start <= now) pick = it;
+                        if (start > now) break;
+                    }
+                    if (pick == null) return null;
+                    return new String[] { pick.optString("title").trim(), pick.optString("artist").trim() };
+                }
+                default:
+                    return null;
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static long parseTime(String iso) {
+        if (iso == null || iso.isEmpty()) return 0;
+        for (String f : new String[] { "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX" }) {
+            try {
+                return new java.text.SimpleDateFormat(f, java.util.Locale.ROOT).parse(iso).getTime();
+            } catch (Exception ignored) {
+                // volgende vorm proberen
+            }
+        }
+        return 0;
+    }
+
+    /** 'Artiest - Titel' -> {titel, artiest} (zoals splitStreamTitle in de app). */
+    private static String[] split(String raw, String name) {
+        String t = raw == null ? "" : raw.trim();
+        if (t.isEmpty() || t.equals(name) || t.matches("(?i)^https?://.*")) return new String[] { "", "" };
+        Matcher m = Pattern.compile("^(.+?)\\s+[-\u2013]\\s+(.+)$").matcher(t);
+        return m.find() ? new String[] { m.group(2).trim(), m.group(1).trim() } : new String[] { t, "" };
+    }
+
+    private static String compact(String s) {
+        return s.toLowerCase().replaceAll("(?i)\\b(radio|fm)\\b", "").replaceAll("[^a-z0-9]", "");
+    }
+
+    /** Zendernaam, programma of reclame in plaats van een nummer (zoals isStationText in de app). */
+    private static boolean isStationText(String[] now, String name, String icyName) {
+        if ((now[1] + now[0]).matches("(?is)^(commercial|advert|reclame|werbung|jingle|nieuws|news|nachrichten).*")) return true;
+        String[] names = { compact(name == null ? "" : name), compact(icyName == null ? "" : icyName) };
+        for (String part : new String[] { compact(now[1]), compact(now[0]) }) {
+            if (part.length() < 3) continue;
+            for (String n : names) {
+                if (n.length() >= 3 && (part.contains(n) || n.contains(part))) return true;
+            }
+        }
+        return false;
     }
 }
