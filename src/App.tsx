@@ -79,6 +79,7 @@ export function App() {
   const [wiimName, setWiimName] = useState<string>();
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(store.lastStationId());
+  const lastPlayed = useRef<Station | null>(null);
   const [volume, setVolume] = useState(0);
   const [searchQ, setSearchQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -249,7 +250,11 @@ export function App() {
 
   // Titel rechtstreeks uit de stream (ICY), elke 20 s, voor de zender die nu speelt.
   // Veel zenders sturen 'Artiest - Titel' mee, maar WiiM en telefoonspeler laten dat niet altijd zien.
-  const radioNow = rawStatus.source === 'radio' ? stations.find((s) => s.id === activeId) : undefined;
+  // Ook zenders die (nog) geen favoriet zijn, bijv. uit Zoeken.
+  const radioNow =
+    rawStatus.source === 'radio'
+      ? (stations.find((s) => s.id === activeId) ?? (lastPlayed.current?.id === activeId ? lastPlayed.current : undefined))
+      : undefined;
   const radioUrl = radioNow?.kind === 'radio' ? radioNow.url : undefined;
   const [icy, setIcy] = useState<{ url: string; title: string; artist: string } | null>(null);
   useEffect(() => {
@@ -259,7 +264,8 @@ export function App() {
     const tick = async () => {
       const raw = await streamTitle(radioUrl);
       let now = splitStreamTitle(raw, name);
-      if (!now.title) now = (await stationOnAir(name, radioUrl)) ?? now;
+      // Geen 'Artiest - Titel' in de stream? Dan de omroep zelf vragen (bijv. VRT).
+      if (!now.artist) now = (await stationOnAir(name, radioUrl)) ?? now;
       if (stop) return;
       setIcy(now.title ? { url: radioUrl, ...now } : null);
     };
@@ -498,6 +504,7 @@ export function App() {
 
   const playStation = async (s: Station, on: Output = output) => {
     setActiveId(s.id);
+    lastPlayed.current = s;
     if (settings.mode !== s.kind) updateSettings({ mode: s.kind });
     store.saveLastStationId(s.id);
     try {
@@ -703,12 +710,12 @@ export function App() {
 
   /* ---------- Weergave ---------- */
 
-  // Eerder gedraaid: alleen voor favoriete zenders (de voorkeuzetoetsen).
+  // Eerder gedraaid: voor elke zender die speelt (favoriet of niet).
   // Alleen echte nummers (met artiest) en nooit een zendernaam; net gewisseld = nog niet opslaan.
   const [played, setPlayed] = useState<Played[]>([]);
-  const favId = status.source === 'radio' && radios.some((r) => r.id === activeId) ? activeId : null;
+  const favId = radioNow?.kind === 'radio' ? radioNow.id : null;
   const lastFav = useRef<string | null>(null);
-  const radioNames = radios.map((r) => r.name.trim().toLowerCase()).join('\n');
+  const radioNames = [...radios.map((r) => r.name), radioNow?.name ?? ''].map((n) => n.trim().toLowerCase()).join('\n');
   useEffect(() => {
     const switched = lastFav.current !== favId;
     lastFav.current = favId;
