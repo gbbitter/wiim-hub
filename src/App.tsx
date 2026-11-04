@@ -9,7 +9,7 @@ import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
 import { isNative, streamTitle } from './lib/native';
-import { stationOnAir } from './lib/onair';
+import { hasOnAirApi, isStationText, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
@@ -262,10 +262,14 @@ export function App() {
     const name = radioNow?.name ?? '';
     let stop = false;
     const tick = async () => {
-      const raw = await streamTitle(radioUrl);
-      let now = splitStreamTitle(raw, name);
-      // Geen 'Artiest - Titel' in de stream? Dan de omroep zelf vragen (bijv. VRT).
-      if (!now.artist) now = (await stationOnAir(name, radioUrl)) ?? now;
+      // Omroep met eigen API (VRT, Radio BOB!, BBC) eerst; anders/daarna de stream zelf (ICY).
+      let now = hasOnAirApi(name, radioUrl) ? await stationOnAir(name, radioUrl) : null;
+      if (!now?.title) {
+        const icyNow = await streamTitle(radioUrl);
+        now = splitStreamTitle(icyNow?.title, name);
+        // 'RADIO BOB - Alternative Rock', 'NPO Radio 2 - Programma', 'commercial-in': geen nummer.
+        if (!now.artist || isStationText(now, [name, icyNow?.name ?? ''])) now = { title: '', artist: '' };
+      }
       if (stop) return;
       setIcy(now.title ? { url: radioUrl, ...now } : null);
     };

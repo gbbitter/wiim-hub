@@ -42,6 +42,56 @@ async function vrt(channel: string): Promise<OnAir | null> {
   return it?.title ? { title: it.title.trim(), artist: (it.artist ?? '').trim() } : null;
 }
 
+/* ---------- Radio BOB! (alle webstreams, via loverad/iris) ---------- */
+
+// Iris-station-id per stream; sleutel = naam zonder spaties/leestekens (zoals radiobob.de 'streammapping').
+const BOB: Record<string, number> = {
+  '2000er': 565, '80errock': 97, '80srock': 97, '90errock': 98, '90srock': 98, acdc: 72, alternative: 15,
+  alternativerock: 15, bestofrock: 96, blues: 557, bosshoss: 497, christmas: 76, christmasrock: 76,
+  classicrock: 16, collegerock: 634, country: 567, deathmetal: 511, deutsch: 81, deutschrock: 81, donots: 615,
+  donotsrockshow: 615, emo: 644, fury: 498, furyintheslaughterhouse: 498, gothic: 235, grunge: 102,
+  hardrock: 101, hartesaite: 14, kuschelrock: 106, live: 69, livestream: 69, national: 69, metal: 99,
+  metalcore: 347, metallica: 385, mittelalter: 234, mittelalterrock: 234, newcomer: 492, ritter: 346,
+  parabelritter: 346, progrock: 566, punk: 103, queen: 132, rockabilly: 104, rockhits: 95, rockparty: 384,
+  singersong: 100, singersongwriter: 100, southernrock: 267, symphonicmetal: 510, tobiassammetrockshow: 482,
+  unplugged: 73, wacken: 135,
+};
+const BOB_NAME = /\b(radio|r\.)\s*bob\b/i;
+const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function bobStation(name: string, url: string): number | null {
+  // streams.radiobob.de/bob-alternative/... of regiocast.streamabc.net/regc-radiobobalternativerock...
+  const slug = url.match(/radiobob\.de\/(?:bob-)?([a-z0-9-]+)\//i)?.[1] ?? url.match(/radiobob([a-z0-9]+?)\d{4,}/i)?.[1];
+  if (slug && BOB[compact(slug)]) return BOB[compact(slug)];
+  // Anders op naam: 'R. BOB Alternative Rock' -> 'alternativerock'.
+  const n = compact(name.replace(/radio|\bbob\b|!/gi, ''));
+  const key = Object.keys(BOB).sort((a, b) => b.length - a.length).find((k) => n.includes(k));
+  return key ? BOB[key] : n === '' ? 69 : null;
+}
+
+interface BobFlow {
+  result?: { entry?: { airtime?: string; song?: { entry?: { title?: string; artist?: { entry?: { name?: string }[] } }[] } }[] };
+}
+
+async function bob(station: number): Promise<OnAir | null> {
+  const j = await webJson<BobFlow>(`https://iris-bob.loverad.io/flow.json?station=${station}&offset=1&count=1`);
+  const song = j.result?.entry?.[0]?.song?.entry?.[0];
+  const artist = (song?.artist?.entry ?? []).map((a) => a.name?.trim()).filter(Boolean).join(', ');
+  return song?.title ? { title: song.title.trim(), artist } : null;
+}
+
+/* ---------- BBC (HLS zonder ICY) ---------- */
+
+interface BbcSegments {
+  data?: { titles?: { primary?: string; secondary?: string }; offset?: { now_playing?: boolean } }[];
+}
+
+async function bbc(service: string): Promise<OnAir | null> {
+  const j = await webJson<BbcSegments>(`https://rms.api.bbc.co.uk/v2/services/${service}/segments/latest?experience=domestic&offset=0&limit=1`);
+  const s = j.data?.[0];
+  return s?.offset?.now_playing && s.titles?.secondary ? { title: s.titles.secondary, artist: s.titles.primary ?? '' } : null;
+}
+
 /** Zoekt een API die bij deze zender past; null als er geen is of hij niets weet. */
 export async function stationOnAir(name: string, url: string): Promise<OnAir | null> {
   try {
@@ -49,8 +99,27 @@ export async function stationOnAir(name: string, url: string): Promise<OnAir | n
       const ch = VRT_CHANNELS.find(([re]) => re.test(name) || re.test(url))?.[1];
       if (ch) return await vrt(ch);
     }
+    if (/radiobob/i.test(url) || BOB_NAME.test(name)) {
+      const id = bobStation(name, url);
+      if (id) return await bob(id);
+    }
+    const svc = url.match(/\/(bbc_[a-z0-9_]+)\//i)?.[1];
+    if (svc) return await bbc(svc.toLowerCase());
   } catch {
     /* API niet bereikbaar: dan maar geen titel */
   }
   return null;
+}
+
+/** Heeft deze zender een eigen API? Dan gaat die voor de stream-titel. */
+export const hasOnAirApi = (name: string, url: string) =>
+  /vrt|radiobob|\/bbc_/i.test(url) || /studio brussel|stubru|\bmnm\b|klara/i.test(name) || BOB_NAME.test(name);
+
+/** Stream-titel die over de zender gaat (naam, programma, reclame) in plaats van een nummer. */
+export function isStationText(now: OnAir, stationNames: string[]): boolean {
+  const strip = (s: string) => compact(s.replace(/\b(radio|fm)\b/gi, ''));
+  const parts = [now.artist, now.title].map(strip).filter((p) => p.length >= 3);
+  if (/^(commercial|advert|reclame|werbung|jingle|nieuws|news|nachrichten)/i.test(`${now.artist}${now.title}`)) return true;
+  const names = stationNames.map(strip).filter((n) => n.length >= 3);
+  return parts.some((p) => names.some((n) => p.includes(n) || n.includes(p)));
 }

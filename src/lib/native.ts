@@ -36,10 +36,11 @@ export async function lanGet(url: string, timeoutMs = 4000): Promise<string> {
 }
 
 /** Huidige 'StreamTitle' van een radiostream (alleen in de Android-app, vanaf NATIVE_API 8). */
-export async function streamTitle(url: string): Promise<string | null> {
+export async function streamTitle(url: string): Promise<{ title: string; name: string } | null> {
   if (!isNative) return null;
   try {
-    return (await WiimHttp.icy({ url })).title?.trim() || null;
+    const r = await WiimHttp.icy({ url });
+    return { title: r.title?.trim() ?? '', name: r.name?.trim() ?? '' };
   } catch {
     return null;
   }
