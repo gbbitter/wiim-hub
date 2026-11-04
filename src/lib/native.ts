@@ -8,6 +8,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
  */
 interface WiimHttpPlugin {
   get(options: { url: string; timeoutMs?: number }): Promise<{ status: number; body: string }>;
+  icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
 }
 
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
@@ -30,5 +31,15 @@ export async function lanGet(url: string, timeoutMs = 4000): Promise<string> {
     return await res.text();
   } finally {
     clearTimeout(t);
+  }
+}
+
+/** Huidige 'StreamTitle' van een radiostream (alleen in de Android-app, vanaf NATIVE_API 8). */
+export async function streamTitle(url: string): Promise<string | null> {
+  if (!isNative) return null;
+  try {
+    return (await WiimHttp.icy({ url })).title?.trim() || null;
+  } catch {
+    return null;
   }
 }

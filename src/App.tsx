@@ -8,8 +8,8 @@ import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
-import { isNative } from './lib/native';
-import { phone, type PhoneState } from './lib/phone';
+import { isNative, streamTitle } from './lib/native';
+import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
 import * as sp from './lib/spotify';
@@ -211,7 +211,7 @@ export function App() {
   }, [phoneRadioActive]);
 
   /** Eén status voor het scherm, ongeacht waar het geluid vandaan komt. */
-  const status: WiimStatus = useMemo(() => {
+  const rawStatus: WiimStatus = useMemo(() => {
     if (lanMode) return wiimStatus;
     if (phoneRadioActive) {
       return {
@@ -245,6 +245,34 @@ export function App() {
     }
     return { ...EMPTY_STATUS, online: true };
   }, [lanMode, wiimStatus, phoneRadioActive, phoneSt, spState]);
+
+  // Titel rechtstreeks uit de stream (ICY), elke 20 s, voor de zender die nu speelt.
+  // Veel zenders sturen 'Artiest - Titel' mee, maar WiiM en telefoonspeler laten dat niet altijd zien.
+  const radioNow = rawStatus.source === 'radio' ? stations.find((s) => s.id === activeId) : undefined;
+  const radioUrl = radioNow?.kind === 'radio' ? radioNow.url : undefined;
+  const [icy, setIcy] = useState<{ url: string; title: string; artist: string } | null>(null);
+  useEffect(() => {
+    if (!radioUrl || !rawStatus.playing) return;
+    const name = radioNow?.name ?? '';
+    let stop = false;
+    const tick = async () => {
+      const raw = await streamTitle(radioUrl);
+      if (stop) return;
+      const now = splitStreamTitle(raw, name);
+      setIcy(now.title ? { url: radioUrl, ...now } : null);
+    };
+    void tick();
+    const t = setInterval(() => void tick(), 20_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radioUrl, rawStatus.playing]);
+  const status: WiimStatus = useMemo(
+    () => (icy && icy.url === radioUrl ? { ...rawStatus, title: icy.title, artist: icy.artist } : rawStatus),
+    [rawStatus, icy, radioUrl],
+  );
 
   const refreshSoon = useCallback(() => window.setTimeout(() => void poll(), 1200), [poll]);
 

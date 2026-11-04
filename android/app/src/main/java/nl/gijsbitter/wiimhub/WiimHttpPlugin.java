@@ -13,6 +13,8 @@ import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -33,7 +35,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 7;
+    public static final int NATIVE_API = 8;
 
     @PluginMethod
     public void nativeInfo(PluginCall call) {
@@ -134,6 +136,78 @@ public class WiimHttpPlugin extends Plugin {
             conn.getResponseCode();
         } finally {
             conn.disconnect();
+        }
+    }
+
+    /**
+     * Wat speelt er nu? Leest één ICY-metadatablok ('StreamTitle') uit een radiostream
+     * en sluit de verbinding meteen weer. Werkt los van de speler, dus thuis én op de telefoon.
+     */
+    @PluginMethod
+    public void icy(PluginCall call) {
+        String urlStr = call.getString("url");
+        if (urlStr == null) {
+            call.reject("url ontbreekt");
+            return;
+        }
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            for (int hop = 0; hop < 5; hop++) {
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("Icy-MetaData", "1");
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) BitterFM/1.0");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(8000);
+                int code = conn.getResponseCode();
+                if (code < 300 || code >= 400) break;
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                conn = null;
+                if (loc == null) break;
+                url = new URL(url, loc); // ook http <-> https
+            }
+            JSObject ret = new JSObject();
+            if (conn == null) {
+                call.resolve(ret);
+                return;
+            }
+            ret.put("name", conn.getHeaderField("icy-name"));
+            String mi = conn.getHeaderField("icy-metaint");
+            if (mi == null) {
+                call.resolve(ret); // stream zonder ICY (bijv. HLS)
+                return;
+            }
+            int metaint = Integer.parseInt(mi.trim());
+            InputStream in = conn.getInputStream();
+            byte[] skip = new byte[8192];
+            int left = metaint;
+            while (left > 0) {
+                int n = in.read(skip, 0, Math.min(skip.length, left));
+                if (n < 0) throw new Exception("stream te kort");
+                left -= n;
+            }
+            int lenByte = in.read();
+            if (lenByte <= 0) {
+                call.resolve(ret); // leeg blok: titel ongewijzigd
+                return;
+            }
+            byte[] buf = new byte[lenByte * 16];
+            int off = 0;
+            while (off < buf.length) {
+                int n = in.read(buf, off, buf.length - off);
+                if (n < 0) break;
+                off += n;
+            }
+            Matcher m = Pattern.compile("StreamTitle='(.*?)';", Pattern.DOTALL)
+                .matcher(new String(buf, 0, off, StandardCharsets.UTF_8));
+            if (m.find()) ret.put("title", m.group(1).trim());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("ICY: " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 }
