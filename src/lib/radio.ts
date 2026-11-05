@@ -52,6 +52,13 @@ function nameWords(n: string) {
     .filter((w) => w && w !== 'radio' && w !== 'fm');
 }
 
+/** Naam zonder kwaliteitsaanduidingen ('(128k)', 'AAC', 'HQ'), om dubbele vermeldingen te herkennen. */
+function stationKey(n: string) {
+  return nameWords(n)
+    .filter((w) => !/^(\d+k|\d+kbps|kbps|aac|mp3|hq|hd|lq|ogg|opus|flac|hls|stream|low|high)$/.test(w))
+    .join(' ');
+}
+
 /**
  * Dezelfde zender staat vaak meerdere keren in de database (128k, 320k, AAC, HLS...).
  * Houd per zender alleen de beste stream over, op de plek van de populairste vermelding.
@@ -59,20 +66,23 @@ function nameWords(n: string) {
 export function bestPerStation(list: RadioResult[]): RadioResult[] {
   // Onbekende bitrate telt als gemiddeld; BBC /uk/-streams werken buiten het VK niet.
   const rank = (r: RadioResult) => (/\/uk\//i.test(r.url) ? -1000 : 0) + (r.bitrate > 0 ? Math.min(r.bitrate, 512) : 128);
-  const best = new Map<string, RadioResult>();
-  const order: string[] = [];
+  const out: RadioResult[] = [];
+  const byName = new Map<string, number[]>();
   for (const r of list) {
-    const key = `${nameWords(r.name).join(' ')}|${r.country}`;
-    const cur = best.get(key);
-    if (!cur) {
-      best.set(key, r);
-      order.push(key);
-    } else if (rank(r) > rank(cur)) {
+    const key = stationKey(r.name);
+    const idx = byName.get(key) ?? [];
+    // Zelfde naam én zelfde land (of land onbekend) = dezelfde zender.
+    const i = idx.find((j) => !out[j].country || !r.country || out[j].country === r.country);
+    if (i === undefined) {
+      byName.set(key, [...idx, out.length]);
+      out.push(r);
+    } else if (rank(r) > rank(out[i])) {
       // Logo en website van de populairste vermelding houden als de betere stream die mist.
-      best.set(key, { ...r, logo: r.logo ?? cur.logo, homepage: r.homepage ?? cur.homepage });
+      const cur = out[i];
+      out[i] = { ...r, logo: r.logo ?? cur.logo, homepage: r.homepage ?? cur.homepage, country: r.country || cur.country };
     }
   }
-  return order.map((k) => best.get(k)!);
+  return out;
 }
 
 async function query(name: string): Promise<RadioResult[]> {
@@ -139,7 +149,10 @@ export async function searchStations(q: string, opts: { all?: boolean } = {}): P
   }
   const urls = new Set(extra.map((r) => r.url));
   list = list.filter((r) => !urls.has(r.url));
-  return [...extra, ...(opts.all ? list : bestPerStation(list))];
+  if (opts.all) return [...extra, ...list];
+  // Een zender die we zelf al met een goede stream kennen, niet nog eens uit de database tonen.
+  const known = new Set(extra.map((r) => stationKey(r.name)));
+  return [...extra, ...bestPerStation(list.filter((r) => !known.has(stationKey(r.name))))];
 }
 
 /** Een korte, leesbare kwaliteitsaanduiding: "MP3 · 192 kbps". */
