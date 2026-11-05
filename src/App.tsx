@@ -81,6 +81,8 @@ export function App() {
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(store.lastStationId());
   const lastPlayed = useRef<Station | null>(null);
+  /** Wanneer de app zelf een zender startte: alleen dan klopt de opgehaalde titel meteen. */
+  const playStartedAt = useRef(0);
   const [volume, setVolume] = useState(0);
   const [searchQ, setSearchQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -300,7 +302,6 @@ export function App() {
     let shown: string | null = null;
     let pending: string | null = null;
     let timer: number | undefined;
-    const startedAt = Date.now();
     const show = (now: { title: string; artist: string }, key: string) => {
       shown = key;
       pending = null;
@@ -319,9 +320,10 @@ export function App() {
       if (stop) return;
       const key = `${now.artist}\n${now.title}`;
       if (key === shown || key === pending) return;
-      // Net begonnen: meteen tonen. Daarna loopt een nieuwe titel voor op wat je hoort
-      // (de speler buffert, de omroep-API meldt het nummer bij de start in de studio): even wachten.
-      if (shown === null && Date.now() - startedAt < 25_000) return show(now, key);
+      // Zender net gestart: de speler begint vrijwel live, dus meteen tonen. In alle andere gevallen
+      // (app geopend terwijl er al iets speelt, na een praatje of reclame) loopt een opgehaalde titel
+      // voor op wat je hoort (de speler buffert, de omroep meldt het nummer bij de start in de studio).
+      if (shown === null && Date.now() - playStartedAt.current < 25_000) return show(now, key);
       pending = key;
       const lag = titleLagMs(radioUrl, viaApi, onPhone ? await phone.latencyMs() : null);
       window.clearTimeout(timer);
@@ -643,6 +645,7 @@ export function App() {
   const playStation = async (s: Station, on: Output = output) => {
     setActiveId(s.id);
     lastPlayed.current = s;
+    playStartedAt.current = Date.now();
     if (settings.mode !== s.kind) updateSettings({ mode: s.kind });
     store.saveLastStationId(s.id);
     try {

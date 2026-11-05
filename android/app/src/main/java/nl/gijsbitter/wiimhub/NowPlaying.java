@@ -55,6 +55,8 @@ final class NowPlaying {
     static synchronized void setSource(android.content.Context ctx, String url, String type, String api) {
         String u = url == null ? "" : url, t = type == null ? "" : type, a = api == null ? "" : api;
         boolean changed = !u.equals(streamUrl) || !t.equals(apiType) || !a.equals(apiUrl);
+        // Andere zender op de WiiM gestart vanuit de app: telt als net begonnen.
+        if (changed && !u.isEmpty() && !streamUrl.isEmpty()) WiimRemoteService.radioSince = System.currentTimeMillis();
         streamUrl = u;
         apiType = t;
         apiUrl = a;
@@ -93,7 +95,9 @@ final class NowPlaying {
     private static void tick() {
         try {
             String url, name, api, type;
+            long since;
             if (PlaybackService.playingUri != null) {
+                since = PlaybackService.playSince;
                 // Telefoon: kan via het stuur van zender gewisseld zijn, dus de huidige stream nemen.
                 url = PlaybackService.playingUri;
                 name = PlaybackService.playingStation;
@@ -101,6 +105,7 @@ final class NowPlaying {
                 api = same ? apiUrl : "";
                 type = same ? apiType : "";
             } else if (WiimRemoteService.radioPlaying && !streamUrl.isEmpty()) {
+                since = WiimRemoteService.radioSince;
                 url = streamUrl;
                 name = station;
                 api = apiUrl;
@@ -131,12 +136,17 @@ final class NowPlaying {
                 set(now[0], now[1], name); // alleen vers houden
                 return;
             }
-            // Andere zender of nog niets getoond: meteen. Anders pas als het nummer echt klinkt.
-            if (!name.equals(station) || title.isEmpty() && artist.isEmpty()) {
+            // Zender net gestart: de speler begint vrijwel live, dus meteen tonen. In alle andere
+            // gevallen (na een praatje of reclame, of de dienst start terwijl er al iets speelt)
+            // loopt de opgehaalde titel voor: pas tonen als het nummer echt klinkt.
+            boolean justStarted = System.currentTimeMillis() - since < 25_000;
+            if (justStarted && (!name.equals(station) || title.isEmpty() && artist.isEmpty())) {
                 pendingKey = null;
                 apply(now, name);
                 return;
             }
+            // Andere zender dan wat er nog staat: oude titel weg (zendernaam tonen) en dan wachten.
+            if (!name.equals(station)) apply(new String[] { "", "" }, name);
             String key = now[1] + "\n" + now[0];
             if (key.equals(pendingKey)) return; // staat al klaar
             pendingKey = key;

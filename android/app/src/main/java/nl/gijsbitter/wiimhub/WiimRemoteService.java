@@ -102,6 +102,8 @@ public class WiimRemoteService extends MediaSessionService {
 
     /** Speelt de WiiM nu radio? Dan haalt NowPlaying zelf het nummer op. */
     static volatile boolean radioPlaying = false;
+    /** Sinds wanneer de WiiM radio speelt (ms), zie NowPlaying. */
+    static volatile long radioSince = 0;
 
     /** NowPlaying heeft een nieuw nummer: meteen in de melding zetten. */
     static void refreshSoon() {
@@ -424,7 +426,9 @@ public class WiimRemoteService extends MediaSessionService {
                     if (!NowPlaying.station.isEmpty()) album = NowPlaying.station;
                 }
             }
-            radioPlaying = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
+            boolean radioNow = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
+            if (radioNow && !radioPlaying) radioSince = System.currentTimeMillis();
+            radioPlaying = radioNow;
             invalidateState();
             // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
             pollSoon(!online ? 30000 : playing ? 3000 : 5000);
