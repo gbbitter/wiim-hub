@@ -499,6 +499,10 @@ export async function removeFromPlaylist(playlistId: string, uri: string) {
     if ((e as { status?: number }).status === 400) await del('tracks');
     else throw e;
   }
+  if (heard?.id === playlistId) {
+    heard.uris.delete(uri);
+    heardChanged();
+  }
 }
 
 export async function show(id: string): Promise<Detail> {
@@ -729,8 +733,48 @@ async function heardPlaylistId(): Promise<string> {
   return created.id;
 }
 
+/* De inhoud van de radioplaylist, zodat het hartje weet of een nummer er al in staat. */
+type Heard = { id: string; name: string; uris: Set<string> };
+let heard: Heard | null = null;
+let heardLoading: Promise<Heard> | null = null;
+const heardListeners = new Set<() => void>();
+const heardChanged = () => heardListeners.forEach((f) => f());
+
+/** Luister naar wijzigingen in de radioplaylist (bewaren, verwijderen, naam). */
+export function onHeardChange(f: () => void) {
+  heardListeners.add(f);
+  return () => void heardListeners.delete(f);
+}
+
+/** De naam zoals hij nu in Spotify heet (je kunt hem hernoemen). */
+export const heardName = () => heard?.name ?? HEARD_PLAYLIST_NAME;
+export const isHeard = (uri: string) => !!heard?.uris.has(uri);
+
+async function loadHeard(fresh = false): Promise<Heard> {
+  if (heard && !fresh) return heard;
+  heardLoading ??= (async () => {
+    const id = await heardPlaylistId();
+    const p = await api<Raw>(`/playlists/${id}?fields=name`);
+    const uris = await paged(`/playlists/${id}/items?limit=100`, (x) => (x.item ?? x.track)?.uri ?? null, 2000);
+    const h: Heard = { id, name: p.name ?? HEARD_PLAYLIST_NAME, uris: new Set(uris) };
+    heard = h;
+    heardChanged();
+    return h;
+  })().finally(() => (heardLoading = null));
+  return heardLoading;
+}
+
+const found = new Map<string, Item | null>();
+/** Het Spotify-nummer bij een radiotitel, en of het al in de radioplaylist staat. */
+export async function heardTrack(title: string, artist: string): Promise<Item | null> {
+  const key = `${title}|${artist}`;
+  if (!found.has(key)) found.set(key, await findTrack(title, artist));
+  await loadHeard().catch(() => undefined);
+  return found.get(key) ?? null;
+}
+
 export async function saveHeard(title: string, artist: string): Promise<Item> {
-  const track = await findTrack(title, artist);
+  const track = await heardTrack(title, artist);
   if (!track) throw new Error(`“${title}” staat niet op Spotify`);
   let id = await heardPlaylistId();
   const add = () => api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: [track.uri], position: 0 }) });
@@ -742,7 +786,15 @@ export async function saveHeard(title: string, artist: string): Promise<Item> {
       store.saveSettings({ heardPlaylistId: undefined });
       id = await heardPlaylistId();
       await add();
+      await loadHeard(true);
     } else throw e;
   }
+  heard?.uris.add(track.uri);
+  heardChanged();
   return track;
+}
+
+/** Nummer weer uit de radioplaylist halen (nogmaals op het hartje). */
+export async function unsaveHeard(uri: string) {
+  await removeFromPlaylist(await heardPlaylistId(), uri);
 }

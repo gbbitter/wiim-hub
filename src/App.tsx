@@ -432,7 +432,7 @@ export function App() {
     try {
       const t = await sp.saveHeard(heard.title, heard.artist);
       setHeardSaved(true);
-      say(`“${t.name}” staat in ${sp.HEARD_PLAYLIST_NAME}`);
+      say(`“${t.name}” staat in ${sp.heardName()}`);
     } catch (e) {
       say((e as Error).message, 'err');
     }
@@ -789,8 +789,25 @@ export function App() {
     volumeTimer.current = window.setTimeout(() => void controls.volume(v)?.catch(() => undefined), 150);
   };
 
+  // Radio-hartje: gevuld zolang het nummer echt in de radioplaylist staat.
   const radioKey = `${status.title}|${status.artist}`;
-  const [radioSaved, setRadioSaved] = useState('');
+  const [radioTrack, setRadioTrack] = useState<{ key: string; uri?: string }>({ key: '' });
+  const [, setHeardTick] = useState(0);
+  useEffect(() => sp.onHeardChange(() => setHeardTick((n) => n + 1)), []);
+  useEffect(() => {
+    if (!loggedIn || status.source !== 'radio' || !status.title) return;
+    let alive = true;
+    const key = radioKey;
+    sp.heardTrack(status.title, status.artist)
+      .then((t) => alive && setRadioTrack({ key, uri: t?.uri }))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radioKey, loggedIn, status.source]);
+  const radioUri = radioTrack.key === radioKey ? radioTrack.uri : undefined;
+  const radioHearted = !!radioUri && sp.isHeard(radioUri);
   const heart = async () => {
     if (spotifyNow) {
       const { item, saved } = spotifyNow;
@@ -806,10 +823,13 @@ export function App() {
     }
     try {
       if (!loggedIn) return say('Koppel eerst Spotify bij Instellingen', 'err');
-      if (radioSaved === radioKey) return say(`Staat al in ${sp.HEARD_PLAYLIST_NAME}`);
+      if (radioHearted && radioUri) {
+        await sp.unsaveHeard(radioUri);
+        return say(`“${status.title}” uit ${sp.heardName()} gehaald`);
+      }
       const t = await sp.saveHeard(status.title, status.artist);
-      setRadioSaved(radioKey);
-      say(`“${t.name}” staat in ${sp.HEARD_PLAYLIST_NAME}`);
+      setRadioTrack({ key: radioKey, uri: t.uri });
+      say(`“${t.name}” staat in ${sp.heardName()}`);
     } catch (e) {
       say((e as Error).message, 'err');
     }
@@ -926,12 +946,14 @@ export function App() {
   const heartProps =
     canHeartRadio || canHeartSpotify
       ? {
-          filled: canHeartSpotify ? !!spotifyNow?.saved : radioSaved === radioKey,
+          filled: canHeartSpotify ? !!spotifyNow?.saved : radioHearted,
           label: canHeartSpotify
             ? spotifyNow?.saved
               ? 'Niet meer opslaan in je nummers'
               : 'Opslaan in je nummers'
-            : `Bewaar in ${sp.HEARD_PLAYLIST_NAME}`,
+            : radioHearted
+              ? `Uit ${sp.heardName()} halen`
+              : `Bewaar in ${sp.heardName()}`,
           onClick: heart,
         }
       : null;
@@ -984,7 +1006,7 @@ export function App() {
                 <span className="heard-title">{heard.title}</span>
                 {heard.artist && <span className="heard-artist">{heard.artist}</span>}
               </span>
-              <button className={`mini-heart ${heardSaved ? 'on' : ''}`} onClick={saveHeardSong} aria-label={`Bewaar in ${sp.HEARD_PLAYLIST_NAME}`}>
+              <button className={`mini-heart ${heardSaved ? 'on' : ''}`} onClick={saveHeardSong} aria-label={`Bewaar in ${sp.heardName()}`}>
                 <HeartIcon filled={heardSaved} />
               </button>
             </div>
