@@ -95,6 +95,7 @@ public class PlaybackService extends MediaSessionService {
         // Live: opnieuw aansluiten op 'nu', niet op de plek waar het misging.
         p.seekToDefaultPosition();
         p.prepare();
+        liveAgain(p);
     }
     /** Stream en zender die nu op de telefoon spelen (null als er niets speelt), voor NowPlaying. */
     static volatile String playingUri;
@@ -102,6 +103,14 @@ public class PlaybackService extends MediaSessionService {
     /** Sinds wanneer de huidige stream speelt (ms); vlak na de start loopt een opgehaalde titel niet voor. */
     static volatile long playSince = 0;
     private static volatile long playSincePos = 0;
+    private static String driftUri = null;
+
+    /** Opnieuw verbonden met de stream: weer (vrijwel) live, dus de achterstand opnieuw meten. */
+    private static void liveAgain(Player p) {
+        playSince = System.currentTimeMillis();
+        playSincePos = p.getCurrentPosition();
+        driftMs = 0;
+    }
     /** Hoeveel de telefoon achterloopt op 'live' door haperingen sinds de start (ms), gemeten. */
     static volatile long driftMs = 0;
     /**
@@ -215,7 +224,10 @@ public class PlaybackService extends MediaSessionService {
                 retries = 0;
                 gaveUp = false;
                 if (player.getMediaItemCount() == 0) return;
-                if (stale) player.seekToDefaultPosition();
+                if (stale) {
+                    player.seekToDefaultPosition();
+                    liveAgain(player);
+                }
                 if (stale || player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
             }
 
@@ -239,7 +251,10 @@ public class PlaybackService extends MediaSessionService {
                 playingUri = on ? cur.localConfiguration.uri.toString() : null;
                 // Telefoon start of stopt: WiiM-melding verbergen of terugzetten.
                 if ((was == null) != (playingUri == null)) WiimRemoteService.refreshSoon();
-                if (playingUri != null && !playingUri.equals(was)) {
+                // Alleen bij een andere zender opnieuw meten. Na een korte pauze speelt de buffer verder
+                // (achterstand telt door); na opnieuw verbinden springt de positie terug (zie measureAhead).
+                if (playingUri != null && !playingUri.equals(driftUri)) {
+                    driftUri = playingUri;
                     playSince = System.currentTimeMillis();
                     playSincePos = p.getCurrentPosition();
                     driftMs = 0;

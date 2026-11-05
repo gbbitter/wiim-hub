@@ -434,7 +434,6 @@ public class WiimRemoteService extends MediaSessionService {
                 }
             }
             boolean radioNow = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
-            if (radioNow && !radioPlaying) radioSince = System.currentTimeMillis();
             if (radioNow) {
                 long nowMs = System.currentTimeMillis();
                 // Nieuwe stream (positie terug of net begonnen): opnieuw meten vanaf hier.
@@ -442,10 +441,12 @@ public class WiimRemoteService extends MediaSessionService {
                     driftWall = nowMs;
                     driftPos = posMs;
                     driftMs = 0;
+                    radioSince = nowMs;
                 } else if (posMs > driftPos) {
                     driftMs = Math.max(0, Math.min(120_000, (nowMs - driftWall) - (posMs - driftPos)));
                 }
-            } else if (!online || "0".equals(mode)) {
+            } else if (online && "0".equals(mode)) {
+                // Echt gestopt. Eén gemiste meting (wifi even druk) wist de meting niet.
                 driftPos = -1;
                 driftMs = 0;
             }
