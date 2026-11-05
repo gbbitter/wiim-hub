@@ -1119,6 +1119,7 @@ export function App() {
             onSettings={updateSettings}
             onStations={updateStations}
             onLoggedOut={() => setLoggedIn(false)}
+            dest={dest}
           />
         </div>
       )}

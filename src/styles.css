@@ -2853,3 +2853,91 @@ body {
     animation: none;
   }
 }
+
+/* ---------- Muziekquiz (Instellingen › Muziekquiz) ---------- */
+
+.quiz {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: #12141c;
+  color: #f2f0ea;
+  font-family: var(--panel-font);
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+.quiz button { font: inherit; color: inherit; cursor: pointer; }
+.quiz-close {
+  position: absolute; top: max(8px, env(safe-area-inset-top)); right: 8px; z-index: 3;
+  width: 44px; height: 44px; border: 0; border-radius: 22px; background: rgba(255,255,255,.12); font-size: 24px;
+}
+.quiz-setup { display: flex; flex-direction: column; gap: 10px; padding-bottom: 90px; }
+.quiz-setup h1 { margin: 4px 0 0; font-size: 34px; }
+.quiz-setup h2 { margin: 12px 0 0; font-size: 14px; letter-spacing: 1.5px; text-transform: uppercase; color: #a3a8b8; }
+.quiz-hint { margin: 0; color: #c4c8d4; font-size: 16px; line-height: 1.4; }
+.quiz-error { margin: 0; color: #ff8a80; }
+.quiz-player, .quiz-search { display: flex; align-items: center; gap: 10px; }
+.quiz-dot { flex: none; width: 14px; height: 14px; border-radius: 7px; }
+.quiz-input {
+  flex: 1; min-width: 0; padding: 12px; border: 0; border-radius: 10px; background: #1d2130; color: #f2f0ea; font: inherit; font-size: 17px;
+}
+.quiz-x { width: 44px; height: 44px; border: 0; border-radius: 10px; background: #1d2130; font-size: 20px; }
+.quiz-ghost { padding: 12px 14px; border: 1.5px dashed #3a4158; border-radius: 10px; background: none; }
+.quiz-pills { display: flex; gap: 8px; }
+.quiz-pills button { flex: 1; height: 46px; border: 0; border-radius: 10px; background: #1d2130; font-weight: 700; font-size: 17px; }
+.quiz-pills button.on { background: #4fc3c0; color: #12141c; }
+.quiz-pls { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.quiz-pl {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border: 2px solid transparent; border-radius: 12px;
+  background: #1d2130; text-align: left;
+}
+.quiz-pl.on { border-color: #ffb23f; }
+.quiz-pl img, .quiz-pl-img { flex: none; width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: #2b3145; }
+.quiz-pl span { display: flex; flex-direction: column; min-width: 0; }
+.quiz-pl b, .quiz-pl small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.quiz-pl small { color: #a3a8b8; }
+.quiz-foot {
+  position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #12141c 30%);
+}
+.quiz-main {
+  width: 100%; height: 58px; border: 0; border-radius: 16px; background: #ffb23f; color: #12141c !important; font-size: 19px; font-weight: 700;
+}
+.quiz-main:disabled { opacity: .4; }
+.quiz-center { margin: auto; font-size: 20px; color: #a3a8b8; }
+.quiz-buzzers { position: absolute; inset: 0; display: grid; gap: 6px; padding: 6px; touch-action: none; user-select: none; }
+.quiz-buzzers.n2 { grid-template-rows: 1fr 1fr; }
+.quiz-buzzers.n3 { grid-template-rows: 1fr 1fr 1fr; }
+.quiz-buzzers.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.quiz-buzz {
+  border: 0; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  color: #12141c !important; transition: opacity .15s, transform .1s;
+}
+/* Met z'n tweeën tegenover elkaar: het bovenste vlak staat op z'n kop. */
+.quiz-buzzers.n2 .quiz-buzz:first-child, .quiz-buzzers.n4 .quiz-buzz:nth-child(-n + 2) { transform: rotate(180deg); }
+.quiz-buzz-name { font-size: 32px; font-weight: 800; }
+.quiz-buzz-sub { font-size: 18px; font-weight: 600; }
+.quiz-buzz.out, .quiz-buzz.off { opacity: .2; }
+.quiz-buzz.me { box-shadow: inset 0 0 0 6px #fff; }
+.quiz-mid {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 10px 18px; border-radius: 16px; background: #12141c; font-weight: 700; pointer-events: none; text-align: center;
+}
+.quiz-mid-btn { pointer-events: auto; margin-top: 6px; padding: 10px 14px; border: 0; border-radius: 10px; background: #ffb23f; color: #12141c !important; }
+.quiz-toast {
+  position: absolute; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 12px; border-radius: 12px;
+  background: rgba(18,20,28,.9); text-align: center; pointer-events: none;
+}
+.quiz-panel { display: flex; flex-direction: column; gap: 16px; margin: auto 0; padding-top: 40px; }
+.quiz-answer { padding: 20px; border-radius: 18px; background: #1d2130; }
+.quiz-kicker { font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: #4fc3c0; }
+.quiz-title { margin-top: 6px; font-size: 30px; font-weight: 800; line-height: 1.1; }
+.quiz-artist { margin-top: 4px; font-size: 19px; }
+.quiz-judge { display: flex; flex-direction: column; gap: 8px; }
+.quiz-judge button { height: 56px; border: 0; border-radius: 14px; background: #4fc3c0; color: #12141c !important; font-size: 18px; font-weight: 700; }
+.quiz-judge button.bad { background: #2b3145; color: #f2f0ea !important; }
+.quiz-scores { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.quiz-scores li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #1d2130; font-size: 17px; }
+.quiz-name { flex: 1; }

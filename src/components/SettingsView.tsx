@@ -7,6 +7,7 @@ import { levels } from '../lib/levels';
 import { nowPlaying } from '../lib/nowplaying';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
+import { Quiz } from './Quiz';
 
 interface Props {
   settings: Settings;
@@ -16,9 +17,11 @@ interface Props {
   onStations: (list: Station[]) => void;
   onLoggedOut: () => void;
   say?: (text: string, tone?: "ok" | "err") => void;
+  dest?: sp.Dest;
 }
 
-export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut }: Props) {
+export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, dest }: Props) {
+  const [quiz, setQuiz] = useState(false);
   const [host, setHost] = useState(settings.wiimHost);
   const [clientId, setClientId] = useState(settings.spotifyClientId);
   const [test, setTest] = useState('');
@@ -289,6 +292,14 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       <button className="btn ghost" onClick={() => onStations(DEFAULT_STATIONS)}>
         Standaardzenders terugzetten
       </button>
+
+      <h2 className="engraved">Muziekquiz</h2>
+      <p className="hint">Buzzerspel voor 2 tot 4 spelers met een Spotify-playlist op de WiiM.</p>
+      <button className="btn" onClick={() => setQuiz(true)} disabled={!loggedIn || !dest}>
+        Quiz starten
+      </button>
+      {!loggedIn && <p className="hint">Log eerst in bij Spotify.</p>}
+      {quiz && dest && <Quiz dest={dest} onClose={() => setQuiz(false)} />}
     </section>
   );
 }
