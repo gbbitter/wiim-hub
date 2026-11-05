@@ -1,5 +1,6 @@
 package nl.gijsbitter.wiimhub;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -9,8 +10,19 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import java.util.regex.Matcher;
@@ -35,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 15;
+    public static final int NATIVE_API = 16;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -84,8 +96,18 @@ public class WiimHttpPlugin extends Plugin {
         }
     }
 
+    /**
+     * Netwerkverzoeken op eigen threads: anders wachten alle plugin-aanroepen (ook de
+     * telefoonspeler) op één trage of onbereikbare WiiM of radiostream.
+     */
+    private static final ExecutorService io = Executors.newCachedThreadPool();
+
     @PluginMethod
     public void get(PluginCall call) {
+        io.execute(() -> doGet(call));
+    }
+
+    private void doGet(PluginCall call) {
         String urlStr = call.getString("url");
         int timeout = call.getInt("timeoutMs", 4000);
         if (urlStr == null) {
@@ -131,6 +153,78 @@ public class WiimHttpPlugin extends Plugin {
         }
     }
 
+    /** IPv4-adres van de telefoon op het (wifi-)thuisnetwerk, of null. */
+    private static Inet4Address localAddress() {
+        Inet4Address fallback = null;
+        try {
+            for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                for (InetAddress a : Collections.list(nif.getInetAddresses())) {
+                    if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
+                    if (nif.getName().startsWith("wlan")) return (Inet4Address) a;
+                    if (fallback == null) fallback = (Inet4Address) a;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return fallback;
+    }
+
+    /**
+     * Zoekt WiiM's (LinkPlay) in het thuisnetwerk: alle adressen in hetzelfde /24-net
+     * die op https antwoorden met een LinkPlay-status. Duurt een paar seconden.
+     * Handig als de router de WiiM een ander adres heeft gegeven, of voor een nieuwe gebruiker.
+     */
+    @PluginMethod
+    public void findWiim(PluginCall call) {
+        io.execute(() -> {
+            Inet4Address me = localAddress();
+            if (me == null) {
+                call.reject("Niet verbonden met een thuisnetwerk");
+                return;
+            }
+            byte[] b = me.getAddress();
+            String prefix = (b[0] & 255) + "." + (b[1] & 255) + "." + (b[2] & 255) + ".";
+            int self = b[3] & 255;
+            ExecutorService scan = Executors.newFixedThreadPool(48);
+            List<Future<JSObject>> jobs = new ArrayList<>();
+            for (int i = 1; i < 255; i++) {
+                if (i == self) continue;
+                final String host = prefix + i;
+                jobs.add(scan.submit(() -> {
+                    try (Socket sock = new Socket()) {
+                        sock.connect(new InetSocketAddress(host, 443), 400);
+                    } catch (Exception e) {
+                        return null;
+                    }
+                    try {
+                        String body = lanFetch("https://" + host + "/httpapi.asp?command=getStatusEx", 2000);
+                        org.json.JSONObject j = new org.json.JSONObject(body);
+                        if (!j.has("uuid") && !j.has("DeviceName")) return null;
+                        JSObject o = new JSObject();
+                        o.put("host", host);
+                        o.put("name", j.optString("DeviceName", j.optString("ssid", "WiiM")));
+                        return o;
+                    } catch (Exception e) {
+                        return null;
+                    }
+                }));
+            }
+            JSArray found = new JSArray();
+            for (Future<JSObject> f : jobs) {
+                try {
+                    JSObject o = f.get(5, TimeUnit.SECONDS);
+                    if (o != null) found.put(o);
+                } catch (Exception ignored) {
+                }
+            }
+            scan.shutdownNow();
+            JSObject ret = new JSObject();
+            ret.put("devices", found);
+            call.resolve(ret);
+        });
+    }
+
     /** Eenvoudige GET naar de WiiM vanuit native code (alleen thuisnetwerk). */
     static void lanGet(String urlStr, int timeout) throws Exception {
         lanFetch(urlStr, timeout);
@@ -169,6 +263,10 @@ public class WiimHttpPlugin extends Plugin {
      */
     @PluginMethod
     public void webGet(PluginCall call) {
+        io.execute(() -> doWebGet(call));
+    }
+
+    private void doWebGet(PluginCall call) {
         try {
             String[] r = webFetch(call.getString("url"));
             JSObject ret = new JSObject();
@@ -224,6 +322,10 @@ public class WiimHttpPlugin extends Plugin {
      */
     @PluginMethod
     public void icy(PluginCall call) {
+        io.execute(() -> doIcy(call));
+    }
+
+    private void doIcy(PluginCall call) {
         String urlStr = call.getString("url");
         if (urlStr == null) {
             call.reject("url ontbreekt");

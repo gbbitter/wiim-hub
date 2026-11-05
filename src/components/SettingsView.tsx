@@ -1,6 +1,6 @@
 import { Browser } from '@capacitor/browser';
 import { useEffect, useState } from 'react';
-import { isNative } from '../lib/native';
+import { findWiims, isNative } from '../lib/native';
 import * as sp from '../lib/spotify';
 import * as upd from '../lib/update';
 import { levels } from '../lib/levels';
@@ -71,6 +71,22 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     }
   };
 
+  const findWiim = async () => {
+    setTest('Zoeken in het thuisnetwerk…');
+    const found = await findWiims();
+    if (!found.length) {
+      setTest('Geen WiiM gevonden. Zit je telefoon op dezelfde wifi als de WiiM?');
+      return;
+    }
+    setHost(found[0].host);
+    onSettings({ wiimHost: found[0].host });
+    setTest(
+      found.length === 1
+        ? `Gevonden: ${found[0].name} op ${found[0].host}`
+        : `Gevonden: ${found.map((d) => `${d.name} (${d.host})`).join(', ')}. ${found[0].name} gekozen; vul een ander adres in om te wisselen.`,
+    );
+  };
+
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= stations.length) return;
@@ -134,6 +150,9 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
         <input id="host" className="field" inputMode="decimal" value={host} onChange={(e) => setHost(e.target.value)} />
         <button className="btn" onClick={testWiim}>
           Testen
+        </button>
+        <button className="btn ghost" onClick={findWiim}>
+          Zoeken
         </button>
       </div>
       {test && <p className="hint">{test}</p>}

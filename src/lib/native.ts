@@ -10,6 +10,7 @@ interface WiimHttpPlugin {
   get(options: { url: string; timeoutMs?: number }): Promise<{ status: number; body: string }>;
   icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
   webGet(options: { url: string }): Promise<{ status: number; body: string }>;
+  findWiim(): Promise<{ devices: { host: string; name: string }[] }>;
   setNowPlaying(options: { title: string; artist: string; station: string; url?: string; apiType?: string; apiUrl?: string }): Promise<void>;
 }
 
@@ -33,6 +34,16 @@ export async function lanGet(url: string, timeoutMs = 4000): Promise<string> {
     return await res.text();
   } finally {
     clearTimeout(t);
+  }
+}
+
+/** WiiM's in het thuisnetwerk zoeken (alleen in de Android-app, vanaf NATIVE_API 16). */
+export async function findWiims(): Promise<{ host: string; name: string }[]> {
+  if (!isNative) return [];
+  try {
+    return (await WiimHttp.findWiim()).devices ?? [];
+  } catch {
+    return [];
   }
 }
 

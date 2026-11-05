@@ -8,7 +8,7 @@ import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
-import { isNative, setNativeNowPlaying, streamTitle } from './lib/native';
+import { findWiims, isNative, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { searchStations, type RadioResult } from './lib/radio';
@@ -172,12 +172,37 @@ export function App() {
 
   const phoneRadioActive = output === 'phone' && phoneSt.active;
 
+  const polling = useRef(false);
+  const misses = useRef(0);
+  const searchedAt = useRef(0);
   const poll = useCallback(async () => {
-    if (document.hidden) return;
+    if (document.hidden || polling.current) return;
     if (lanMode) {
-      const s = await wiim.status();
-      setWiimStatus(s);
-      if (s.online && Date.now() - volumeTouched.current > 2000) setVolume(s.volume);
+      // Niet twee metingen tegelijk (een trage WiiM loopt anders achter zichzelf aan).
+      polling.current = true;
+      try {
+        const s = await wiim.status();
+        if (s.online) {
+          misses.current = 0;
+          setWiimStatus(s);
+          if (Date.now() - volumeTouched.current > 2000) setVolume(s.volume);
+          return;
+        }
+        // Eén gemiste meting (wifi even druk) is nog geen 'niet bereikbaar'.
+        if (++misses.current >= 2) setWiimStatus(s);
+        // Langer weg: misschien heeft de router de WiiM een ander adres gegeven. Zoeken (hooguit eens per 2 min).
+        if (misses.current >= 4 && Date.now() - searchedAt.current > 120_000) {
+          searchedAt.current = Date.now();
+          const found = (await findWiims()).filter((d) => d.host !== wiim.host);
+          if (found.length) {
+            misses.current = 0;
+            updateSettings({ wiimHost: found[0].host });
+            say(`${found[0].name} gevonden op ${found[0].host}`);
+          }
+        }
+      } finally {
+        polling.current = false;
+      }
       return;
     }
     if (phoneRadioActive || !loggedIn) return;
@@ -188,6 +213,7 @@ export function App() {
     } catch {
       /* geen Spotify-status: niets tonen */
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lanMode, wiim, phoneRadioActive, loggedIn]);
 
   useEffect(() => {
