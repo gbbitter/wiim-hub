@@ -81,8 +81,9 @@ final class NowPlaying {
         startPoller();
     }
 
+    /** Altijd aan zodra een speler draait: ook als de telefoon via auto of koptelefoon start zonder de app. */
     private static void startPoller() {
-        if (poller == null && !streamUrl.isEmpty()) {
+        if (poller == null) {
             poller = Executors.newSingleThreadScheduledExecutor();
             poller.scheduleWithFixedDelay(NowPlaying::tick, 10, 10, TimeUnit.SECONDS);
         }

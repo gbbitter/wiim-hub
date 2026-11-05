@@ -255,6 +255,8 @@ public class PlaybackService extends MediaSessionService {
             })
             .build();
         running = this;
+        // Nummer ook bijwerken als de radio via auto/koptelefoon start zonder dat de app open was.
+        NowPlaying.restore(this);
 
         // Netwerk terug (uit de tunnel, wifi -> 4G): meteen opnieuw proberen in plaats van te wachten.
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
