@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { Buzzer } from './components/Buzzer';
 import { store } from './lib/store';
 import './styles.css';
 
@@ -22,8 +23,9 @@ try {
   /* geen deellink */
 }
 
+// Gast bij de muziekquiz (…/?buzz=CODE): alleen de buzzer, niet de hele app.
+const buzz = new URLSearchParams(window.location.search).get('buzz')?.toUpperCase();
+
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{buzz && /^[A-Z]{4}$/.test(buzz) ? <Buzzer code={buzz} /> : <App />}</StrictMode>,
 );

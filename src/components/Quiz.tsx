@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as live from '../lib/live';
 import * as sp from '../lib/spotify';
 
 /*
- * Muziekquiz (buzzer): één telefoon plat op tafel, het scherm in 2 tot 4 buzzervlakken.
- * Spotify speelt een fragment thuis of op je telefoon. Wie het eerst drukt, zegt hardop artiest en titel
- * en tikt daarna zelf in of het goed was; het antwoord staat dan voor iedereen in beeld.
+ * Muziekquiz, quizleider-kant. Spotify speelt een fragment waar je luistert (thuis of telefoon).
+ * Gasten scannen de QR-code en buzzen op hun eigen telefoon (Buzzer.tsx). Deze telefoon beslist
+ * wie het eerst drukte, houdt de stand bij en stuurt die naar iedereen.
  */
 
 const LISTEN = 20; // seconden per fragment
 const ANSWER = 5; // seconden om hardop te antwoorden
-const COLORS = ['#ff5b1f', '#3fa7ff', '#5bd16b', '#ffb23f'];
 const LAST_KEY = 'bitterfm.quiz';
+const HOST = 'host';
 
-type Phase = 'setup' | 'loading' | 'listen' | 'answer' | 'judge' | 'reveal' | 'end';
+type Phase = live.LivePhase;
 
 interface Saved {
-  names: string[];
+  name: string;
   playlist?: sp.Item;
   rounds: number;
 }
@@ -23,11 +25,11 @@ interface Saved {
 function loadSaved(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(LAST_KEY) ?? '');
-    if (s && Array.isArray(s.names)) return s;
+    if (s && typeof s.rounds === 'number') return { name: s.name ?? 'Gijs', playlist: s.playlist, rounds: s.rounds };
   } catch {
     /* niets bewaard */
   }
-  return { names: ['Speler 1', 'Speler 2'], rounds: 10 };
+  return { name: 'Gijs', rounds: 10 };
 }
 
 /** 'Song 2 - 2012 Remaster' → 'Song 2'; '(feat. X)' en '- Live' gaan eraf. */
@@ -54,29 +56,103 @@ interface Props {
 
 export function Quiz({ dest, onClose }: Props) {
   const saved = useRef(loadSaved()).current;
-  const [names, setNames] = useState<string[]>(saved.names);
+  const [myName, setMyName] = useState(saved.name);
   const [rounds, setRounds] = useState(saved.rounds);
   const [playlist, setPlaylist] = useState<sp.Item | undefined>(saved.playlist);
   const [mine, setMine] = useState<sp.Item[]>([]);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<sp.Item[]>([]);
 
-  const [phase, setPhase] = useState<Phase>('setup');
+  const code = useMemo(() => live.newCode(), []);
+  const link = `${live.BUZZ_BASE}?buzz=${code}`;
+  const [qr, setQr] = useState('');
+  const [online, setOnline] = useState<Record<string, string>>({}); // id → naam (nu verbonden)
+  const [known, setKnown] = useState<{ id: string; name: string }[]>([]); // iedereen die meedeed, op volgorde
+  const [connected, setConnected] = useState(false);
+
+  const [phase, setPhase] = useState<Phase>('lobby');
   const [error, setError] = useState('');
   const [tracks, setTracks] = useState<sp.Item[]>([]);
   const [round, setRound] = useState(0);
-  const [scores, setScores] = useState<number[]>([]);
+  const [scores, setScores] = useState<Record<string, number>>({});
   const [left, setLeft] = useState(LISTEN);
   const [ansLeft, setAnsLeft] = useState(ANSWER);
-  const [buzzer, setBuzzer] = useState(-1);
-  const [out, setOut] = useState<number[]>([]); // spelers die deze ronde fout hadden
-  const [last, setLast] = useState(''); // wat er in de vorige beurt gebeurde
+  const [buzzer, setBuzzer] = useState<string | null>(null);
+  const [out, setOut] = useState<string[]>([]);
+  const [last, setLast] = useState('');
+
+  const chRef = useRef<ReturnType<typeof live.roomChannel> | null>(null);
+  const handlers = useRef({ buzz: (_id: string) => {}, judge: (_id: string, _pts: number) => {}, hello: () => {} });
 
   useEffect(() => {
     sp.myPlaylists().then(setMine, () => setMine([]));
-  }, []);
+    QRCode.toDataURL(link, { margin: 1, width: 360 }).then(setQr, () => setQr(''));
+  }, [link]);
 
+  /* ---------- Verbinding ---------- */
+  useEffect(() => {
+    const ch = live.roomChannel(code, HOST);
+    chRef.current = ch;
+    ch.on('broadcast', { event: 'buzz' }, ({ payload }) => handlers.current.buzz(String(payload?.id ?? '')))
+      .on('broadcast', { event: 'judge' }, ({ payload }) => handlers.current.judge(String(payload?.id ?? ''), Number(payload?.pts)))
+      .on('broadcast', { event: 'hello' }, () => handlers.current.hello())
+      .on('presence', { event: 'sync' }, () => {
+        const st = ch.presenceState<{ id: string; name: string }>();
+        const now: Record<string, string> = {};
+        for (const [key, metas] of Object.entries(st)) {
+          if (key === HOST) continue;
+          const m = metas[metas.length - 1];
+          if (m?.name) now[key] = String(m.name).slice(0, 20);
+        }
+        setOnline(now);
+        setKnown((k) => {
+          const next = k.map((p) => (now[p.id] ? { ...p, name: now[p.id] } : p));
+          for (const id of Object.keys(now)) if (!next.some((p) => p.id === id)) next.push({ id, name: now[id] });
+          return next;
+        });
+      })
+      .subscribe((s) => {
+        setConnected(s === 'SUBSCRIBED');
+        if (s === 'SUBSCRIBED') void ch.track({ id: HOST, name: 'quizleider' });
+      });
+    return () => {
+      chRef.current = null;
+      live.closeChannel(ch);
+    };
+  }, [code]);
+
+  const players: live.LivePlayer[] = [{ id: HOST, name: myName.trim() || 'Quizleider' }, ...known].map((p, i) => ({
+    ...p,
+    score: scores[p.id] ?? 0,
+    color: live.COLORS[i % live.COLORS.length],
+  }));
+  const nameOf = (id: string | null) => players.find((p) => p.id === id)?.name ?? '?';
   const track = tracks[round];
+  const answer =
+    track && (phase === 'judge' || phase === 'reveal' || phase === 'end')
+      ? { title: cleanTitle(track.name), artist: track.subtitle }
+      : null;
+  // Wie meedoet in de ronde: de quizleider + wie nu verbonden is.
+  const active = players.filter((p) => p.id === HOST || online[p.id]);
+
+  const liveState: live.LiveState = {
+    phase,
+    round: round + 1,
+    total: tracks.length || rounds,
+    left,
+    ansLeft,
+    buzzer,
+    out,
+    players,
+    last,
+    answer,
+  };
+  const stateKey = JSON.stringify(liveState);
+  const send = () => void chRef.current?.send({ type: 'broadcast', event: 'state', payload: liveState });
+  useEffect(() => {
+    if (connected) send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stateKey, connected]);
 
   /* ---------- Timers ---------- */
   useEffect(() => {
@@ -95,7 +171,7 @@ export function Quiz({ dest, onClose }: Props) {
   const playRound = async (list: sp.Item[], i: number) => {
     const t = list[i];
     setOut([]);
-    setBuzzer(-1);
+    setBuzzer(null);
     setLast('');
     setLeft(LISTEN);
     setPhase('loading');
@@ -105,16 +181,14 @@ export function Quiz({ dest, onClose }: Props) {
       setPhase('listen');
     } catch (e) {
       setError((e as Error).message);
-      setPhase('setup');
+      setPhase('lobby');
     }
   };
 
   const start = async () => {
     if (!playlist) return;
-    const clean = names.map((n, i) => n.trim() || `Speler ${i + 1}`);
-    setNames(clean);
     try {
-      localStorage.setItem(LAST_KEY, JSON.stringify({ names: clean, playlist, rounds }));
+      localStorage.setItem(LAST_KEY, JSON.stringify({ name: myName, playlist, rounds }));
     } catch {
       /* geen opslag, geen probleem */
     }
@@ -129,26 +203,18 @@ export function Quiz({ dest, onClose }: Props) {
             ? 'Spotify laat de nummers van deze playlist niet zien (lijsten van Spotify zelf zijn afgeschermd). Kies een eigen playlist of een lijst van een gebruiker.'
             : 'Deze playlist heeft te weinig nummers.',
         );
-        setPhase('setup');
+        setPhase('lobby');
         return;
       }
       const list = shuffle(usable).slice(0, rounds);
       setTracks(list);
-      setScores(clean.map(() => 0));
+      setScores({});
       setRound(0);
       await playRound(list, 0);
     } catch (e) {
       setError((e as Error).message);
-      setPhase('setup');
+      setPhase('lobby');
     }
-  };
-
-  const buzz = (p: number) => {
-    if (phase !== 'listen' || out.includes(p)) return;
-    setBuzzer(p);
-    setAnsLeft(ANSWER);
-    setPhase('answer');
-    sp.control.pause().catch(() => undefined);
   };
 
   const reveal = (msg: string) => {
@@ -157,24 +223,37 @@ export function Quiz({ dest, onClose }: Props) {
     sp.control.resume().catch(() => undefined);
   };
 
-  const judge = (pts: number) => {
-    const name = names[buzzer];
-    setScores((s) => s.map((v, i) => (i === buzzer ? v + pts : v)));
+  const buzz = (id: string) => {
+    if (phase !== 'listen' || out.includes(id) || !players.some((p) => p.id === id)) return;
+    setBuzzer(id);
+    setAnsLeft(ANSWER);
+    setPhase('answer');
+    sp.control.pause().catch(() => undefined);
+  };
+
+  const judge = (by: string, pts: number) => {
+    // De buzzer zelf of de quizleider mag keuren.
+    if ((phase !== 'judge' && phase !== 'answer') || !buzzer || (by !== buzzer && by !== HOST)) return;
+    if (![2, 1, -1].includes(pts)) return;
+    const name = nameOf(buzzer);
+    setScores((s) => ({ ...s, [buzzer]: (s[buzzer] ?? 0) + pts }));
     if (pts > 0) {
       reveal(pts === 2 ? `${name} had het helemaal goed: +2` : `${name} had het half goed: +1`);
       return;
     }
     const nextOut = [...out, buzzer];
     setOut(nextOut);
-    if (nextOut.length >= names.length || left <= 0) {
+    if (active.every((p) => nextOut.includes(p.id)) || left <= 0) {
       reveal(`${name} zat ernaast: −1. Niemand meer over.`);
       return;
     }
     setLast(`${name} zat ernaast: −1. De rest mag nog.`);
-    setBuzzer(-1);
+    setBuzzer(null);
     setPhase('listen');
     sp.control.resume().catch(() => undefined);
   };
+
+  handlers.current = { buzz, judge, hello: send };
 
   const next = () => {
     if (round + 1 >= tracks.length) {
@@ -195,28 +274,29 @@ export function Quiz({ dest, onClose }: Props) {
   };
 
   /* ---------- Schermen ---------- */
-  const ranking = names.map((n, i) => ({ n, s: scores[i] ?? 0, i })).sort((a, b) => b.s - a.s);
-  const answerCard = track && (
+  const ranking = [...players].sort((a, b) => b.score - a.score);
+  const answerCard = answer && (
     <div className="quiz-answer">
       <div className="quiz-kicker">Het was</div>
-      <div className="quiz-title">{cleanTitle(track.name)}</div>
-      <div className="quiz-artist">{track.subtitle}</div>
+      <div className="quiz-title">{answer.title}</div>
+      <div className="quiz-artist">{answer.artist}</div>
     </div>
   );
   const scoreList = (
     <ol className="quiz-scores">
       {ranking.map((r) => (
-        <li key={r.i}>
-          <span className="quiz-dot" style={{ background: COLORS[r.i] }} />
-          <span className="quiz-name">{r.n}</span>
-          <b>{r.s}</b>
+        <li key={r.id}>
+          <span className="quiz-dot" style={{ background: r.color }} />
+          <span className="quiz-name">{r.name}</span>
+          <b>{r.score}</b>
         </li>
       ))}
     </ol>
   );
+  const me = players[0];
 
   let body;
-  if (phase === 'setup') {
+  if (phase === 'lobby') {
     const pick = (p: sp.Item) => (
       <li key={p.id}>
         <button className={`quiz-pl${playlist?.id === p.id ? ' on' : ''}`} onClick={() => setPlaylist(p)}>
@@ -232,32 +312,34 @@ export function Quiz({ dest, onClose }: Props) {
       <div className="quiz-setup">
         <h1>Muziekquiz</h1>
         <p className="quiz-hint">
-          Leg de telefoon plat op tafel. Spotify speelt een fragment thuis of op je telefoon. Wie het weet drukt op zijn vlak, zegt
-          hardop artiest en titel en tikt daarna eerlijk in of het klopte.
+          Spotify speelt een fragment waar je nu luistert. Iedereen buzzt op zijn eigen telefoon, zegt hardop artiest
+          en titel en tikt daarna eerlijk in of het klopte.
         </p>
 
-        <h2>Spelers</h2>
-        {names.map((n, i) => (
-          <div className="quiz-player" key={i}>
-            <span className="quiz-dot" style={{ background: COLORS[i] }} />
-            <input
-              className="quiz-input"
-              aria-label={`Naam speler ${i + 1}`}
-              value={n}
-              onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))}
-            />
-            {names.length > 2 && (
-              <button className="quiz-x" aria-label="Speler weghalen" onClick={() => setNames(names.filter((_, j) => j !== i))}>
-                ×
-              </button>
-            )}
+        <div className="quiz-join">
+          {qr ? <img src={qr} alt={`QR-code naar ${link}`} /> : <span className="quiz-qr-empty" />}
+          <div>
+            <div className="quiz-kicker">Doe mee</div>
+            <div className="quiz-code">{code}</div>
+            <small>Scan de QR-code of ga naar {link.replace('https://', '')}</small>
+            {!connected && <small className="quiz-error">Verbinden…</small>}
           </div>
-        ))}
-        {names.length < 4 && (
-          <button className="quiz-ghost" onClick={() => setNames([...names, `Speler ${names.length + 1}`])}>
-            + Speler of team
-          </button>
-        )}
+        </div>
+
+        <h2>Spelers</h2>
+        <div className="quiz-player">
+          <span className="quiz-dot" style={{ background: live.COLORS[0] }} />
+          <input className="quiz-input" aria-label="Jouw naam" value={myName} onChange={(e) => setMyName(e.target.value)} />
+        </div>
+        {known
+          .filter((p) => online[p.id])
+          .map((p) => (
+            <div className="quiz-player" key={p.id}>
+              <span className="quiz-dot" style={{ background: players.find((x) => x.id === p.id)?.color }} />
+              <span className="quiz-name">{p.name}</span>
+            </div>
+          ))}
+        {!Object.keys(online).length && <p className="quiz-hint">Nog niemand verbonden.</p>}
 
         <h2>Rondes</h2>
         <div className="quiz-pills">
@@ -292,50 +374,49 @@ export function Quiz({ dest, onClose }: Props) {
   } else if (phase === 'loading') {
     body = <div className="quiz-center">Fragment laden…</div>;
   } else if (phase === 'listen' || phase === 'answer') {
+    const iAmOut = out.includes(HOST);
     body = (
-      <div className={`quiz-buzzers n${names.length}`}>
-        {names.map((n, i) => {
-          const isOut = out.includes(i);
-          const isMe = buzzer === i;
-          return (
-            <button
-              key={i}
-              className={`quiz-buzz${isOut ? ' out' : ''}${isMe ? ' me' : ''}${phase === 'answer' && !isMe ? ' off' : ''}`}
-              style={{ background: COLORS[i] }}
-              onPointerDown={() => buzz(i)}
-            >
-              <span className="quiz-buzz-name">{n}</span>
-              <span className="quiz-buzz-sub">
-                {isMe ? `Zeg het hardop! ${ansLeft}` : isOut ? 'Deze ronde klaar' : `${scores[i] ?? 0} punten`}
-              </span>
-            </button>
-          );
-        })}
-        <div className="quiz-mid">
+      <div className="quiz-panel">
+        <div className="quiz-status">
           <span>
             Ronde {round + 1}/{tracks.length}
           </span>
           <span>{phase === 'listen' ? `${left} s` : 'Gepauzeerd'}</span>
-          {phase === 'answer' && (
-            <button className="quiz-mid-btn" onClick={() => setPhase('judge')}>
-              Toon antwoord
-            </button>
-          )}
         </div>
-        {last && phase === 'listen' && <div className="quiz-toast">{last}</div>}
+        {phase === 'listen' ? (
+          <button
+            className={`quiz-bigbuzz${iAmOut ? ' out' : ''}`}
+            style={{ background: me.color }}
+            onPointerDown={() => buzz(HOST)}
+            disabled={iAmOut}
+          >
+            {iAmOut ? 'Deze ronde klaar' : 'BUZZ'}
+          </button>
+        ) : (
+          <div className="quiz-bigbuzz on" style={{ background: players.find((p) => p.id === buzzer)?.color }}>
+            <span>{nameOf(buzzer)}</span>
+            <small>zegt het hardop… {ansLeft}</small>
+          </div>
+        )}
+        {phase === 'answer' && (
+          <button className="quiz-main" onClick={() => setPhase('judge')}>
+            Toon antwoord
+          </button>
+        )}
+        {last && <p className="quiz-hint">{last}</p>}
       </div>
     );
   } else if (phase === 'judge') {
     body = (
       <div className="quiz-panel">
         <p className="quiz-hint">
-          <b style={{ color: COLORS[buzzer] }}>{names[buzzer]}</b>, had je het goed?
+          <b>{nameOf(buzzer)}</b> keurt op zijn telefoon. Je kunt het hier ook doen.
         </p>
         {answerCard}
         <div className="quiz-judge">
-          <button onClick={() => judge(2)}>Artiest én titel · +2</button>
-          <button onClick={() => judge(1)}>Eén van de twee · +1</button>
-          <button className="bad" onClick={() => judge(-1)}>
+          <button onClick={() => judge(HOST, 2)}>Artiest én titel · +2</button>
+          <button onClick={() => judge(HOST, 1)}>Eén van de twee · +1</button>
+          <button className="bad" onClick={() => judge(HOST, -1)}>
             Fout · −1
           </button>
         </div>
@@ -356,9 +437,9 @@ export function Quiz({ dest, onClose }: Props) {
     body = (
       <div className="quiz-panel">
         <div className="quiz-kicker">Winnaar</div>
-        <div className="quiz-title">{ranking[0]?.n}</div>
+        <div className="quiz-title">{ranking[0]?.name}</div>
         {scoreList}
-        <button className="quiz-main" onClick={() => setPhase('setup')}>
+        <button className="quiz-main" onClick={() => setPhase('lobby')}>
           Nog een potje
         </button>
       </div>
@@ -371,7 +452,7 @@ export function Quiz({ dest, onClose }: Props) {
         ×
       </button>
       {body}
-      {phase === 'setup' && (
+      {phase === 'lobby' && (
         <div className="quiz-foot">
           <button className="quiz-main" disabled={!playlist} onClick={() => void start()}>
             Start quiz
