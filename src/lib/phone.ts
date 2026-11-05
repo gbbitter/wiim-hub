@@ -85,6 +85,9 @@ class PhonePlayer {
   private index = 0;
   private audio: HTMLAudioElement | null = null;
   private nativeSub: Promise<PluginListenerHandle> | null = null;
+  /** Browser/iPhone: pogingen om na een netwerkdip opnieuw te verbinden. */
+  private webRetries = 0;
+  private webRetryTimer: number | undefined;
 
   constructor() {
     if (isNative) {
@@ -156,6 +159,7 @@ class PhonePlayer {
       this.emit({ active: false, id: null, nowTitle: '', nowArtist: '' });
       return;
     }
+    window.clearTimeout(this.webRetryTimer);
     if (this.audio) {
       this.audio.pause();
       this.audio.removeAttribute('src');
@@ -191,10 +195,29 @@ class PhonePlayer {
     if (!this.audio) {
       const a = new Audio();
       a.preload = 'none';
-      a.addEventListener('playing', () => this.emit({ playing: true, buffering: false, active: true, error: null }));
+      a.addEventListener('playing', () => {
+        this.webRetries = 0;
+        this.emit({ playing: true, buffering: false, active: true, error: null });
+      });
       a.addEventListener('pause', () => this.emit({ playing: false }));
       a.addEventListener('waiting', () => this.emit({ buffering: true }));
-      a.addEventListener('error', () => this.emit({ playing: false, buffering: false, error: 'Stream niet bereikbaar' }));
+      a.addEventListener('error', () => {
+        // Netwerkdip (tunnel, wifi -> 4G): eerst een paar keer opnieuw verbinden met dezelfde stream.
+        if (!a.getAttribute('src')) return;
+        if (this.webRetries < 4) {
+          const wait = [1000, 3000, 6000, 12000][this.webRetries++];
+          this.emit({ buffering: true });
+          window.clearTimeout(this.webRetryTimer);
+          this.webRetryTimer = window.setTimeout(() => {
+            const item = this.items[this.index];
+            if (!item || !this.state.active) return;
+            a.src = item.url;
+            a.play().catch(() => undefined);
+          }, wait);
+          return;
+        }
+        this.emit({ playing: false, buffering: false, error: 'Stream niet bereikbaar' });
+      });
       this.audio = a;
       const ms = navigator.mediaSession;
       if (ms) {
@@ -204,6 +227,8 @@ class PhonePlayer {
         ms.setActionHandler('previoustrack', () => void this.prev());
       }
     }
+    window.clearTimeout(this.webRetryTimer);
+    this.webRetries = 0;
     this.audio.src = item.url;
     this.emit({ id: item.id, active: true, buffering: true, nowTitle: '', nowArtist: '', error: null });
     if (navigator.mediaSession) {

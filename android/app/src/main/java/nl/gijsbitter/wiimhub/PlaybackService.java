@@ -1,13 +1,19 @@
 package nl.gijsbitter.wiimhub;
 
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
@@ -26,6 +32,65 @@ public class PlaybackService extends MediaSessionService {
 
     private MediaSession session;
     private static volatile PlaybackService running;
+
+    /* ---------- Zelf herstellen na een netwerkdip (tunnel, wifi -> 4G, slechte dekking) ---------- */
+
+    /** Na zoveel mislukte pogingen (ca. 45 s met netwerk) geeft de speler het op en meldt hij de fout aan de app. */
+    private static final long[] RETRY_MS = { 1000, 2000, 4000, 8000, 15000, 15000 };
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private int retries = 0;
+    private boolean retryPending = false;
+    private final Runnable retryTask = this::retryNow;
+    private long pausedAt = 0;
+    private ConnectivityManager.NetworkCallback netCallback;
+    /** True als de speler het na herhaald proberen heeft opgegeven; dan mag de app een andere stream zoeken. */
+    static volatile boolean gaveUp = false;
+
+    /** Fouten die meestal tijdelijk zijn: opnieuw verbinden met dezelfde stream. */
+    static boolean isTransient(int code) {
+        switch (code) {
+            case PlaybackException.ERROR_CODE_IO_UNSPECIFIED:
+            case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED:
+            case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT:
+            case PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE:
+            case PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW:
+            case PlaybackException.ERROR_CODE_TIMEOUT:
+            case PlaybackException.ERROR_CODE_REMOTE_ERROR:
+            case PlaybackException.ERROR_CODE_UNSPECIFIED:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private boolean online() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        return cm == null || cm.getActiveNetwork() != null;
+    }
+
+    private void scheduleRetry() {
+        if (retryPending) return;
+        // Zonder netwerk telt een poging niet: wachten tot er weer verbinding is (zie netCallback).
+        if (online() && retries >= RETRY_MS.length) {
+            gaveUp = true;
+            return;
+        }
+        long delay = RETRY_MS[Math.min(retries, RETRY_MS.length - 1)];
+        if (online()) retries++;
+        retryPending = true;
+        handler.postDelayed(retryTask, delay);
+    }
+
+    private void retryNow() {
+        retryPending = false;
+        handler.removeCallbacks(retryTask);
+        if (session == null) return;
+        Player p = session.getPlayer();
+        if (!p.getPlayWhenReady() || p.getMediaItemCount() == 0 || p.getPlaybackState() != Player.STATE_IDLE) return;
+        // Live: opnieuw aansluiten op 'nu', niet op de plek waar het misging.
+        p.seekToDefaultPosition();
+        p.prepare();
+    }
     /** Stream en zender die nu op de telefoon spelen (null als er niets speelt), voor NowPlaying. */
     static volatile String playingUri;
     static volatile String playingStation = "";
@@ -77,6 +142,42 @@ public class PlaybackService extends MediaSessionService {
         player.setRepeatMode(Player.REPEAT_MODE_ALL); // na de laatste zender weer de eerste
         player.addListener(new Player.Listener() {
             @Override
+            public void onPlayerError(PlaybackException error) {
+                if (isTransient(error.errorCode)) scheduleRetry();
+            }
+
+            @Override
+            public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_READY) {
+                    retries = 0;
+                    gaveUp = false;
+                }
+            }
+
+            @Override
+            public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
+                retries = 0;
+                gaveUp = false;
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                if (!playWhenReady) {
+                    pausedAt = System.currentTimeMillis();
+                    return;
+                }
+                // Weer aan na een pauze (ook via de auto of koptelefoon): radio is live, dus
+                // opnieuw aansluiten in plaats van oude buffer of een dichtgevallen verbinding.
+                boolean stale = pausedAt > 0 && System.currentTimeMillis() - pausedAt > 15000;
+                pausedAt = 0;
+                retries = 0;
+                gaveUp = false;
+                if (player.getMediaItemCount() == 0) return;
+                if (stale) player.seekToDefaultPosition();
+                if (stale || player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
+            }
+
+            @Override
             public void onEvents(Player p, Player.Events events) {
                 MediaItem cur = p.getCurrentMediaItem();
                 boolean on = p.getPlayWhenReady() && cur != null && cur.localConfiguration != null;
@@ -94,6 +195,24 @@ public class PlaybackService extends MediaSessionService {
 
         session = new MediaSession.Builder(this, player).setSessionActivity(pi).build();
         running = this;
+
+        // Netwerk terug (uit de tunnel, wifi -> 4G): meteen opnieuw proberen in plaats van te wachten.
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm != null) {
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    handler.post(() -> {
+                        if (retryPending) retryNow();
+                    });
+                }
+            };
+            try {
+                cm.registerDefaultNetworkCallback(netCallback);
+            } catch (Exception e) {
+                netCallback = null;
+            }
+        }
     }
 
     @Nullable
@@ -114,6 +233,15 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         running = null;
+        handler.removeCallbacksAndMessages(null);
+        if (netCallback != null) {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            try {
+                if (cm != null) cm.unregisterNetworkCallback(netCallback);
+            } catch (Exception ignored) {
+            }
+            netCallback = null;
+        }
         playingUri = null;
         if (session != null) {
             session.getPlayer().release();

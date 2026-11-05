@@ -74,12 +74,18 @@ public class PhonePlayerPlugin extends Plugin {
     private final Player.Listener listener = new Player.Listener() {
         @Override
         public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
+            // Speelt weer (bijv. na zelf herstellen): oude fout niet meer melden.
+            if (player.getPlaybackState() == Player.STATE_READY) lastError = null;
             notifyListeners("state", snapshot(player));
         }
 
         @Override
         public void onPlayerError(@NonNull PlaybackException error) {
-            lastError = error.getErrorCodeName();
+            // Tijdelijke netwerkfouten herstelt de speler zelf; pas als dat niet lukt, mag de app
+            // een andere stream van de zender zoeken (anders vervangt een tunnel je favoriete stream).
+            if (!PlaybackService.isTransient(error.errorCode) || PlaybackService.gaveUp) {
+                lastError = error.getErrorCodeName();
+            }
         }
     };
 
@@ -87,7 +93,9 @@ public class PhonePlayerPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("playing", p.isPlaying());
         o.put("playWhenReady", p.getPlayWhenReady());
-        o.put("buffering", p.getPlaybackState() == Player.STATE_BUFFERING);
+        // Ook tijdens zelf opnieuw verbinden (IDLE maar wil spelen) als "laden" tonen.
+        o.put("buffering", p.getPlaybackState() == Player.STATE_BUFFERING
+            || (p.getPlaybackState() == Player.STATE_IDLE && p.getPlayWhenReady() && p.getMediaItemCount() > 0 && !PlaybackService.gaveUp));
         o.put("index", p.getCurrentMediaItemIndex());
         o.put("count", p.getMediaItemCount());
         o.put("volume", p.getVolume());
