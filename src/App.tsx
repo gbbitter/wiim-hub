@@ -11,7 +11,7 @@ import { SpotifyView } from './components/SpotifyView';
 import { findWiims, isNative, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
-import { searchStations, type RadioResult } from './lib/radio';
+import { betterStream, searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
 import * as sp from './lib/spotify';
 import * as upd from './lib/update';
@@ -431,6 +431,46 @@ export function App() {
       if (!alive || !Object.keys(patch).length) return;
       const next = store.stations().map((s) => (s.kind === 'radio' && patch[s.id] ? { ...s, ...patch[s.id] } : s));
       updateStations(next);
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stations.length]);
+
+  /* ---------- Opgeslagen zenders naar een betere stream (eens per 30 dagen per zender) ---------- */
+
+  useEffect(() => {
+    let checked: Record<string, number> = {};
+    try {
+      checked = JSON.parse(localStorage.getItem('qualityChecked') ?? '{}');
+    } catch {
+      /* leeg */
+    }
+    const due = stations.filter((s): s is RadioStation => s.kind === 'radio' && Date.now() - (checked[s.id] ?? 0) > 30 * 86_400_000);
+    if (!due.length) return;
+    let alive = true;
+    (async () => {
+      const better: Record<string, string> = {};
+      for (const s of due) {
+        if (!alive) return;
+        try {
+          const b = await betterStream(s);
+          if (b) better[s.id] = b.url;
+          checked[s.id] = Date.now();
+        } catch {
+          /* database even weg: volgende keer */
+        }
+      }
+      try {
+        localStorage.setItem('qualityChecked', JSON.stringify(checked));
+      } catch {
+        /* negeren */
+      }
+      if (!alive || !Object.keys(better).length) return;
+      updateStations(store.stations().map((s) => (s.kind === 'radio' && better[s.id] ? { ...s, url: better[s.id] } : s)));
+      const names = stations.filter((s) => better[s.id]).map((s) => s.name);
+      say(`Betere stream gevonden voor ${names.join(', ')}`);
     })();
     return () => {
       alive = false;

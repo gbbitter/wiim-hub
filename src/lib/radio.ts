@@ -155,6 +155,33 @@ export async function searchStations(q: string, opts: { all?: boolean } = {}): P
   return [...extra, ...bestPerStation(list.filter((r) => !known.has(stationKey(r.name))))];
 }
 
+const baseDomain = (u: string) => {
+  try {
+    return new URL(u).hostname.split('.').slice(-2).join('.');
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Een betere stream van precies deze zender: zelfde naam, zelfde land, zelfde omroep-server
+ * (domein), en een duidelijk hogere bitrate dan de stream die nu is opgeslagen. Null als er geen is.
+ */
+export async function betterStream(st: { name: string; url: string }): Promise<RadioResult | null> {
+  const norm = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase();
+  const all = await searchStations(st.name, { all: true });
+  const cur = all.find((r) => norm(r.url) === norm(st.url));
+  if (!cur || !cur.bitrate) return null; // huidige kwaliteit onbekend: niet gokken
+  const key = stationKey(cur.name);
+  const dom = baseDomain(st.url);
+  const best = all
+    .filter((r) => r !== cur && stationKey(r.name) === key && r.country === cur.country && baseDomain(r.url) === dom && !/\/uk\//i.test(r.url))
+    // Adressen van één losse server (12345.live.streamtheworld.com) verlopen; die niet vastzetten.
+    .filter((r) => r.bitrate >= cur.bitrate + 32 && r.bitrate <= 512 && !/\/\/\d+\.live\./.test(r.url))
+    .sort((a, b) => b.bitrate - a.bitrate)[0];
+  return best ?? null;
+}
+
 /** Een korte, leesbare kwaliteitsaanduiding: "MP3 · 192 kbps". */
 export function qualityLabel(r: Pick<RadioResult, 'codec' | 'bitrate'>) {
   return [r.codec || null, r.bitrate ? `${r.bitrate} kbps` : null].filter(Boolean).join(' · ');
