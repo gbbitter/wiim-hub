@@ -287,8 +287,12 @@ public class WiimRemoteService extends MediaSessionService {
 
         @Override
         protected State getState() {
-            DeviceInfo device = new DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
-                .setMinVolume(0).setMaxVolume(100).build();
+            // Alleen 'op afstand' als de WiiM echt iets doet. Android verbergt de speler van een app
+            // met een sessie op afstand en een lokale sessie de lokale (zoals bij casten): dan zou
+            // de telefoonspeler onzichtbaar worden zolang deze dienst draait.
+            DeviceInfo device = active()
+                ? new DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMinVolume(0).setMaxVolume(100).build()
+                : DeviceInfo.UNKNOWN;
             State.Builder b = new State.Builder()
                 .setDeviceInfo(device)
                 .setDeviceVolume(volume)
