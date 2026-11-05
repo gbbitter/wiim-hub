@@ -110,6 +110,39 @@ public class PhonePlayerPlugin extends Plugin {
         return o;
     }
 
+    static final String PREFS = "phonePlayer";
+
+    static List<MediaItem> buildItems(org.json.JSONArray items) throws Exception {
+        List<MediaItem> list = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.getJSONObject(i);
+            String name = it.optString("title", "Radio");
+            MediaMetadata.Builder md = new MediaMetadata.Builder()
+                .setTitle(name)
+                .setArtist(name)
+                .setStation(name)
+                .setIsPlayable(true);
+            String art = it.optString("artwork", "");
+            if (!art.isEmpty()) md.setArtworkUri(Uri.parse(art));
+            list.add(new MediaItem.Builder()
+                .setMediaId(it.getString("id"))
+                .setUri(it.getString("url"))
+                .setMediaMetadata(md.build())
+                .build());
+        }
+        return list;
+    }
+
+    /** De laatst gespeelde zenderlijst (voor hervatten zonder app); leeg als er niets is. */
+    static List<MediaItem> savedItems(android.content.Context ctx) {
+        try {
+            String raw = ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString("items", null);
+            return raw == null ? new ArrayList<>() : buildItems(new org.json.JSONArray(raw));
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
     @PluginMethod
     public void load(PluginCall call) {
         JSArray items = call.getArray("items");
@@ -118,28 +151,18 @@ public class PhonePlayerPlugin extends Plugin {
             call.reject("Geen zenders opgegeven");
             return;
         }
-        List<MediaItem> list = new ArrayList<>();
+        List<MediaItem> list;
         try {
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject it = items.getJSONObject(i);
-                String name = it.optString("title", "Radio");
-                MediaMetadata.Builder md = new MediaMetadata.Builder()
-                    .setTitle(name)
-                    .setArtist(name)
-                    .setStation(name)
-                    .setIsPlayable(true);
-                String art = it.optString("artwork", "");
-                if (!art.isEmpty()) md.setArtworkUri(Uri.parse(art));
-                list.add(new MediaItem.Builder()
-                    .setMediaId(it.getString("id"))
-                    .setUri(it.getString("url"))
-                    .setMediaMetadata(md.build())
-                    .build());
-            }
+            list = buildItems(items);
         } catch (Exception e) {
             call.reject("Ongeldige zenderlijst: " + e.getMessage());
             return;
         }
+        // Onthouden, zodat 'play' van de auto de laatste zender weer aanzet als de app dicht is.
+        getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+            .putString("items", items.toString())
+            .putInt("index", Math.max(0, Math.min(index, list.size() - 1)))
+            .apply();
         AudioRoute.reset(getContext());
         withController(call, c -> {
             lastError = null;

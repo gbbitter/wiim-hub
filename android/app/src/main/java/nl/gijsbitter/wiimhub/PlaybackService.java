@@ -22,6 +22,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import java.util.List;
+
 /**
  * Speelt radio af op de telefoon zelf, ook met het scherm uit.
  *
@@ -158,6 +163,11 @@ public class PlaybackService extends MediaSessionService {
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 retries = 0;
                 gaveUp = false;
+                // Zender (ook via het stuur gewisseld) onthouden voor hervatten.
+                if (item != null) {
+                    getSharedPreferences(PhonePlayerPlugin.PREFS, MODE_PRIVATE).edit()
+                        .putInt("index", player.getCurrentMediaItemIndex()).apply();
+                }
             }
 
             @Override
@@ -193,7 +203,24 @@ public class PlaybackService extends MediaSessionService {
         PendingIntent pi = PendingIntent.getActivity(
             this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        session = new MediaSession.Builder(this, player).setSessionActivity(pi).build();
+        session = new MediaSession.Builder(this, player)
+            .setSessionActivity(pi)
+            .setCallback(new MediaSession.Callback() {
+                // 'Play' van de auto of koptelefoon (of de hervat-kaart van Android) terwijl er
+                // niets klaarstaat: de laatste zenderlijst en zender weer laden.
+                @Override
+                public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
+                        MediaSession mediaSession, MediaSession.ControllerInfo controller) {
+                    List<MediaItem> items = PhonePlayerPlugin.savedItems(PlaybackService.this);
+                    if (items.isEmpty()) {
+                        return Futures.immediateFailedFuture(new UnsupportedOperationException("Nog geen zender gespeeld"));
+                    }
+                    int idx = getSharedPreferences(PhonePlayerPlugin.PREFS, MODE_PRIVATE).getInt("index", 0);
+                    idx = Math.max(0, Math.min(idx, items.size() - 1));
+                    return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(items, idx, C.TIME_UNSET));
+                }
+            })
+            .build();
         running = this;
 
         // Netwerk terug (uit de tunnel, wifi -> 4G): meteen opnieuw proberen in plaats van te wachten.
