@@ -140,7 +140,7 @@ export function Buzzer({ code }: { code: string }) {
         </div>
         <button
           className={`quiz-bigbuzz${isOut ? ' out' : ''}`}
-          style={{ background: color }}
+          style={live.cvar(color)}
           disabled={isOut}
           onPointerDown={() => {
             send('buzz', {});
@@ -156,7 +156,7 @@ export function Buzzer({ code }: { code: string }) {
     const mine = st.buzzer === id;
     body = (
       <div className="quiz-panel">
-        <div className="quiz-bigbuzz on" style={{ background: buzzerP?.color }}>
+        <div className="quiz-bigbuzz on" style={live.cvar(buzzerP?.color)}>
           <span>{mine ? 'Jij!' : buzzerP?.name}</span>
           <small>{mine ? `Zeg hardop artiest en titel · ${st.ansLeft}` : `zegt het hardop… ${st.ansLeft}`}</small>
         </div>

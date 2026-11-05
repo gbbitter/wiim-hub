@@ -1,4 +1,5 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
+import type { CSSProperties } from 'react';
 
 /*
  * Realtime voor de muziekquiz: buzzers op ieders eigen telefoon.
@@ -54,3 +55,6 @@ export interface LiveState {
 }
 
 export const COLORS = ['#ff5b1f', '#3fa7ff', '#5bd16b', '#ffb23f', '#c77dff', '#ff6fa5', '#4fc3c0', '#e0e0e0'];
+
+/** Kleur van een buzzerknop als CSS-variabele (--c). */
+export const cvar = (c?: string) => ({ '--c': c ?? '#ffb23f' }) as CSSProperties;

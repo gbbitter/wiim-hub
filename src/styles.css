@@ -2948,11 +2948,83 @@ body {
 .quiz-code { font-size: 38px; font-weight: 800; letter-spacing: 4px; }
 .quiz-status { display: flex; justify-content: space-between; font-weight: 700; color: #c4c8d4; }
 .quiz-bigbuzz {
-  width: 100%; min-height: 52vh; border: 0; border-radius: 28px; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 8px; color: #12141c !important; font-size: 56px; font-weight: 800; touch-action: manipulation;
-  user-select: none; -webkit-user-select: none;
+  --c: #ffb23f;
+  --c-lo: color-mix(in srgb, var(--c) 62%, #000);
+  --c-hi: color-mix(in srgb, var(--c) 55%, #fff);
+  position: relative;
+  isolation: isolate;
+  width: min(76vw, 46vh, 340px);
+  aspect-ratio: 1;
+  margin: 34px auto 30px;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #fff !important;
+  font-size: clamp(44px, 14vw, 72px);
+  font-weight: 900;
+  letter-spacing: 4px;
+  text-shadow: 0 3px 0 var(--c-lo), 0 6px 14px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(circle at 34% 28%, var(--c-hi) 0, var(--c) 42%, var(--c-lo) 100%);
+  box-shadow:
+    0 14px 0 var(--c-lo),
+    0 26px 34px rgba(0, 0, 0, 0.55),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.28),
+    inset 0 8px 14px rgba(255, 255, 255, 0.4);
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.2s;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
-.quiz-bigbuzz small { font-size: 20px; font-weight: 600; }
-.quiz-bigbuzz.out { opacity: .25; font-size: 26px; }
-.quiz-bigbuzz.on { box-shadow: inset 0 0 0 8px #fff; font-size: 40px; }
+/* Metalen rand om de knop. */
+.quiz-bigbuzz::before {
+  content: '';
+  position: absolute;
+  inset: -18px -18px -32px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #3a3f4f, #14161e 70%);
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.15), 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+/* Gloed die rustig pulseert zolang je mag buzzen. */
+.quiz-bigbuzz::after {
+  content: '';
+  position: absolute;
+  inset: -34px -34px -48px;
+  z-index: -2;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, transparent) 0, transparent 68%);
+  animation: quizGlow 1.6s ease-in-out infinite;
+}
+@keyframes quizGlow {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+.quiz-bigbuzz:active:not(:disabled) {
+  transform: translateY(11px);
+  box-shadow:
+    0 3px 0 var(--c-lo),
+    0 8px 14px rgba(0, 0, 0, 0.5),
+    inset 0 -6px 16px rgba(0, 0, 0, 0.3),
+    inset 0 8px 14px rgba(255, 255, 255, 0.3);
+}
+.quiz-bigbuzz small { font-size: 18px; font-weight: 700; letter-spacing: 0.5px; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); }
+.quiz-bigbuzz.out { filter: grayscale(1) brightness(0.55); font-size: 22px; letter-spacing: 0.5px; }
+.quiz-bigbuzz.out::after { animation: none; opacity: 0; }
+/* Iemand heeft gebuzzd: knop ingedrukt, felle ring. */
+.quiz-bigbuzz.on {
+  font-size: clamp(30px, 9vw, 44px);
+  letter-spacing: 1px;
+  transform: translateY(11px);
+  box-shadow:
+    0 3px 0 var(--c-lo),
+    0 0 0 6px #fff,
+    0 0 40px 10px color-mix(in srgb, var(--c) 70%, transparent),
+    inset 0 -6px 16px rgba(0, 0, 0, 0.3);
+}
+.quiz-bigbuzz.on::after { animation-duration: 0.5s; }
 .quiz-scores li.me { box-shadow: inset 0 0 0 2px #ffb23f; }

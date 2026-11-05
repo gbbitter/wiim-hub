@@ -386,14 +386,14 @@ export function Quiz({ dest, onClose }: Props) {
         {phase === 'listen' ? (
           <button
             className={`quiz-bigbuzz${iAmOut ? ' out' : ''}`}
-            style={{ background: me.color }}
+            style={live.cvar(me.color)}
             onPointerDown={() => buzz(HOST)}
             disabled={iAmOut}
           >
             {iAmOut ? 'Deze ronde klaar' : 'BUZZ'}
           </button>
         ) : (
-          <div className="quiz-bigbuzz on" style={{ background: players.find((p) => p.id === buzzer)?.color }}>
+          <div className="quiz-bigbuzz on" style={live.cvar(players.find((p) => p.id === buzzer)?.color)}>
             <span>{nameOf(buzzer)}</span>
             <small>zegt het hardop… {ansLeft}</small>
           </div>
