@@ -307,10 +307,16 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radioUrl, rawStatus.playing]);
-  const status: WiimStatus = useMemo(
-    () => (icy && icy.url === radioUrl ? { ...rawStatus, title: icy.title, artist: icy.artist } : rawStatus),
-    [rawStatus, icy, radioUrl],
-  );
+  const status: WiimStatus = useMemo(() => {
+    if (icy && icy.url === radioUrl) return { ...rawStatus, title: icy.title, artist: icy.artist };
+    if (rawStatus.source !== 'radio' || !rawStatus.title) return rawStatus;
+    // Wat de WiiM of speler zelf meldt: 'Artiest - Titel' in één veld splitsen, en zendernaam,
+    // programma of reclame niet als nummer tonen (dan staat de zendernaam er al).
+    const name = radioNow?.name ?? '';
+    const now = rawStatus.artist ? { title: rawStatus.title, artist: rawStatus.artist } : splitStreamTitle(rawStatus.title, name);
+    if (!now.title || isStationText(now, [name])) return { ...rawStatus, title: '', artist: '' };
+    return { ...rawStatus, ...now };
+  }, [rawStatus, icy, radioUrl, radioNow?.name]);
 
   // Ook in de Android-melding, op het vergrendelscherm en in de auto laten zien.
   const nativeTitle = icy && icy.url === radioUrl ? icy.title : '';

@@ -149,8 +149,11 @@ export function onAirApi(name: string, url: string): { type: ApiType; url: strin
   const svc = url.match(/\/(bbc_[a-z0-9_]+)\//i)?.[1]?.toLowerCase();
   if (svc) return { type: 'bbc', url: bbcUrl(svc), key: svc };
   if (isNpo2(name, url)) return { type: 'npo2', url: NPO2_URL, key: '' };
-  if (/ntslive/i.test(url) || /^nts\b/i.test(name.trim())) {
-    const ch = /stream2|\b2\b/i.test(url) || /\bnts\s*2\b/i.test(name) ? '2' : '1';
+  // NTS: de live kanalen 1 en 2 (ook via radiomast). Mixtapes hebben geen 'nu'-informatie: niets tonen
+  // in plaats van de show van kanaal 1.
+  const ntsUrl = /ntslive|radiomast\.io\/nts/i.test(url);
+  if ((ntsUrl || /\bnts\b/i.test(name)) && !/mixtape/i.test(url) && !/\|\s*nts/i.test(name)) {
+    const ch = /stream2|nts2\b/i.test(url) || /\bnts\s*(radio\s*)?2\b/i.test(name) ? '2' : '1';
     return { type: 'nts', url: `https://www.nts.live/api/v2/live#${ch}`, key: ch }; // #kanaal voor de Android-app
   }
   return null;
