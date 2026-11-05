@@ -161,9 +161,9 @@ final class NowPlaying {
                     String ch = url.contains("#") ? url.substring(url.indexOf('#') + 1) : "1";
                     JSONArray res = j.getJSONArray("results");
                     for (int i = 0; i < res.length(); i++) {
-                        JSONObject r = res.getJSONObject(i);
-                        if (!ch.equals(r.optString("channel_name"))) continue;
-                        JSONObject now = r.optJSONObject("now");
+                        JSONObject chan = res.getJSONObject(i);
+                        if (!ch.equals(chan.optString("channel_name"))) continue;
+                        JSONObject now = chan.optJSONObject("now");
                         if (now == null) return null;
                         JSONObject emb = now.optJSONObject("embeds");
                         JSONObject det = emb == null ? null : emb.optJSONObject("details");
