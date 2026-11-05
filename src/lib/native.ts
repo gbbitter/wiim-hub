@@ -11,12 +11,23 @@ interface WiimHttpPlugin {
   icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
   webGet(options: { url: string }): Promise<{ status: number; body: string }>;
   findWiim(): Promise<{ devices: { host: string; name: string }[] }>;
+  titleLag(options: { url: string; viaApi: boolean }): Promise<{ ms: number }>;
   setNowPlaying(options: { title: string; artist: string; station: string; url?: string; apiType?: string; apiUrl?: string }): Promise<void>;
 }
 
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
 
 export const isNative = Capacitor.isNativePlatform();
+
+/** Vertraging voor een opgehaalde titel volgens de Android-app (meet hoeveel de speler achterloopt); null als onbekend. */
+export async function nativeTitleLag(url: string, viaApi: boolean): Promise<number | null> {
+  if (!isNative) return null;
+  try {
+    return (await WiimHttp.titleLag({ url, viaApi })).ms;
+  } catch {
+    return null; // oudere APK
+  }
+}
 
 export async function lanGet(url: string, timeoutMs = 4000): Promise<string> {
   if (isNative) {

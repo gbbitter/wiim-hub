@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 23;
+    public static final int NATIVE_API = 24;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -58,6 +58,14 @@ public class WiimHttpPlugin extends Plugin {
             NowPlaying.setSource(getContext(), call.getString("url", ""), call.getString("apiType", ""), call.getString("apiUrl", ""));
         }
         call.resolve();
+    }
+
+    /** Hoe lang een opgehaalde titel moet wachten tot het nummer echt klinkt (zelfde regels als de melding). */
+    @PluginMethod
+    public void titleLag(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("ms", NowPlaying.lagMs(call.getString("url", ""), Boolean.TRUE.equals(call.getBoolean("viaApi", false))));
+        call.resolve(ret);
     }
 
     @PluginMethod

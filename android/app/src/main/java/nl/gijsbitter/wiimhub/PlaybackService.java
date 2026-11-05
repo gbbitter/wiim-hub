@@ -101,6 +101,9 @@ public class PlaybackService extends MediaSessionService {
     static volatile String playingStation = "";
     /** Sinds wanneer de huidige stream speelt (ms); vlak na de start loopt een opgehaalde titel niet voor. */
     static volatile long playSince = 0;
+    private static volatile long playSincePos = 0;
+    /** Hoeveel de telefoon achterloopt op 'live' door haperingen sinds de start (ms), gemeten. */
+    static volatile long driftMs = 0;
     /**
      * Laatste 'StreamTitle' uit de stream zelf, op het moment dat dat stuk klinkt (Media3 levert
      * ICY-metadata op het afspeelmoment). Loopt dus gelijk met de muziek. Null als de stream niets meldt.
@@ -114,6 +117,16 @@ public class PlaybackService extends MediaSessionService {
             if (session == null) return;
             Player p = session.getPlayer();
             aheadMs = Math.max(0, p.getBufferedPosition() - p.getCurrentPosition());
+            // Klok sinds de start min wat er werkelijk is afgespeeld = opgelopen achterstand (haperingen).
+            if (playingUri != null && playSince > 0) {
+                long played = p.getCurrentPosition() - playSincePos;
+                if (played < 0) {
+                    playSince = System.currentTimeMillis();
+                    playSincePos = p.getCurrentPosition();
+                } else if (played > 0) {
+                    driftMs = Math.max(0, Math.min(120_000, System.currentTimeMillis() - playSince - played));
+                }
+            }
             handler.postDelayed(this, 5000);
         }
     };
@@ -226,7 +239,11 @@ public class PlaybackService extends MediaSessionService {
                 playingUri = on ? cur.localConfiguration.uri.toString() : null;
                 // Telefoon start of stopt: WiiM-melding verbergen of terugzetten.
                 if ((was == null) != (playingUri == null)) WiimRemoteService.refreshSoon();
-                if (playingUri != null && !playingUri.equals(was)) playSince = System.currentTimeMillis();
+                if (playingUri != null && !playingUri.equals(was)) {
+                    playSince = System.currentTimeMillis();
+                    playSincePos = p.getCurrentPosition();
+                    driftMs = 0;
+                }
                 CharSequence st = cur == null ? null
                     : cur.mediaMetadata.station != null ? cur.mediaMetadata.station : cur.mediaMetadata.title;
                 playingStation = st == null ? "" : st.toString();

@@ -8,7 +8,7 @@ import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
-import { findWiims, isNative, setNativeNowPlaying, streamTitle } from './lib/native';
+import { findWiims, isNative, nativeTitleLag, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { betterStream, searchStations, type RadioResult } from './lib/radio';
@@ -325,7 +325,8 @@ export function App() {
       // voor op wat je hoort (de speler buffert, de omroep meldt het nummer bij de start in de studio).
       if (shown === null && Date.now() - playStartedAt.current < 25_000) return show(now, key);
       pending = key;
-      const lag = titleLagMs(radioUrl, viaApi, onPhone ? await phone.latencyMs() : null);
+      const lag =
+        (await nativeTitleLag(radioUrl, viaApi)) ?? titleLagMs(radioUrl, viaApi, onPhone ? await phone.latencyMs() : null);
       window.clearTimeout(timer);
       const fixed = now;
       timer = window.setTimeout(() => !stop && pending === key && show(fixed, key), lag);

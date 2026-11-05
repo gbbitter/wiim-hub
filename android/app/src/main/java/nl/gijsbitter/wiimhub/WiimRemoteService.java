@@ -104,6 +104,13 @@ public class WiimRemoteService extends MediaSessionService {
     static volatile boolean radioPlaying = false;
     /** Sinds wanneer de WiiM radio speelt (ms), zie NowPlaying. */
     static volatile long radioSince = 0;
+    /**
+     * Hoeveel de WiiM achterloopt op 'live' (ms), gemeten: klok sinds de start min de
+     * afgespeelde tijd (curpos). Loopt op bij haperingen of hervatten na pauze. 0 als de WiiM
+     * voor radio geen oplopende positie meldt.
+     */
+    static volatile long driftMs = 0;
+    private static long driftWall = 0, driftPos = -1;
 
     /** NowPlaying heeft een nieuw nummer: meteen in de melding zetten. */
     static void refreshSoon() {
@@ -428,6 +435,20 @@ public class WiimRemoteService extends MediaSessionService {
             }
             boolean radioNow = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
             if (radioNow && !radioPlaying) radioSince = System.currentTimeMillis();
+            if (radioNow) {
+                long nowMs = System.currentTimeMillis();
+                // Nieuwe stream (positie terug of net begonnen): opnieuw meten vanaf hier.
+                if (driftPos < 0 || posMs < driftPos || (!radioPlaying && posMs < 10_000)) {
+                    driftWall = nowMs;
+                    driftPos = posMs;
+                    driftMs = 0;
+                } else if (posMs > driftPos) {
+                    driftMs = Math.max(0, Math.min(120_000, (nowMs - driftWall) - (posMs - driftPos)));
+                }
+            } else if (!online || "0".equals(mode)) {
+                driftPos = -1;
+                driftMs = 0;
+            }
             radioPlaying = radioNow;
             invalidateState();
             // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.

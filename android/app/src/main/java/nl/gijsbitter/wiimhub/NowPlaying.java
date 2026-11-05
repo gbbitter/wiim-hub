@@ -194,9 +194,12 @@ final class NowPlaying {
      * Zelfde regels als titleLagMs in App.tsx.
      */
     static long lagMs(String url, boolean fromApi) {
-        long base = PlaybackService.playingUri != null ? PlaybackService.aheadMs : 8000; // WiiM buffert ook
+        // Buffer van de speler plus gemeten achterstand door haperingen/pauzes (zie driftMs).
+        long base = PlaybackService.playingUri != null
+            ? Math.max(PlaybackService.aheadMs, PlaybackService.driftMs)
+            : 8000 + WiimRemoteService.driftMs; // WiiM buffert ook
         boolean hls = url.toLowerCase().contains(".m3u8");
-        return Math.min(60000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
+        return Math.min(150_000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
     }
 
     /** {titel, artiest} uit de API van de omroep; null als die niets weet. */
