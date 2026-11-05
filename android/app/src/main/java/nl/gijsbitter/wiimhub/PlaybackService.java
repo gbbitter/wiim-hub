@@ -220,7 +220,10 @@ public class PlaybackService extends MediaSessionService {
             public void onEvents(Player p, Player.Events events) {
                 MediaItem cur = p.getCurrentMediaItem();
                 boolean on = p.getPlayWhenReady() && cur != null && cur.localConfiguration != null;
+                String was = playingUri;
                 playingUri = on ? cur.localConfiguration.uri.toString() : null;
+                // Telefoon start of stopt: WiiM-melding verbergen of terugzetten.
+                if ((was == null) != (playingUri == null)) WiimRemoteService.refreshSoon();
                 CharSequence st = cur == null ? null
                     : cur.mediaMetadata.station != null ? cur.mediaMetadata.station : cur.mediaMetadata.title;
                 playingStation = st == null ? "" : st.toString();
@@ -300,6 +303,7 @@ public class PlaybackService extends MediaSessionService {
             netCallback = null;
         }
         playingUri = null;
+        WiimRemoteService.refreshSoon();
         if (session != null) {
             session.getPlayer().release();
             session.release();

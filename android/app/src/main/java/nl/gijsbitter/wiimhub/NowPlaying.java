@@ -50,10 +50,38 @@ final class NowPlaying {
     private static volatile String apiUrl = "";
     private static ScheduledExecutorService poller;
 
-    static synchronized void setSource(String url, String type, String api) {
-        streamUrl = url == null ? "" : url;
-        apiType = type == null ? "" : type;
-        apiUrl = api == null ? "" : api;
+    private static final String PREFS = "nowPlaying";
+
+    static synchronized void setSource(android.content.Context ctx, String url, String type, String api) {
+        String u = url == null ? "" : url, t = type == null ? "" : type, a = api == null ? "" : api;
+        boolean changed = !u.equals(streamUrl) || !t.equals(apiType) || !a.equals(apiUrl);
+        streamUrl = u;
+        apiType = t;
+        apiUrl = a;
+        // Bewaren: na een herstart van de app (of telefoon) weet de melding zo nog welke zender het was.
+        if (changed && ctx != null && !u.isEmpty()) {
+            ctx.getApplicationContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+                .putString("url", u).putString("apiType", t).putString("apiUrl", a).putString("station", station).apply();
+        }
+        startPoller();
+    }
+
+    /** Laatst bekende bron terugzetten als de dienst start zonder dat de app open is geweest. */
+    static synchronized void restore(android.content.Context ctx) {
+        if (!streamUrl.isEmpty()) {
+            startPoller();
+            return;
+        }
+        android.content.SharedPreferences p =
+            ctx.getApplicationContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        streamUrl = p.getString("url", "");
+        apiType = p.getString("apiType", "");
+        apiUrl = p.getString("apiUrl", "");
+        if (station.isEmpty()) station = p.getString("station", "");
+        startPoller();
+    }
+
+    private static void startPoller() {
         if (poller == null && !streamUrl.isEmpty()) {
             poller = Executors.newSingleThreadScheduledExecutor();
             poller.scheduleWithFixedDelay(NowPlaying::tick, 10, 10, TimeUnit.SECONDS);

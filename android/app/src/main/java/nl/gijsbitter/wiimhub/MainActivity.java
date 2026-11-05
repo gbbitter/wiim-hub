@@ -18,6 +18,8 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         AudioRoute.reset(this);
+        // Melding voor de WiiM klaarzetten, ook als thuis nog niets speelt.
+        WiimRemoteService.ensure(this);
     }
 
     @Override

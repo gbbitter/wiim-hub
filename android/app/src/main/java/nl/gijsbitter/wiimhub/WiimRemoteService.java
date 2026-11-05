@@ -4,6 +4,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -16,6 +17,9 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.common.SimpleBasePlayer;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.DefaultMediaNotificationProvider;
+import androidx.media3.session.MediaNotification;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 
@@ -35,7 +39,9 @@ import java.util.concurrent.Executors;
  * Een 'remote' speler: hij speelt zelf niets af, maar leest elke paar seconden de
  * status van de WiiM uit en stuurt play/pauze, vorige/volgende en volume door.
  * De volumeknoppen regelen zo ook met het scherm uit het volume van de WiiM.
- * Blijft werken als de app is weggeveegd, zolang de WiiM speelt.
+ * Blijft altijd draaien (ook als de app is weggeveegd of de WiiM stil staat), zodat de
+ * melding er meteen is als thuis iets gaat spelen, ook zonder de app eerst te openen.
+ * Alleen als de telefoon zelf radio speelt verdwijnt hij, om twee spelers naast elkaar te voorkomen.
  */
 @OptIn(markerClass = UnstableApi.class)
 public class WiimRemoteService extends MediaSessionService {
@@ -51,6 +57,10 @@ public class WiimRemoteService extends MediaSessionService {
 
     /** Start de dienst (of werkt hem bij) vanuit de app. Aanroepen op de hoofdthread. */
     static void start(Context ctx, String newHost, int volume) {
+        if (newHost != null && !newHost.equals(host)) {
+            ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("host", newHost).apply();
+        }
         host = newHost;
         if (running != null) {
             running.player.knownVolume(volume);
@@ -58,6 +68,31 @@ public class WiimRemoteService extends MediaSessionService {
             return;
         }
         ctx.startService(new Intent(ctx, WiimRemoteService.class));
+    }
+
+    private static final String PREFS = "wiim";
+    /** Eigen meldingnummer: de telefoonspeler gebruikt het standaardnummer van Media3. */
+    private static final int NOTIFICATION_ID = 2002;
+
+    /** WiiM-adres van de vorige keer, ook na een herstart. */
+    @Nullable
+    private static String savedHost(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("host", null);
+    }
+
+    /** App komt op de voorgrond: dienst (weer) starten met het bekende adres, ook als de WiiM stil staat. */
+    static void ensure(Context ctx) {
+        if (running != null) {
+            running.player.pollSoon(0);
+            return;
+        }
+        if (host == null) host = savedHost(ctx);
+        if (host == null) return;
+        try {
+            ctx.startService(new Intent(ctx, WiimRemoteService.class));
+        } catch (Exception ignored) {
+            // niet toegestaan vanaf de achtergrond: volgende keer
+        }
     }
 
     static void stop(Context ctx) {
@@ -74,8 +109,11 @@ public class WiimRemoteService extends MediaSessionService {
         });
     }
 
+    /** Speelt er thuis iets (en niet op de telefoon)? Alleen dan regelen de volumeknoppen de WiiM. */
     static boolean isRunning() {
-        return running != null && host != null;
+        WiimRemoteService r = running;
+        return r != null && host != null && r.player.online && !"0".equals(r.player.mode)
+            && !r.player.mode.isEmpty() && PlaybackService.playingUri == null;
     }
 
     /** Volumeknop in de app: 2 stappen per druk. */
@@ -91,6 +129,11 @@ public class WiimRemoteService extends MediaSessionService {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (host == null) host = savedHost(this);
+        NowPlaying.restore(this);
+        setMediaNotificationProvider(new KeepProvider(
+            new DefaultMediaNotificationProvider.Builder(this).setNotificationId(NOTIFICATION_ID).build()));
+        setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER);
         player = new WiimPlayer(Looper.getMainLooper());
         Intent open = new Intent(this, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -109,10 +152,50 @@ public class WiimRemoteService extends MediaSessionService {
         return session;
     }
 
+    /**
+     * Altijd op de voorgrond houden zolang de melding er is, ook bij pauze of als de WiiM stil staat.
+     * Media3 zou de dienst anders na een pauze naar de achtergrond zetten; Android stopt hem dan
+     * en de melding verdwijnt tot de app weer opent.
+     */
+    @Override
+    public void onUpdateNotification(MediaSession session, boolean startInForegroundRequired) {
+        super.onUpdateNotification(session, true);
+    }
+
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
-        // App weggeveegd terwijl de WiiM niet speelt: niets meer te bedienen.
-        if (player == null || !player.playing) stopSelf();
+        // App weggeveegd: blijven draaien, dan is de melding er als thuis iets gaat spelen.
+    }
+
+    /**
+     * Standaardmelding, maar een later geladen hoes gaat via onUpdateNotification (en blijft dus op
+     * de voorgrond) in plaats van via Media3's eigen pad, dat bij pauze de voorgrond loslaat.
+     */
+    private final class KeepProvider implements MediaNotification.Provider {
+        private final MediaNotification.Provider inner;
+
+        KeepProvider(MediaNotification.Provider inner) {
+            this.inner = inner;
+        }
+
+        @Override
+        public MediaNotification createNotification(MediaSession s, ImmutableList<CommandButton> buttons,
+                MediaNotification.ActionFactory factory, Callback callback) {
+            return inner.createNotification(s, buttons, factory,
+                n -> new Handler(Looper.getMainLooper()).post(() -> {
+                    if (running == WiimRemoteService.this) triggerNotificationUpdate();
+                }));
+        }
+
+        @Override
+        public boolean handleCustomCommand(MediaSession s, String action, Bundle extras) {
+            return inner.handleCustomCommand(s, action, extras);
+        }
+
+        @Override
+        public NotificationChannelInfo getNotificationChannelInfo() {
+            return inner.getNotificationChannelInfo();
+        }
     }
 
     @Override
@@ -163,10 +246,29 @@ public class WiimRemoteService extends MediaSessionService {
                 .setDeviceInfo(device)
                 .setDeviceVolume(volume)
                 .setIsDeviceMuted(muted);
-            if (!online || "0".equals(mode) || mode.isEmpty()) {
-                // Niets aan de hand: geen melding tonen.
+            if (PlaybackService.playingUri != null) {
+                // De telefoon speelt zelf radio: die heeft zijn eigen melding.
                 return b.setAvailableCommands(new Commands.Builder().build())
                     .setPlaybackState(Player.STATE_IDLE)
+                    .build();
+            }
+            if (!online || "0".equals(mode) || mode.isEmpty()) {
+                // Thuis staat niets aan (of de WiiM is niet bereikbaar): toch een melding,
+                // zodat de dienst blijft en meteen bijwerkt als er iets gaat spelen.
+                Commands.Builder idle = new Commands.Builder().addAll(
+                    COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA);
+                MediaMetadata md = new MediaMetadata.Builder()
+                    .setTitle(online ? "Niets aan het spelen" : "WiiM niet bereikbaar")
+                    .setArtist("WiiM thuis")
+                    .build();
+                MediaItem item = new MediaItem.Builder().setMediaId("wiim-idle").setMediaMetadata(md).build();
+                return b.setAvailableCommands(idle.build())
+                    .setPlaylist(ImmutableList.of(new MediaItemData.Builder("wiim-idle").setMediaItem(item)
+                        .setDurationUs(C.TIME_UNSET).setIsSeekable(false).build()))
+                    .setCurrentMediaItemIndex(0)
+                    .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+                    .setPlaybackState(Player.STATE_READY)
+                    .setContentPositionMs(PositionSupplier.getConstant(0))
                     .build();
             }
             Commands.Builder cmds = new Commands.Builder().addAll(
@@ -288,7 +390,7 @@ public class WiimRemoteService extends MediaSessionService {
             radioPlaying = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
             invalidateState();
             // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
-            pollSoon(!online ? 15000 : playing ? 3000 : 5000);
+            pollSoon(!online ? 30000 : playing ? 3000 : 5000);
         }
 
         /* ---------- Bediening ---------- */

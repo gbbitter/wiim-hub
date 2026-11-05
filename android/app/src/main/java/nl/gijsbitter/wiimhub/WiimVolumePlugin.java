@@ -43,10 +43,9 @@ public class WiimVolumePlugin extends Plugin {
 
     @PluginMethod
     public void deactivate(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
-            WiimRemoteService.stop(getContext());
-            call.resolve();
-        });
+        // Niet meer stoppen als thuis niets speelt of de WiiM even weg is: de dienst blijft,
+        // zodat de melding er meteen is als er weer iets speelt (ook met de app dicht).
+        call.resolve();
     }
 
     @Override
