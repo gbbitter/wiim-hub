@@ -99,6 +99,17 @@ public class PlaybackService extends MediaSessionService {
     /** Stream en zender die nu op de telefoon spelen (null als er niets speelt), voor NowPlaying. */
     static volatile String playingUri;
     static volatile String playingStation = "";
+    /** Gebufferde audio die nog moet klinken (ms); een titel van de stream/API loopt zoveel voor. */
+    static volatile long aheadMs = 0;
+    private final Runnable measureAhead = new Runnable() {
+        @Override
+        public void run() {
+            if (session == null) return;
+            Player p = session.getPlayer();
+            aheadMs = Math.max(0, p.getBufferedPosition() - p.getCurrentPosition());
+            handler.postDelayed(this, 5000);
+        }
+    };
 
     /** De app weet een nieuwe titel: in de melding en voor de auto zetten (hoofdthread). */
     static void onNowPlaying() {
@@ -203,6 +214,7 @@ public class PlaybackService extends MediaSessionService {
         PendingIntent pi = PendingIntent.getActivity(
             this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        handler.post(measureAhead);
         session = new MediaSession.Builder(this, player)
             .setSessionActivity(pi)
             .setCallback(new MediaSession.Callback() {

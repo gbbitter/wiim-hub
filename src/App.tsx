@@ -170,6 +170,14 @@ export function App() {
 
   /* ---------- Status bijhouden ---------- */
 
+  /**
+   * Hoeveel een nieuwe titel voorloopt op wat je hoort (ms). Zelfde regels als NowPlaying.lagMs (Android).
+   * Telefoon: gemeten buffer; WiiM: ca. 8 s buffer. Omroep-API: +10 s (stream loopt achter op de studio).
+   * HLS (BBC): +20 s (speler zit een paar blokken achter live).
+   */
+  const titleLagMs = (url: string, viaApi: boolean, phoneAheadMs: number | null) =>
+    Math.min(60_000, (phoneAheadMs ?? 8000) + (viaApi ? 10_000 : 0) + (/\.m3u8/i.test(url) ? 20_000 : 0));
+
   const phoneRadioActive = output === 'phone' && phoneSt.active;
 
   const polling = useRef(false);
@@ -286,10 +294,21 @@ export function App() {
   useEffect(() => {
     if (!radioUrl || !rawStatus.playing) return;
     const name = radioNow?.name ?? '';
+    const onPhone = phone.current.active;
     let stop = false;
+    let shown: string | null = null;
+    let pending: string | null = null;
+    let timer: number | undefined;
+    const startedAt = Date.now();
+    const show = (now: { title: string; artist: string }, key: string) => {
+      shown = key;
+      pending = null;
+      setIcy(now.title ? { url: radioUrl, ...now } : null);
+    };
     const tick = async () => {
       // Omroep met eigen API (VRT, Radio BOB!, BBC) eerst; anders/daarna de stream zelf (ICY).
       let now = hasOnAirApi(name, radioUrl) ? await stationOnAir(name, radioUrl) : null;
+      const viaApi = !!now?.title;
       if (!now?.title) {
         const icyNow = await streamTitle(radioUrl);
         now = splitStreamTitle(icyNow?.title, name);
@@ -297,13 +316,23 @@ export function App() {
         if (!now.artist || isStationText(now, [name, icyNow?.name ?? ''])) now = { title: '', artist: '' };
       }
       if (stop) return;
-      setIcy(now.title ? { url: radioUrl, ...now } : null);
+      const key = `${now.artist}\n${now.title}`;
+      if (key === shown || key === pending) return;
+      // Net begonnen: meteen tonen. Daarna loopt een nieuwe titel voor op wat je hoort
+      // (de speler buffert, de omroep-API meldt het nummer bij de start in de studio): even wachten.
+      if (shown === null && Date.now() - startedAt < 25_000) return show(now, key);
+      pending = key;
+      const lag = titleLagMs(radioUrl, viaApi, onPhone ? await phone.latencyMs() : null);
+      window.clearTimeout(timer);
+      const fixed = now;
+      timer = window.setTimeout(() => !stop && pending === key && show(fixed, key), lag);
     };
     void tick();
-    const t = setInterval(() => void tick(), 20_000);
+    const t = setInterval(() => void tick(), 10_000);
     return () => {
       stop = true;
       clearInterval(t);
+      window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radioUrl, rawStatus.playing]);

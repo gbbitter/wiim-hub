@@ -56,7 +56,7 @@ final class NowPlaying {
         apiUrl = api == null ? "" : api;
         if (poller == null && !streamUrl.isEmpty()) {
             poller = Executors.newSingleThreadScheduledExecutor();
-            poller.scheduleWithFixedDelay(NowPlaying::tick, 20, 20, TimeUnit.SECONDS);
+            poller.scheduleWithFixedDelay(NowPlaying::tick, 10, 10, TimeUnit.SECONDS);
         }
     }
 
@@ -80,6 +80,7 @@ final class NowPlaying {
                 return;
             }
             String[] now = api.isEmpty() ? null : fromApi(type, api);
+            boolean viaApi = now != null;
             if (now == null) {
                 String[] icy = WiimHttpPlugin.icyRead(url);
                 if (icy[1] == null) return; // stream meldt niets nieuws: laten staan
@@ -87,14 +88,48 @@ final class NowPlaying {
                 if (now[1].isEmpty() || isStationText(now, name, icy[0])) now = new String[] { "", "" };
             }
             if (now[0].equals(title) && now[1].equals(artist) && name.equals(station)) {
+                pendingKey = null;
                 set(now[0], now[1], name); // alleen vers houden
                 return;
             }
-            set(now[0], now[1], name);
-            WiimRemoteService.refreshSoon();
+            // Andere zender of nog niets getoond: meteen. Anders pas als het nummer echt klinkt.
+            if (!name.equals(station) || title.isEmpty() && artist.isEmpty()) {
+                pendingKey = null;
+                apply(now, name);
+                return;
+            }
+            String key = now[1] + "\n" + now[0];
+            if (key.equals(pendingKey)) return; // staat al klaar
+            pendingKey = key;
+            final String[] fNow = now;
+            final String fName = name;
+            long lag = lagMs(url, viaApi);
+            poller.schedule(() -> {
+                if (key.equals(pendingKey)) {
+                    pendingKey = null;
+                    apply(fNow, fName);
+                }
+            }, lag, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
             // netwerk weg: volgende keer weer
         }
+    }
+
+    private static volatile String pendingKey = null;
+
+    private static void apply(String[] now, String name) {
+        set(now[0], now[1], name);
+        WiimRemoteService.refreshSoon();
+    }
+
+    /**
+     * Hoeveel een titel uit de stream (nieuwe verbinding) of de omroep-API voorloopt op wat je hoort.
+     * Zelfde regels als titleLagMs in App.tsx.
+     */
+    static long lagMs(String url, boolean fromApi) {
+        long base = PlaybackService.playingUri != null ? PlaybackService.aheadMs : 8000; // WiiM buffert ook
+        boolean hls = url.toLowerCase().contains(".m3u8");
+        return Math.min(60000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
     }
 
     /** {titel, artiest} uit de API van de omroep; null als die niets weet. */

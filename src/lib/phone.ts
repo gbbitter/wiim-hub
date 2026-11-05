@@ -52,6 +52,7 @@ interface NativeState {
   artist: string | null;
   station: string | null;
   error: string | null;
+  aheadMs?: number;
 }
 
 interface PhonePlayerPlugin {
@@ -137,6 +138,17 @@ class PhonePlayer {
       return;
     }
     this.webPlay();
+  }
+
+  /** Audio die al binnen is maar nog moet klinken (ms): zoveel loopt een titel van de stream of API voor. */
+  async latencyMs(): Promise<number> {
+    if (isNative) {
+      const s = await Native.getState().catch(() => null);
+      return s?.aheadMs ?? 0;
+    }
+    const a = this.audio;
+    if (!a || !a.buffered.length) return 0;
+    return Math.max(0, (a.buffered.end(a.buffered.length - 1) - a.currentTime) * 1000);
   }
 
   async play() {

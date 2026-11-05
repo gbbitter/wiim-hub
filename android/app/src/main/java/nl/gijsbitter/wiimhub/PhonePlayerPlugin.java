@@ -97,6 +97,8 @@ public class PhonePlayerPlugin extends Plugin {
         o.put("buffering", p.getPlaybackState() == Player.STATE_BUFFERING
             || (p.getPlaybackState() == Player.STATE_IDLE && p.getPlayWhenReady() && p.getMediaItemCount() > 0 && !PlaybackService.gaveUp));
         o.put("index", p.getCurrentMediaItemIndex());
+        // Hoeveel audio er al binnen is maar nog niet klinkt: zoveel loopt een nieuwe titel voor.
+        o.put("aheadMs", Math.max(0, p.getBufferedPosition() - p.getCurrentPosition()));
         o.put("count", p.getMediaItemCount());
         o.put("volume", p.getVolume());
         MediaItem item = p.getCurrentMediaItem();
