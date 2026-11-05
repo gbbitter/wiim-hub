@@ -40,8 +40,9 @@ import java.util.concurrent.Executors;
  * status van de WiiM uit en stuurt play/pauze, vorige/volgende en volume door.
  * De volumeknoppen regelen zo ook met het scherm uit het volume van de WiiM.
  * Blijft altijd draaien (ook als de app is weggeveegd of de WiiM stil staat), zodat de
- * melding er meteen is als thuis iets gaat spelen, ook zonder de app eerst te openen.
- * Alleen als de telefoon zelf radio speelt verdwijnt hij, om twee spelers naast elkaar te voorkomen.
+ * speler er meteen is als thuis iets gaat spelen, ook zonder de app eerst te openen.
+ * Speelt er niets (of speelt de telefoon zelf), dan geen speler maar alleen een stille,
+ * ingeklapte melding 'BitterFM op de achtergrond' (Android eist een melding om te blijven draaien).
  */
 @OptIn(markerClass = UnstableApi.class)
 public class WiimRemoteService extends MediaSessionService {
@@ -112,8 +113,7 @@ public class WiimRemoteService extends MediaSessionService {
     /** Speelt er thuis iets (en niet op de telefoon)? Alleen dan regelen de volumeknoppen de WiiM. */
     static boolean isRunning() {
         WiimRemoteService r = running;
-        return r != null && host != null && r.player.online && !"0".equals(r.player.mode)
-            && !r.player.mode.isEmpty() && PlaybackService.playingUri == null;
+        return r != null && host != null && r.player.active();
     }
 
     /** Volumeknop in de app: 2 stappen per druk. */
@@ -159,7 +159,54 @@ public class WiimRemoteService extends MediaSessionService {
      */
     @Override
     public void onUpdateNotification(MediaSession session, boolean startInForegroundRequired) {
+        if (player != null && !player.active()) {
+            quiet();
+            return;
+        }
         super.onUpdateNotification(session, true);
+        // Stille melding weg zodra de speler hem als voorgrondmelding heeft vervangen.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (player != null && player.active()) {
+                android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+                if (nm != null) nm.cancel(QUIET_ID);
+            }
+        }, 1500);
+    }
+
+    private static final int QUIET_ID = 2003;
+    private static final String QUIET_CHANNEL = "achtergrond";
+
+    /** Op de voorgrond blijven met een stille, ingeklapte melding in plaats van de speler. */
+    private void quiet() {
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        if (nm == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(QUIET_CHANNEL) == null) {
+            android.app.NotificationChannel ch = new android.app.NotificationChannel(
+                QUIET_CHANNEL, "Op de achtergrond", android.app.NotificationManager.IMPORTANCE_MIN);
+            ch.setDescription("Houdt BitterFM klaar om de WiiM-speler te tonen. Mag je uitzetten.");
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        android.app.Notification n = new androidx.core.app.NotificationCompat.Builder(this, QUIET_CHANNEL)
+            .setSmallIcon(androidx.media3.session.R.drawable.media3_notification_small_icon)
+            .setContentTitle("BitterFM")
+            .setContentText("Klaar voor de WiiM")
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setContentIntent(PendingIntent.getActivity(
+                this, 2, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+            .build();
+        try {
+            androidx.core.app.ServiceCompat.startForeground(this, QUIET_ID, n,
+                android.os.Build.VERSION.SDK_INT >= 29 ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0);
+            nm.cancel(NOTIFICATION_ID); // de speler zelf weg
+        } catch (Exception ignored) {
+            // vanaf de achtergrond niet toegestaan: de dienst draait door tot Android hem stopt
+        }
     }
 
     @Override
@@ -246,29 +293,10 @@ public class WiimRemoteService extends MediaSessionService {
                 .setDeviceInfo(device)
                 .setDeviceVolume(volume)
                 .setIsDeviceMuted(muted);
-            if (PlaybackService.playingUri != null) {
-                // De telefoon speelt zelf radio: die heeft zijn eigen melding.
+            if (!active()) {
+                // Thuis staat niets aan of de WiiM is niet bereikbaar: geen speler tonen.
                 return b.setAvailableCommands(new Commands.Builder().build())
                     .setPlaybackState(Player.STATE_IDLE)
-                    .build();
-            }
-            if (!online || "0".equals(mode) || mode.isEmpty()) {
-                // Thuis staat niets aan (of de WiiM is niet bereikbaar): toch een melding,
-                // zodat de dienst blijft en meteen bijwerkt als er iets gaat spelen.
-                Commands.Builder idle = new Commands.Builder().addAll(
-                    COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA);
-                MediaMetadata md = new MediaMetadata.Builder()
-                    .setTitle(online ? "Niets aan het spelen" : "WiiM niet bereikbaar")
-                    .setArtist("WiiM thuis")
-                    .build();
-                MediaItem item = new MediaItem.Builder().setMediaId("wiim-idle").setMediaMetadata(md).build();
-                return b.setAvailableCommands(idle.build())
-                    .setPlaylist(ImmutableList.of(new MediaItemData.Builder("wiim-idle").setMediaItem(item)
-                        .setDurationUs(C.TIME_UNSET).setIsSeekable(false).build()))
-                    .setCurrentMediaItemIndex(0)
-                    .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
-                    .setPlaybackState(Player.STATE_READY)
-                    .setContentPositionMs(PositionSupplier.getConstant(0))
                     .build();
             }
             Commands.Builder cmds = new Commands.Builder().addAll(
@@ -309,6 +337,11 @@ public class WiimRemoteService extends MediaSessionService {
                     ? PositionSupplier.getExtrapolating(posMs, playing ? 1f : 0f)
                     : PositionSupplier.getConstant(0))
                 .build();
+        }
+
+        /** Speelt (of pauzeert) er thuis iets, en niet op de telefoon? Alleen dan een speler tonen. */
+        boolean active() {
+            return online && !"0".equals(mode) && !mode.isEmpty() && PlaybackService.playingUri == null;
         }
 
         private String sourceLabel() {
