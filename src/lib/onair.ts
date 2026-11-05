@@ -98,7 +98,43 @@ async function bbc(service: string): Promise<OnAir | null> {
   return s?.offset?.now_playing && s.titles?.secondary ? { title: s.titles.secondary, artist: s.titles.primary ?? '' } : null;
 }
 
-type ApiType = 'vrt' | 'bob' | 'bbc';
+/* ---------- NPO Radio 2 (stream meldt vaak alleen zender/programma) ---------- */
+
+const NPO2_URL = 'https://www.nporadio2.nl/api/miniplayer/info?channel=npo-radio-2';
+const isNpo2 = (name: string, url: string) => !/vrt/i.test(url) && (/npo\s*radio\s*2|^radio\s*2$/i.test(name.trim()) || /(omroep|npo)[^ ]*radio-?2/i.test(url));
+
+interface NpoInfo {
+  data?: { radioTrackPlays?: { data?: { artist?: string; song?: string; from?: string; until?: string }[] } };
+}
+
+/** Nu in Amsterdam als 'yyyy-MM-dd HH:mm:ss', min een marge (zelfde vorm als from/until van NPO). */
+function amsterdamNow(marginMs: number): string {
+  return new Date(Date.now() - marginMs).toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam', hour12: false });
+}
+
+async function npo2(): Promise<OnAir | null> {
+  const j = await webJson<NpoInfo>(NPO2_URL);
+  const plays = [...(j.data?.radioTrackPlays?.data ?? [])].sort((a, b) => (b.from ?? '').localeCompare(a.from ?? ''));
+  const cur = plays[0];
+  // Afgelopen nummer (praatje of nieuws erna): niets tonen.
+  if (!cur?.song || (cur.until && cur.until < amsterdamNow(90_000))) return null;
+  return { title: cur.song.trim(), artist: (cur.artist ?? '').trim() };
+}
+
+/* ---------- NTS (geen tracklijst live; wel de show die nu loopt) ---------- */
+
+interface NtsLive {
+  results?: { channel_name?: string; now?: { broadcast_title?: string; embeds?: { details?: { name?: string } } } }[];
+}
+
+async function nts(channel: string): Promise<OnAir | null> {
+  const j = await webJson<NtsLive>('https://www.nts.live/api/v2/live');
+  const now = (j.results ?? []).find((r) => r.channel_name === channel)?.now;
+  const show = (now?.embeds?.details?.name || now?.broadcast_title || '').trim();
+  return show ? { title: show, artist: '' } : null;
+}
+
+type ApiType = 'vrt' | 'bob' | 'bbc' | 'npo2' | 'nts';
 
 /** Welke omroep-API bij deze zender hoort, met adres (ook voor de Android-app op de achtergrond). */
 export function onAirApi(name: string, url: string): { type: ApiType; url: string; key: string | number } | null {
@@ -112,6 +148,11 @@ export function onAirApi(name: string, url: string): { type: ApiType; url: strin
   }
   const svc = url.match(/\/(bbc_[a-z0-9_]+)\//i)?.[1]?.toLowerCase();
   if (svc) return { type: 'bbc', url: bbcUrl(svc), key: svc };
+  if (isNpo2(name, url)) return { type: 'npo2', url: NPO2_URL, key: '' };
+  if (/ntslive/i.test(url) || /^nts\b/i.test(name.trim())) {
+    const ch = /stream2|\b2\b/i.test(url) || /\bnts\s*2\b/i.test(name) ? '2' : '1';
+    return { type: 'nts', url: `https://www.nts.live/api/v2/live#${ch}`, key: ch }; // #kanaal voor de Android-app
+  }
   return null;
 }
 
@@ -122,6 +163,8 @@ export async function stationOnAir(name: string, url: string): Promise<OnAir | n
     if (api?.type === 'vrt') return await vrt(api.key as string);
     if (api?.type === 'bob') return await bob(api.key as number);
     if (api?.type === 'bbc') return await bbc(api.key as string);
+    if (api?.type === 'npo2') return await npo2();
+    if (api?.type === 'nts') return await nts(api.key as string);
   } catch {
     /* API niet bereikbaar: dan maar geen titel */
   }
@@ -129,8 +172,7 @@ export async function stationOnAir(name: string, url: string): Promise<OnAir | n
 }
 
 /** Heeft deze zender een eigen API? Dan gaat die voor de stream-titel. */
-export const hasOnAirApi = (name: string, url: string) =>
-  /vrt|radiobob|\/bbc_/i.test(url) || /studio brussel|stubru|\bmnm\b|klara/i.test(name) || BOB_NAME.test(name);
+export const hasOnAirApi = (name: string, url: string) => onAirApi(name, url) !== null;
 
 /** Stream-titel die over de zender gaat (naam, programma, reclame) in plaats van een nummer. */
 export function isStationText(now: OnAir, stationNames: string[]): boolean {

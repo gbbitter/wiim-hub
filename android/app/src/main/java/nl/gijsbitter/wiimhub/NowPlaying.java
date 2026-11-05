@@ -143,12 +143,49 @@ final class NowPlaying {
                     if (pick == null) return null;
                     return new String[] { pick.optString("title").trim(), pick.optString("artist").trim() };
                 }
+                case "npo2": {
+                    JSONArray plays = j.getJSONObject("data").getJSONObject("radioTrackPlays").getJSONArray("data");
+                    JSONObject cur = null;
+                    for (int i = 0; i < plays.length(); i++) {
+                        JSONObject it = plays.getJSONObject(i);
+                        if (cur == null || it.optString("from").compareTo(cur.optString("from")) > 0) cur = it;
+                    }
+                    if (cur == null || cur.optString("song").trim().isEmpty()) return null;
+                    // Afgelopen nummer (praatje of nieuws erna): niets tonen.
+                    String until = cur.optString("until");
+                    if (!until.isEmpty() && until.compareTo(amsterdamNow(90_000)) < 0) return null;
+                    return new String[] { cur.optString("song").trim(), cur.optString("artist").trim() };
+                }
+                case "nts": {
+                    // Geen tracklijst live; wel de show die nu loopt. Kanaal staat achter '#'.
+                    String ch = url.contains("#") ? url.substring(url.indexOf('#') + 1) : "1";
+                    JSONArray res = j.getJSONArray("results");
+                    for (int i = 0; i < res.length(); i++) {
+                        JSONObject r = res.getJSONObject(i);
+                        if (!ch.equals(r.optString("channel_name"))) continue;
+                        JSONObject now = r.optJSONObject("now");
+                        if (now == null) return null;
+                        JSONObject emb = now.optJSONObject("embeds");
+                        JSONObject det = emb == null ? null : emb.optJSONObject("details");
+                        String show = det == null ? "" : det.optString("name").trim();
+                        if (show.isEmpty()) show = now.optString("broadcast_title").trim();
+                        return show.isEmpty() ? null : new String[] { show, "" };
+                    }
+                    return null;
+                }
                 default:
                     return null;
             }
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Nu in Amsterdam als 'yyyy-MM-dd HH:mm:ss', min een marge (zelfde vorm als NPO's from/until). */
+    private static String amsterdamNow(long marginMs) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Europe/Amsterdam"));
+        return f.format(new java.util.Date(System.currentTimeMillis() - marginMs));
     }
 
     private static long parseTime(String iso) {
