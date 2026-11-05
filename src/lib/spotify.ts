@@ -413,6 +413,8 @@ export interface Detail {
   albums?: Item[];
   /** Spotify geeft de nummers van playlists van anderen niet meer vrij. */
   tracksHidden?: boolean;
+  /** Eigen playlist: nummers mogen eruit. */
+  editable?: boolean;
 }
 
 const totalMinutes = (items: Item[]) => Math.round(items.reduce((s, t) => s + (t.durationMs ?? 0), 0) / 60000);
@@ -474,8 +476,29 @@ export async function playlist(id: string): Promise<Detail> {
     head,
     tracks,
     tracksHidden: hidden,
+    editable: !!p.owner?.id && p.owner.id === (await myId().catch(() => '')),
     meta: tracks.length ? `${tracks.length} nummers, ${totalMinutes(tracks)} min` : desc || undefined,
   };
+}
+
+let meId: Promise<string> | null = null;
+function myId(): Promise<string> {
+  meId ??= api<Raw>('/me').then((m) => m.id as string);
+  meId.catch(() => (meId = null));
+  return meId;
+}
+
+/** Eén nummer uit een eigen playlist halen (alle keren dat het erin staat). */
+export async function removeFromPlaylist(playlistId: string, uri: string) {
+  const del = (key: 'items' | 'tracks') =>
+    api(`/playlists/${playlistId}/items`, { method: 'DELETE', body: JSON.stringify({ [key]: [{ uri }] }) });
+  try {
+    await del('items');
+  } catch (e) {
+    // Oudere vorm van het verzoek als Spotify 'items' (nog) niet kent.
+    if ((e as { status?: number }).status === 400) await del('tracks');
+    else throw e;
+  }
 }
 
 export async function show(id: string): Promise<Detail> {

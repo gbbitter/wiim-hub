@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Item } from '../lib/spotify';
 import { Marquee } from './Marquee';
 import type { WiimStatus } from '../lib/wiim';
+import { ChevronDownIcon, HeartIcon } from './Icons';
 
 /*
  * De speler: een balk onderin op elk tabblad, en een volledig scherm met
@@ -91,7 +92,7 @@ export function MiniPlayer({ status, info, device, heart, onOpen, onToggle, onDe
       </button>
       {heart && (
         <button className={`mini-heart ${heart.filled ? 'on' : ''}`} onClick={heart.onClick} aria-pressed={heart.filled} aria-label={heart.label}>
-          {heart.filled ? '♥' : '♡'}
+          <HeartIcon filled={heart.filled} />
         </button>
       )}
       <button className="mini-toggle" onClick={onToggle} aria-label={status.playing ? 'Pauze' : 'Afspelen'}>
@@ -150,7 +151,7 @@ export function PlayerSheet(p: SheetProps) {
     <div className="sheet" role="dialog" aria-modal="true" aria-label="Nu aan het spelen">
       <div className="sheet-top">
         <button className="sheet-close" onClick={p.onClose} aria-label="Speler sluiten">
-          ⌄
+          <ChevronDownIcon />
         </button>
         <span className="engraved sheet-source">{info.source}</span>
         <button className="mini-device sheet-device" onClick={p.onDevice} aria-label={`Speelt op ${p.device}. Wijzigen`}>
@@ -174,7 +175,7 @@ export function PlayerSheet(p: SheetProps) {
             aria-pressed={p.heart.filled}
             aria-label={p.heart.label}
           >
-            {p.heart.filled ? '♥' : '♡'}
+            <HeartIcon filled={p.heart.filled} />
           </button>
         )}
       </div>

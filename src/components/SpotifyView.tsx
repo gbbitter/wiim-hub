@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as sp from '../lib/spotify';
+import { HeartIcon, RemoveIcon } from './Icons';
 import type { Item, Kind } from '../lib/spotify';
 import type { Station } from '../lib/store';
 
@@ -361,12 +362,15 @@ function TrackList({
   play,
   showArt,
   numbered,
+  onRemove,
 }: {
   ctx: Ctx;
   items: Item[];
   play: (t: Item, index: number) => void;
   showArt?: boolean;
   numbered?: boolean;
+  /** Alleen bij eigen playlists: nummer eruit halen. */
+  onRemove?: (t: Item) => void;
 }) {
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const key = items.map((i) => i.uri).join();
@@ -419,7 +423,12 @@ function TrackList({
               aria-pressed={!!saved[t.uri]}
               aria-label={saved[t.uri] ? `${t.name} niet meer opslaan` : `${t.name} opslaan`}
             >
-              {saved[t.uri] ? '♥' : '♡'}
+              <HeartIcon filled={!!saved[t.uri]} />
+            </button>
+          )}
+          {onRemove && (
+            <button className="track-act" onClick={() => onRemove(t)} aria-label={`${t.name} uit deze playlist halen`}>
+              <RemoveIcon />
             </button>
           )}
           <button
@@ -451,6 +460,11 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
   if (!d) return <p className="hint">Laden…</p>;
 
   const h = d.head;
+  const remove = async (t: Item) => {
+    if (!window.confirm(`“${t.name}” uit ${h.name} halen?`)) return;
+    const ok = await ctx.run(() => sp.removeFromPlaylist(id, t.uri), `“${t.name}” uit ${h.name} gehaald`);
+    if (ok) setD((x) => (x ? { ...x, tracks: x.tracks.filter((y) => y.uri !== t.uri) } : x));
+  };
   const playAll = () => ctx.run(() => sp.play({ contextUri: h.uri }, ctx.dest));
   const shuffleLabel = kind === 'artist' ? 'Afspelen' : kind === 'show' ? 'Nieuwste aflevering' : 'Afspelen';
 
@@ -492,6 +506,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
           items={d.tracks}
           numbered={kind === 'album'}
           showArt={kind === 'playlist'}
+          onRemove={kind === 'playlist' && d.editable ? remove : undefined}
           play={(t) =>
             ctx.run(() =>
               kind === 'show' ? sp.play({ uris: [t.uri] }, ctx.dest) : sp.play({ contextUri: h.uri, offsetUri: t.uri }, ctx.dest),

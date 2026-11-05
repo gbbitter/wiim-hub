@@ -20,6 +20,7 @@ import { levels } from './lib/levels';
 import { nowPlaying, type Heard } from './lib/nowplaying';
 import { store, type Settings, type Station } from './lib/store';
 import { Wiim, type Source, type WiimStatus } from './lib/wiim';
+import { HeartIcon } from './components/Icons';
 
 type Tab = 'home' | 'search' | 'settings';
 type Output = Settings['output'];
@@ -980,7 +981,7 @@ export function App() {
                 {heard.artist && <span className="heard-artist">{heard.artist}</span>}
               </span>
               <button className={`mini-heart ${heardSaved ? 'on' : ''}`} onClick={saveHeardSong} aria-label={`Bewaar in ${sp.HEARD_PLAYLIST_NAME}`}>
-                {heardSaved ? '♥' : '♡'}
+                <HeartIcon filled={heardSaved} />
               </button>
             </div>
           )}

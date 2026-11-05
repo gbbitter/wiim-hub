@@ -3028,3 +3028,10 @@ body {
 }
 .quiz-bigbuzz.on::after { animation-duration: 0.5s; }
 .quiz-scores li.me { box-shadow: inset 0 0 0 2px #ffb23f; }
+
+/* SVG-iconen (hartje, inklappen, verwijderen): vaste verhoudingen, geschaald via font-size. */
+.icon {
+  display: block;
+  margin: 0 auto;
+  flex: none;
+}
