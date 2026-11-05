@@ -294,7 +294,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       </button>
 
       <h2 className="engraved">Muziekquiz</h2>
-      <p className="hint">Buzzerspel voor 2 tot 4 spelers met een Spotify-playlist op de WiiM.</p>
+      <p className="hint">Buzzerspel voor 2 tot 4 spelers met een Spotify-playlist. Speelt waar je nu luistert: thuis of op je telefoon.</p>
       <button className="btn" onClick={() => setQuiz(true)} disabled={!loggedIn || !dest}>
         Quiz starten
       </button>

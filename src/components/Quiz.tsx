@@ -3,7 +3,7 @@ import * as sp from '../lib/spotify';
 
 /*
  * Muziekquiz (buzzer): één telefoon plat op tafel, het scherm in 2 tot 4 buzzervlakken.
- * Spotify speelt een fragment op de WiiM. Wie het eerst drukt, zegt hardop artiest en titel
+ * Spotify speelt een fragment thuis of op je telefoon. Wie het eerst drukt, zegt hardop artiest en titel
  * en tikt daarna zelf in of het goed was; het antwoord staat dan voor iedereen in beeld.
  */
 
@@ -232,7 +232,7 @@ export function Quiz({ dest, onClose }: Props) {
       <div className="quiz-setup">
         <h1>Muziekquiz</h1>
         <p className="quiz-hint">
-          Leg de telefoon plat op tafel. Spotify speelt een fragment op de WiiM. Wie het weet drukt op zijn vlak, zegt
+          Leg de telefoon plat op tafel. Spotify speelt een fragment thuis of op je telefoon. Wie het weet drukt op zijn vlak, zegt
           hardop artiest en titel en tikt daarna eerlijk in of het klopte.
         </p>
 
