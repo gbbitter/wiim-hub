@@ -15,7 +15,8 @@ export interface RadioResult {
   tags: string;
 }
 
-const SERVERS = ['de2', 'fi1', 'de1', 'nl1'];
+// de1/de2 zijn de servers die nu draaien (all.api.radio-browser.info, nov 2026); de rest als reserve.
+const SERVERS = ['de2', 'de1', 'fi1', 'nl1'];
 
 /**
  * Zenders waarvan de vermelding in de radiodatabase niet (meer) werkt.
@@ -25,10 +26,10 @@ const CURATED: RadioResult[] = [
   {
     id: 'bitterfm-bbc-6music',
     name: 'BBC Radio 6 Music',
-    url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d96000.norewind.m3u8',
+    url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/6music',
-    codec: 'HLS',
-    bitrate: 96,
+    codec: 'AAC',
+    bitrate: 320,
     country: 'GB',
     tags: 'indie,alternative',
   },
@@ -40,16 +41,48 @@ function curatedFor(q: string) {
   return want.length ? CURATED.filter((c) => want.every((w) => words(c.name).some((x) => x.startsWith(w)))) : [];
 }
 
-export async function searchStations(q: string): Promise<RadioResult[]> {
-  if (!q.trim()) return [];
+/** Woorden van een zendernaam, zonder accenten en zonder 'radio'. */
+function nameWords(n: string) {
+  return n
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && w !== 'radio' && w !== 'fm');
+}
+
+/**
+ * Dezelfde zender staat vaak meerdere keren in de database (128k, 320k, AAC, HLS...).
+ * Houd per zender alleen de beste stream over, op de plek van de populairste vermelding.
+ */
+export function bestPerStation(list: RadioResult[]): RadioResult[] {
+  // Onbekende bitrate telt als gemiddeld; BBC /uk/-streams werken buiten het VK niet.
+  const rank = (r: RadioResult) => (/\/uk\//i.test(r.url) ? -1000 : 0) + (r.bitrate > 0 ? Math.min(r.bitrate, 512) : 128);
+  const best = new Map<string, RadioResult>();
+  const order: string[] = [];
+  for (const r of list) {
+    const key = `${nameWords(r.name).join(' ')}|${r.country}`;
+    const cur = best.get(key);
+    if (!cur) {
+      best.set(key, r);
+      order.push(key);
+    } else if (rank(r) > rank(cur)) {
+      // Logo en website van de populairste vermelding houden als de betere stream die mist.
+      best.set(key, { ...r, logo: r.logo ?? cur.logo, homepage: r.homepage ?? cur.homepage });
+    }
+  }
+  return order.map((k) => best.get(k)!);
+}
+
+async function query(name: string): Promise<RadioResult[]> {
   const params = new URLSearchParams({
-    name: q,
-    limit: '40',
+    name,
+    limit: '60',
     hidebroken: 'true',
     order: 'clickcount',
     reverse: 'true',
   });
-  const extra = curatedFor(q);
   let lastErr: unknown;
   for (const s of SERVERS) {
     try {
@@ -62,7 +95,7 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const raw: Record<string, string | number>[] = await res.json();
       const seen = new Set<string>();
-      return [...extra, ...raw
+      return raw
         .map((r) => ({
           id: String(r.stationuuid),
           name: String(r.name).trim(),
@@ -79,12 +112,34 @@ export async function searchStations(q: string): Promise<RadioResult[]> {
           if (seen.has(r.url)) return false;
           seen.add(r.url);
           return r.url.startsWith('http');
-        })];
+        });
     } catch (e) {
       lastErr = e;
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Radiodatabase niet bereikbaar');
+}
+
+/**
+ * Zenders zoeken. Vindt de exacte naam niets (bijv. 'npo 2' voor 'NPO Radio 2'),
+ * dan op het meest kenmerkende woord zoeken en op alle woorden filteren.
+ * `all` geeft alle streams terug (voor een andere stream van dezelfde zender).
+ */
+export async function searchStations(q: string, opts: { all?: boolean } = {}): Promise<RadioResult[]> {
+  if (!q.trim()) return [];
+  const extra = curatedFor(q);
+  let list = await query(q.trim());
+  const want = nameWords(q);
+  if (list.length < 3 && want.length > 1) {
+    const key = [...want].sort((a, b) => b.length - a.length)[0];
+    const more = await query(key).catch(() => []);
+    const hit = more.filter((r) => want.every((w) => nameWords(r.name).some((x) => x.startsWith(w))));
+    const have = new Set(list.map((r) => r.url));
+    list = [...list, ...hit.filter((r) => !have.has(r.url))];
+  }
+  const urls = new Set(extra.map((r) => r.url));
+  list = list.filter((r) => !urls.has(r.url));
+  return [...extra, ...(opts.all ? list : bestPerStation(list))];
 }
 
 /** Een korte, leesbare kwaliteitsaanduiding: "MP3 · 192 kbps". */

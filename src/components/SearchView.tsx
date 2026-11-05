@@ -29,15 +29,20 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
       setRadio(null);
       return;
     }
+    // Alleen het antwoord op de laatste zoekopdracht tonen, niet een trager eerder antwoord.
+    let alive = true;
     const t = setTimeout(() => {
       setError('');
       setBusy(true);
       searchStations(query)
-        .then(setRadio)
-        .catch((e: Error) => setError(`Zoeken naar zenders lukt niet (${e.name === 'AbortError' ? 'geen antwoord' : e.message}). Probeer het zo nog eens.`))
-        .finally(() => setBusy(false));
+        .then((r) => alive && setRadio(r))
+        .catch((e: Error) => alive && setError(`Zoeken naar zenders lukt niet (${e.name === 'AbortError' ? 'geen antwoord' : e.message}). Probeer het zo nog eens.`))
+        .finally(() => alive && setBusy(false));
     }, 400);
-    return () => clearTimeout(t);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
   }, [query, filter]);
 
   const pinned = (url: string) => stations.some((s) => s.kind === 'radio' && s.url === url);

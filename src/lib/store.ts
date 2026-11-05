@@ -91,6 +91,14 @@ function write(key: string, value: unknown) {
   }
 }
 
+/** Opgeslagen zenders naar een betere stream zetten waar die bekend en getest is. */
+function upgrade(s: Station): Station {
+  if (s.kind !== 'radio') return s;
+  // BBC 6 Music: wereldwijde HLS ook in 320 kbps (getest nov 2026).
+  const url = s.url.replace(/(bbc_6music-audio(?:%3d|=))(?:48000|96000|128000)(\.norewind\.m3u8)/, (_, a, b) => `${a}320000${b}`);
+  return url === s.url ? s : { ...s, url };
+}
+
 export const store = {
   settings(): Settings {
     return { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>('settings', {}) };
@@ -99,7 +107,7 @@ export const store = {
     write('settings', { ...this.settings(), ...patch });
   },
   stations(): Station[] {
-    return read<Station[]>('stations', DEFAULT_STATIONS);
+    return read<Station[]>('stations', DEFAULT_STATIONS).map(upgrade);
   },
   saveStations(list: Station[]) {
     write('stations', list);

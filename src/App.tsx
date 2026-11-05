@@ -379,7 +379,7 @@ export function App() {
       for (const s of todo) {
         tried.push(s.id);
         try {
-          const res = await searchStations(s.name);
+          const res = await searchStations(s.name, { all: true });
           const norm = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase();
           const hit =
             res.find((r) => norm(r.url) === norm(s.url)) ??
@@ -419,7 +419,7 @@ export function App() {
       const score = (r: { url: string; codec: string }) =>
         // BBC: wereldwijde streams (/ww/) werken buiten het VK, /uk/ niet.
         (/\/ww\//i.test(r.url) ? 4 : 0) - (/\/uk\//i.test(r.url) ? 4 : 0) + (/MP3|AAC/.test(r.codec) ? 1 : 0) + (r.url.startsWith('https') ? 1 : 0);
-      const alts = (await searchStations(station.name))
+      const alts = (await searchStations(station.name, { all: true }))
         .filter((r) => !tried.includes(r.url) && need.every((w) => words(r.name).includes(w)))
         .sort((a, b) => score(b) - score(a) || b.bitrate - a.bitrate);
       const next = alts[0];
