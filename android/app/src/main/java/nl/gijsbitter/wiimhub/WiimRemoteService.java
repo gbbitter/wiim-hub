@@ -277,7 +277,9 @@ public class WiimRemoteService extends MediaSessionService {
                 }
                 // Radio: de WiiM kent vaak alleen de zendernaam; de app weet het nummer.
                 boolean radio = "10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode);
-                if (radio && NowPlaying.fresh()) {
+                // Meldt de WiiM zelf al een nummer, dan klopt dat met wat er klinkt: dat laten staan.
+                boolean wiimKnows = NowPlaying.song(title, artist, NowPlaying.station, null) != null;
+                if (radio && !wiimKnows && NowPlaying.fresh()) {
                     title = NowPlaying.title;
                     artist = NowPlaying.subline(null);
                     if (!NowPlaying.station.isEmpty()) album = NowPlaying.station;

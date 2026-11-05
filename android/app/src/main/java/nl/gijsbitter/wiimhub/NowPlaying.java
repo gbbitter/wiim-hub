@@ -79,6 +79,16 @@ final class NowPlaying {
             } else {
                 return;
             }
+            // Telefoon: de titel uit de stream zelf klinkt precies gelijk met de muziek; die gaat voor.
+            if (PlaybackService.playingUri != null) {
+                String[] synced = song(PlaybackService.streamTitle, "", name, null);
+                if (synced != null) {
+                    pendingKey = null;
+                    if (!synced[0].equals(title) || !synced[1].equals(artist) || !name.equals(station)) apply(synced, name);
+                    else set(synced[0], synced[1], name);
+                    return;
+                }
+            }
             String[] now = api.isEmpty() ? null : fromApi(type, api);
             boolean viaApi = now != null;
             if (now == null) {
@@ -116,6 +126,24 @@ final class NowPlaying {
     }
 
     private static volatile String pendingKey = null;
+
+    /** Nieuwe titel in de stream van de telefoonspeler: meteen bijwerken (op de achtergrondthread). */
+    static void onStreamTitle() {
+        ScheduledExecutorService p = poller;
+        if (p != null) p.execute(NowPlaying::tick);
+    }
+
+    /**
+     * {titel, artiest} als dit een echt nummer is (titel + artiest, geen zendernaam/programma/reclame),
+     * anders null. Titel mag 'Artiest - Titel' in één veld zijn.
+     */
+    static String[] song(String rawTitle, String rawArtist, String name, String icyName) {
+        if (rawTitle == null || rawTitle.trim().isEmpty()) return null;
+        String[] now = rawArtist == null || rawArtist.trim().isEmpty()
+            ? split(rawTitle, name) : new String[] { rawTitle.trim(), rawArtist.trim() };
+        if (now[0].isEmpty() || now[1].isEmpty() || isStationText(now, name, icyName)) return null;
+        return now;
+    }
 
     private static void apply(String[] now, String name) {
         set(now[0], now[1], name);

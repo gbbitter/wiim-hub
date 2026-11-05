@@ -336,7 +336,20 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radioUrl, rawStatus.playing]);
+  // Wat de speler zelf meldt (WiiM, of de stream op de telefoon) klinkt precies gelijk met de muziek.
+  // Is dat een echt nummer, dan gaat dat voor; de opgehaalde titel (loopt voor) alleen als aanvulling.
+  const syncedSong = useMemo(() => {
+    if (rawStatus.source !== 'radio') return null;
+    const name = radioNow?.name ?? '';
+    const now = phoneRadioActive
+      ? splitStreamTitle(phoneSt.syncTitle, name)
+      : rawStatus.artist
+        ? { title: rawStatus.title, artist: rawStatus.artist }
+        : splitStreamTitle(rawStatus.title, name);
+    return now.title && now.artist && !isStationText(now, [name]) ? now : null;
+  }, [rawStatus.source, rawStatus.title, rawStatus.artist, phoneRadioActive, phoneSt.syncTitle, radioNow?.name]);
   const status: WiimStatus = useMemo(() => {
+    if (syncedSong) return { ...rawStatus, ...syncedSong };
     if (icy && icy.url === radioUrl) return { ...rawStatus, title: icy.title, artist: icy.artist };
     if (rawStatus.source !== 'radio' || !rawStatus.title) return rawStatus;
     // Wat de WiiM of speler zelf meldt: 'Artiest - Titel' in één veld splitsen, en zendernaam,
@@ -345,11 +358,12 @@ export function App() {
     const now = rawStatus.artist ? { title: rawStatus.title, artist: rawStatus.artist } : splitStreamTitle(rawStatus.title, name);
     if (!now.title || isStationText(now, [name])) return { ...rawStatus, title: '', artist: '' };
     return { ...rawStatus, ...now };
-  }, [rawStatus, icy, radioUrl, radioNow?.name]);
+  }, [rawStatus, icy, radioUrl, radioNow?.name, syncedSong]);
 
   // Ook in de Android-melding, op het vergrendelscherm en in de auto laten zien.
-  const nativeTitle = icy && icy.url === radioUrl ? icy.title : '';
-  const nativeArtist = icy && icy.url === radioUrl ? icy.artist : '';
+  // Wat de app toont (gesynchroniseerd of vertraagd), niet de ruwe opgehaalde titel.
+  const nativeTitle = radioUrl && status.source === 'radio' ? status.title : '';
+  const nativeArtist = radioUrl && status.source === 'radio' ? status.artist : '';
   const nativeStation = radioNow?.name ?? '';
   // Met de stream en omroep-API erbij werkt de Android-app het nummer ook zelf bij als BitterFM dicht is.
   const nativeSource = useMemo(() => {

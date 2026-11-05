@@ -25,6 +25,8 @@ export interface PhoneState {
   /** Wat de zender nu uitzendt, als de stream dat meestuurt. */
   nowTitle: string;
   nowArtist: string;
+  /** Wat de stream zelf meldt op het moment dat het klinkt (rauw, bijv. 'Artiest - Titel'). */
+  syncTitle: string;
   volume: number;
   error: string | null;
 }
@@ -36,6 +38,7 @@ const IDLE: PhoneState = {
   id: null,
   nowTitle: '',
   nowArtist: '',
+  syncTitle: '',
   volume: 1,
   error: null,
 };
@@ -53,6 +56,8 @@ interface NativeState {
   station: string | null;
   error: string | null;
   aheadMs?: number;
+  /** 'StreamTitle' uit de stream zelf, gelijk met wat er klinkt (vanaf NATIVE_API 19). */
+  streamTitle?: string | null;
 }
 
 interface PhonePlayerPlugin {
@@ -124,6 +129,7 @@ class PhonePlayer {
       id: s.id,
       nowTitle: now.title,
       nowArtist: now.artist,
+      syncTitle: s.streamTitle ?? '',
       volume: s.volume,
       error: s.error,
     });

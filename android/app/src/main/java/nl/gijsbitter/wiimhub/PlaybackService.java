@@ -99,6 +99,11 @@ public class PlaybackService extends MediaSessionService {
     /** Stream en zender die nu op de telefoon spelen (null als er niets speelt), voor NowPlaying. */
     static volatile String playingUri;
     static volatile String playingStation = "";
+    /**
+     * Laatste 'StreamTitle' uit de stream zelf, op het moment dat dat stuk klinkt (Media3 levert
+     * ICY-metadata op het afspeelmoment). Loopt dus gelijk met de muziek. Null als de stream niets meldt.
+     */
+    static volatile String streamTitle = null;
     /** Gebufferde audio die nog moet klinken (ms); een titel van de stream/API loopt zoveel voor. */
     static volatile long aheadMs = 0;
     private final Runnable measureAhead = new Runnable() {
@@ -172,6 +177,7 @@ public class PlaybackService extends MediaSessionService {
 
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
+                streamTitle = null;
                 retries = 0;
                 gaveUp = false;
                 // Zender (ook via het stuur gewisseld) onthouden voor hervatten.
@@ -196,6 +202,18 @@ public class PlaybackService extends MediaSessionService {
                 if (player.getMediaItemCount() == 0) return;
                 if (stale) player.seekToDefaultPosition();
                 if (stale || player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
+            }
+
+            @Override
+            public void onMetadata(androidx.media3.common.Metadata metadata) {
+                for (int i = 0; i < metadata.length(); i++) {
+                    androidx.media3.common.Metadata.Entry e = metadata.get(i);
+                    if (e instanceof androidx.media3.extractor.metadata.icy.IcyInfo) {
+                        String t = ((androidx.media3.extractor.metadata.icy.IcyInfo) e).title;
+                        streamTitle = t == null ? null : t.trim();
+                        NowPlaying.onStreamTitle();
+                    }
+                }
             }
 
             @Override
