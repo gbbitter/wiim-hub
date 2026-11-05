@@ -133,7 +133,7 @@ public class PlaybackService extends MediaSessionService {
                     playSince = System.currentTimeMillis();
                     playSincePos = p.getCurrentPosition();
                 } else if (played > 0) {
-                    driftMs = Math.max(0, Math.min(120_000, System.currentTimeMillis() - playSince - played));
+                    driftMs = Math.max(0, Math.min(60_000, System.currentTimeMillis() - playSince - played));
                 }
             }
             handler.postDelayed(this, 5000);

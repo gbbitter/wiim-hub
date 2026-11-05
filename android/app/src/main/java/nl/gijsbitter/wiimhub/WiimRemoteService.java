@@ -111,6 +111,10 @@ public class WiimRemoteService extends MediaSessionService {
      */
     static volatile long driftMs = 0;
     private static long driftWall = 0, driftPos = -1;
+    private static long lastWall = 0, lastPos = -1;
+    /** Telt curpos van deze stream gewoon in milliseconden mee? Anders niet gebruiken. */
+    private static boolean curposOk = true;
+    private static int oddSteps = 0;
 
     /** NowPlaying heeft een nieuw nummer: meteen in de melding zetten. */
     static void refreshSoon() {
@@ -442,9 +446,23 @@ public class WiimRemoteService extends MediaSessionService {
                     driftPos = posMs;
                     driftMs = 0;
                     radioSince = nowMs;
-                } else if (posMs > driftPos) {
-                    driftMs = Math.max(0, Math.min(120_000, (nowMs - driftWall) - (posMs - driftPos)));
+                    curposOk = true;
+                    oddSteps = 0;
+                } else {
+                    // Controle: loopt curpos (als hij loopt) ongeveer gelijk op met de klok? Sommige
+                    // firmware telt bij radio in seconden of met horten; dan klopt de meting niet.
+                    long dWall = nowMs - lastWall, dPos = posMs - lastPos;
+                    if (radioPlaying && lastPos >= 0 && dWall >= 2000 && dPos > 0) {
+                        boolean odd = dPos < dWall * 0.6 || dPos > dWall * 1.5;
+                        oddSteps = odd ? oddSteps + 1 : 0;
+                        if (oddSteps >= 3) curposOk = false; // eenmalig haperen mag, structureel niet
+                    }
+                    driftMs = curposOk && posMs > driftPos
+                        ? Math.max(0, Math.min(60_000, (nowMs - driftWall) - (posMs - driftPos)))
+                        : 0;
                 }
+                lastWall = nowMs;
+                lastPos = posMs;
             } else if (online && "0".equals(mode)) {
                 // Echt gestopt. Eén gemiste meting (wifi even druk) wist de meting niet.
                 driftPos = -1;
