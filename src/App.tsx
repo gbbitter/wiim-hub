@@ -789,6 +789,8 @@ export function App() {
     volumeTimer.current = window.setTimeout(() => void controls.volume(v)?.catch(() => undefined), 150);
   };
 
+  const radioKey = `${status.title}|${status.artist}`;
+  const [radioSaved, setRadioSaved] = useState('');
   const heart = async () => {
     if (spotifyNow) {
       const { item, saved } = spotifyNow;
@@ -804,7 +806,9 @@ export function App() {
     }
     try {
       if (!loggedIn) return say('Koppel eerst Spotify bij Instellingen', 'err');
+      if (radioSaved === radioKey) return say(`Staat al in ${sp.HEARD_PLAYLIST_NAME}`);
       const t = await sp.saveHeard(status.title, status.artist);
+      setRadioSaved(radioKey);
       say(`“${t.name}” staat in ${sp.HEARD_PLAYLIST_NAME}`);
     } catch (e) {
       say((e as Error).message, 'err');
@@ -922,7 +926,7 @@ export function App() {
   const heartProps =
     canHeartRadio || canHeartSpotify
       ? {
-          filled: canHeartSpotify ? !!spotifyNow?.saved : true,
+          filled: canHeartSpotify ? !!spotifyNow?.saved : radioSaved === radioKey,
           label: canHeartSpotify
             ? spotifyNow?.saved
               ? 'Niet meer opslaan in je nummers'

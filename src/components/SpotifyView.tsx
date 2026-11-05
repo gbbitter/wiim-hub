@@ -54,11 +54,12 @@ export function SpotifyView(props: Props) {
   const isPinned = (uri: string) => stations.some((s) => s.kind === 'spotify' && s.uri === uri);
 
   const run = useCallback(
-    async (fn: () => Promise<unknown>, done?: string) => {
+    async (fn: () => Promise<unknown>, done?: string, played = true) => {
       try {
         await fn();
         if (done) say(done);
-        onPlayed();
+        // Alleen na echt afspelen: anders stopt bijv. de radio op de telefoon.
+        if (played) onPlayed();
         return true;
       } catch (e) {
         say((e as Error).message, 'err');
@@ -133,7 +134,7 @@ export function SpotifyView(props: Props) {
 interface Ctx {
   dest: sp.Dest;
   open: (item: Item) => void;
-  run: (fn: () => Promise<unknown>, done?: string) => Promise<boolean>;
+  run: (fn: () => Promise<unknown>, done?: string, played?: boolean) => Promise<boolean>;
   isPinned: (uri: string) => boolean;
   onTogglePin: (item: Item) => void;
 }
@@ -394,6 +395,7 @@ function TrackList({
     const ok = await ctx.run(
       () => sp.setSaved(t.uri, next),
       next ? `“${t.name}” opgeslagen` : `“${t.name}” verwijderd uit je opgeslagen nummers`,
+      false,
     );
     if (!ok) setSaved((s) => ({ ...s, [t.uri]: !next }));
   };
@@ -462,7 +464,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
   const h = d.head;
   const remove = async (t: Item) => {
     if (!window.confirm(`“${t.name}” uit ${h.name} halen?`)) return;
-    const ok = await ctx.run(() => sp.removeFromPlaylist(id, t.uri), `“${t.name}” uit ${h.name} gehaald`);
+    const ok = await ctx.run(() => sp.removeFromPlaylist(id, t.uri), `“${t.name}” uit ${h.name} gehaald`, false);
     if (ok) setD((x) => (x ? { ...x, tracks: x.tracks.filter((y) => y.uri !== t.uri) } : x));
   };
   const playAll = () => ctx.run(() => sp.play({ contextUri: h.uri }, ctx.dest));
