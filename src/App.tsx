@@ -8,7 +8,7 @@ import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
-import { findWiims, isNative, nativeTitleLag, setNativeNowPlaying, streamTitle } from './lib/native';
+import { findWiims, isNative, nativeNowPlaying, nativeTitleLag, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { betterStream, searchStations, type RadioResult } from './lib/radio';
@@ -83,6 +83,8 @@ export function App() {
   const lastPlayed = useRef<Station | null>(null);
   /** Wanneer de app zelf een zender startte: alleen dan klopt de opgehaalde titel meteen. */
   const playStartedAt = useRef(0);
+  /** Pas titels naar Android sturen als we eerst hebben gevraagd wat Android al weet (anders wissen we die). */
+  const nativeSeeded = useRef(false);
   const [volume, setVolume] = useState(0);
   const [searchQ, setSearchQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -307,7 +309,19 @@ export function App() {
       pending = null;
       setIcy(now.title ? { url: radioUrl, ...now } : null);
     };
+    const justStarted = Date.now() - playStartedAt.current < 25_000;
+    // App geopend terwijl er al iets speelt: Android heeft het nummer al die tijd (met de juiste
+    // vertraging) bijgehouden. Dat meteen overnemen in plaats van opnieuw te wachten.
+    const seed = justStarted
+      ? Promise.resolve()
+      : nativeNowPlaying().then((n) => {
+          if (!stop && shown === null && n && n.title && n.station === name) show(n, `${n.artist}\n${n.title}`);
+        });
+    void seed.finally(() => {
+      if (!stop) nativeSeeded.current = true;
+    });
     const tick = async () => {
+      await seed;
       // Omroep met eigen API (VRT, Radio BOB!, BBC) eerst; anders/daarna de stream zelf (ICY).
       let now = hasOnAirApi(name, radioUrl) ? await stationOnAir(name, radioUrl) : null;
       const viaApi = !!now?.title;
@@ -323,7 +337,7 @@ export function App() {
       // Zender net gestart: de speler begint vrijwel live, dus meteen tonen. In alle andere gevallen
       // (app geopend terwijl er al iets speelt, na een praatje of reclame) loopt een opgehaalde titel
       // voor op wat je hoort (de speler buffert, de omroep meldt het nummer bij de start in de studio).
-      if (shown === null && Date.now() - playStartedAt.current < 25_000) return show(now, key);
+      if (shown === null && justStarted) return show(now, key);
       pending = key;
       const lag =
         (await nativeTitleLag(radioUrl, viaApi)) ?? titleLagMs(radioUrl, viaApi, onPhone ? await phone.latencyMs() : null);
@@ -376,6 +390,7 @@ export function App() {
     return { url: radioUrl, apiType: api?.type ?? '', apiUrl: api?.url ?? '' };
   }, [radioUrl, nativeStation]);
   useEffect(() => {
+    if (!nativeSeeded.current && !nativeTitle) return;
     setNativeNowPlaying(nativeTitle, nativeArtist, nativeStation, nativeSource);
     if (!nativeTitle) return;
     // Opnieuw doorgeven zolang het speelt; de native kant vergeet het na 10 min (app weg = terug naar zendernaam).

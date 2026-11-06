@@ -11,6 +11,7 @@ interface WiimHttpPlugin {
   icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
   webGet(options: { url: string }): Promise<{ status: number; body: string }>;
   findWiim(): Promise<{ devices: { host: string; name: string }[] }>;
+  getNowPlaying(): Promise<{ title: string; artist: string; station: string }>;
   titleLag(options: { url: string; viaApi: boolean }): Promise<{ ms: number }>;
   setNowPlaying(options: { title: string; artist: string; station: string; url?: string; apiType?: string; apiUrl?: string }): Promise<void>;
 }
@@ -18,6 +19,16 @@ interface WiimHttpPlugin {
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
 
 export const isNative = Capacitor.isNativePlatform();
+
+/** Wat de Android-melding nu toont (al vertraagd bijgehouden); null als onbekend. */
+export async function nativeNowPlaying(): Promise<{ title: string; artist: string; station: string } | null> {
+  if (!isNative) return null;
+  try {
+    return await WiimHttp.getNowPlaying();
+  } catch {
+    return null; // oudere APK
+  }
+}
 
 /** Vertraging voor een opgehaalde titel volgens de Android-app (meet hoeveel de speler achterloopt); null als onbekend. */
 export async function nativeTitleLag(url: string, viaApi: boolean): Promise<number | null> {
