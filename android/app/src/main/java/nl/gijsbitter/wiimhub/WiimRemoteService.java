@@ -114,6 +114,14 @@ public class WiimRemoteService extends MediaSessionService {
     static volatile long driftMs = 0;
     private static long driftWall = 0, driftPos = -1;
     private static long lastWall = 0, lastPos = -1;
+    private static volatile boolean driftResetRequested = false;
+    private static long lastResync = 0;
+
+    /** ShadowIcy begint opnieuw: achterstand vanaf nu meten (vanaf hier lopen beide gelijk). */
+    static void resetDrift() {
+        driftResetRequested = true;
+        driftMs = 0;
+    }
     /** Telt curpos van deze stream gewoon in milliseconden mee? Anders niet gebruiken. */
     private static boolean curposOk = true;
     private static int oddSteps = 0;
@@ -443,6 +451,10 @@ public class WiimRemoteService extends MediaSessionService {
                 }
             }
             boolean radioNow = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
+            if (radioNow && driftResetRequested) {
+                driftResetRequested = false;
+                driftPos = -1;
+            }
             if (radioNow) {
                 long nowMs = System.currentTimeMillis();
                 // Nieuwe stream (positie terug of net begonnen): opnieuw meten vanaf hier.
@@ -468,6 +480,19 @@ public class WiimRemoteService extends MediaSessionService {
                 }
                 lastWall = nowMs;
                 lastPos = posMs;
+                // Meer dan 10 s achter geraakt (wifi-haperingen): de WiiM weer op 'live' zetten, net als
+                // opnieuw op de zender tikken. Kort gaatje in het geluid; daarna loopt alles weer gelijk.
+                if (curposOk && driftMs > 10_000 && nowMs - lastResync > 120_000) {
+                    // Wat de WiiM zelf zegt te spelen gaat voor (dan nooit per ongeluk een andere zender).
+                    String u = playingUrl != null ? playingUrl : NowPlaying.sourceUrl();
+                    if (!u.isEmpty() && !u.toLowerCase().contains(".m3u8")) {
+                        lastResync = nowMs;
+                        String safe = u.replace("&", "%26").replace("#", "%23").replace(" ", "%20");
+                        boolean list = u.toLowerCase().matches(".*\\.(m3u|pls)(\\?.*)?$");
+                        send(list ? "setPlayerCmd:m3u:play:" + safe : "setPlayerCmd:play:" + safe);
+                        ShadowIcy.restart();
+                    }
+                }
             } else if (online && "0".equals(mode)) {
                 // Echt gestopt. Eén gemiste meting (wifi even druk) wist de meting niet.
                 driftPos = -1;

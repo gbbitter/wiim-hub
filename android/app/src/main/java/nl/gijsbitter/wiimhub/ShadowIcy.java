@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * achter, KINK ~13 s voor). Daarom houden we zelf één verbinding open met dezelfde stream en lezen
  * de titels die ín de stream zitten. De WiiM speelt vanaf hetzelfde punt (begin van de 'burst' die
  * de server bij het verbinden stuurt) in normaal tempo; een titel die op audiopositie X staat, klinkt
- * dus X na het begin. Zo loopt de titel gelijk met de muziek, voor elke zender met ICY-titels.
+ * dus X na het begin, plus de achterstand die de WiiM sindsdien opliep (haperingen, zie
+ * WiimRemoteService.driftMs). Zo loopt de titel gelijk met de muziek, voor elke zender met ICY-titels.
  * Kost data zolang de WiiM radio speelt (alleen thuis, via wifi).
  */
 final class ShadowIcy {
@@ -31,6 +32,41 @@ final class ShadowIcy {
     private static final java.util.Set<String> UNSUPPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static Thread thread = null;
     private static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    /** Titels die nog moeten klinken: {audiopositie in ms, titel}, in volgorde. */
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Object[]> queue = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** Moment (klok) waarop audiopositie 0 van de huidige verbinding bij de WiiM klinkt. */
+    private static volatile long start = 0;
+    private static volatile String queueUrl = null;
+
+    static {
+        // Elke 300 ms: is de WiiM (rekening houdend met zijn achterstand) bij de volgende titel?
+        timer.scheduleWithFixedDelay(() -> {
+            try {
+                boolean changed = false;
+                Object[] next;
+                while ((next = queue.peek()) != null) {
+                    long due = start + (Long) next[0] + WiimRemoteService.driftMs;
+                    if (System.currentTimeMillis() < due) break;
+                    queue.poll();
+                    String u = url;
+                    if (u != null && u.equals(queueUrl)) {
+                        current = (String) next[1];
+                        changed = true;
+                    }
+                }
+                if (changed) NowPlaying.onShadowTitle();
+            } catch (Throwable ignored) {
+                // volgende ronde
+            }
+        }, 300, 300, TimeUnit.MILLISECONDS);
+    }
+
+    /** Opnieuw verbinden (de WiiM is net opnieuw op 'live' gezet): zelfde beginpunt als de WiiM. */
+    static synchronized void restart() {
+        String u = url;
+        stop();
+        if (u != null) follow(u);
+    }
 
     /** Titel die nu klinkt (ruwe StreamTitle), null als nog onbekend. */
     static volatile String current = null;
@@ -50,6 +86,8 @@ final class ShadowIcy {
         }
         stop();
         url = u;
+        // Nieuwe verbinding = nieuw beginpunt; de WiiM-achterstand telt vanaf hier.
+        WiimRemoteService.resetDrift();
         Thread t = new Thread(() -> run(u), "ShadowIcy");
         t.setDaemon(true);
         thread = t;
@@ -59,6 +97,7 @@ final class ShadowIcy {
     static synchronized void stop() {
         url = null;
         current = null;
+        queue.clear();
         if (thread != null) thread.interrupt();
         thread = null;
     }
@@ -87,7 +126,9 @@ final class ShadowIcy {
                     return;
                 }
                 InputStream in = conn.getInputStream();
-                final long start = System.currentTimeMillis() + STARTUP_MS;
+                queue.clear();
+                queueUrl = u;
+                start = System.currentTimeMillis() + STARTUP_MS;
                 long audioBytes = 0;
                 byte[] buf = new byte[16384];
                 String lastSeen = null;
@@ -117,15 +158,8 @@ final class ShadowIcy {
                     final String t = m.group(1).trim();
                     if (t.equals(lastSeen)) continue;
                     lastSeen = t;
-                    // Deze titel hoort bij audio vanaf positie audioBytes: klinkt op start + die tijd.
-                    long playAt = start + audioBytes * 8 / kbps;
-                    long delay = Math.max(0, playAt - System.currentTimeMillis());
-                    timer.schedule(() -> {
-                        if (u.equals(url)) {
-                            current = t;
-                            NowPlaying.onShadowTitle();
-                        }
-                    }, delay, TimeUnit.MILLISECONDS);
+                    // Deze titel hoort bij audio vanaf positie audioBytes (ms = bytes * 8 / kbit/s).
+                    queue.add(new Object[] { audioBytes * 8 / kbps, t });
                 }
             } catch (Exception e) {
                 // Verbinding weg: na een pauze opnieuw (de WiiM verbindt dan meestal ook opnieuw).

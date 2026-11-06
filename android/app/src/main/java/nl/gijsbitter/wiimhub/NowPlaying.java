@@ -50,6 +50,11 @@ final class NowPlaying {
     private static volatile String apiUrl = "";
     private static ScheduledExecutorService poller;
 
+    /** Stream die de app als laatste op de WiiM/telefoon zette ("" als onbekend). */
+    static String sourceUrl() {
+        return streamUrl;
+    }
+
     private static final String PREFS = "nowPlaying";
 
     static synchronized void setSource(android.content.Context ctx, String url, String type, String api) {
