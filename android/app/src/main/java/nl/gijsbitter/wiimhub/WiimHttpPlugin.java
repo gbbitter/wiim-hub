@@ -47,12 +47,15 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 27;
+    public static final int NATIVE_API = 28;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
     public void setNowPlaying(PluginCall call) {
-        NowPlaying.set(call.getString("title", ""), call.getString("artist", ""), call.getString("station", ""));
+        // Loopt de melding al gelijk met de stream zelf, dan niet overschrijven met wat de app (later/vroeger) weet.
+        if (!NowPlaying.synced() || !call.getString("station", "").equals(NowPlaying.station)) {
+            NowPlaying.set(call.getString("title", ""), call.getString("artist", ""), call.getString("station", ""));
+        }
         // Bron om ook zonder app bij te werken: de stream en eventueel de omroep-API.
         if (call.hasOption("url")) {
             NowPlaying.setSource(getContext(), call.getString("url", ""), call.getString("apiType", ""), call.getString("apiUrl", ""));
@@ -68,6 +71,7 @@ public class WiimHttpPlugin extends Plugin {
         ret.put("title", fresh ? NowPlaying.title : "");
         ret.put("artist", fresh ? NowPlaying.artist : "");
         ret.put("station", NowPlaying.station);
+        ret.put("synced", NowPlaying.synced());
         call.resolve(ret);
     }
 
@@ -359,6 +363,43 @@ public class WiimHttpPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("ICY: " + e.getMessage());
         }
+    }
+
+    /**
+     * Opent een stream met ICY-metadata (redirects en .pls/.m3u gevolgd). Null als de stream geen
+     * ICY-metadata heeft (bijv. HLS). Aanroeper sluit de verbinding.
+     */
+    static HttpURLConnection openIcy(String urlStr, int readTimeoutMs) throws Exception {
+        for (int list = 0; list < 2; list++) {
+            URL url = new URL(urlStr);
+            HttpURLConnection conn = null;
+            for (int hop = 0; hop < 5; hop++) {
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("Icy-MetaData", "1");
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) BitterFM/1.0");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(readTimeoutMs);
+                int code = conn.getResponseCode();
+                if (code < 300 || code >= 400) break;
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                conn = null;
+                if (loc == null) break;
+                url = new URL(url, loc);
+            }
+            if (conn == null) return null;
+            if (conn.getHeaderField("icy-metaint") != null) return conn;
+            String type = String.valueOf(conn.getContentType()).toLowerCase();
+            String path = url.getPath().toLowerCase();
+            boolean playlist = !path.endsWith(".m3u8") && !type.contains("vnd.apple")
+                && (type.contains("mpegurl") || type.contains("scpls") || path.endsWith(".m3u") || path.endsWith(".pls"));
+            String next = playlist && list == 0 ? firstStreamUrl(conn.getInputStream()) : null;
+            conn.disconnect();
+            if (next == null) return null;
+            urlStr = next;
+        }
+        return null;
     }
 
     /** Geeft {icy-name, StreamTitle} terug; null waar de stream niets meldt. */

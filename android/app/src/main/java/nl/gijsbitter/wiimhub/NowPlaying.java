@@ -111,13 +111,30 @@ final class NowPlaying {
                 api = apiUrl;
                 type = apiType;
             } else {
+                ShadowIcy.stop();
                 return;
             }
-            // Telefoon: de titel uit de stream zelf klinkt precies gelijk met de muziek; die gaat voor.
+            // De titel ín de stream, op het moment dat dat stuk klinkt, loopt precies gelijk met de muziek.
+            // Telefoon: die levert de speler zelf. WiiM: die meldt hem niet, dus luisteren we mee (ShadowIcy).
+            String inStream;
             if (PlaybackService.playingUri != null) {
-                String[] synced = song(PlaybackService.streamTitle, "", name, null);
+                ShadowIcy.stop();
+                inStream = PlaybackService.streamTitle;
+            } else {
+                // Meldt de WiiM zelf welke stream hij speelt, dan die volgen (ook als hij buiten de app om
+                // van zender wisselde, of een doorverwezen adres van dezelfde stream gebruikt).
+                String wiimUrl = WiimRemoteService.playingUrl;
+                String follow = wiimUrl != null ? wiimUrl : url;
+                ShadowIcy.follow(follow);
+                inStream = ShadowIcy.knows(follow) ? ShadowIcy.current : null;
+            }
+            if (inStream != null) {
+                String[] synced = song(inStream, "", name, null);
+                // Geen nummer (praatje, reclame, jingle) en geen omroep-API: dat klopt nu ook, dus niets tonen.
+                if (synced == null && api.isEmpty()) synced = new String[] { "", "" };
                 if (synced != null) {
                     pendingKey = null;
+                    syncedAt = System.currentTimeMillis();
                     if (!synced[0].equals(title) || !synced[1].equals(artist) || !name.equals(station)) apply(synced, name);
                     else set(synced[0], synced[1], name);
                     return;
@@ -165,6 +182,19 @@ final class NowPlaying {
     }
 
     private static volatile String pendingKey = null;
+    /** Laatste keer dat de titel uit de stream zelf (gelijklopend met de muziek) kwam. */
+    private static volatile long syncedAt = 0;
+
+    /** Komt de titel nu uit de stream zelf? Dan loopt hij gelijk en moet de app hem niet overschrijven. */
+    static boolean synced() {
+        return System.currentTimeMillis() - syncedAt < 30_000;
+    }
+
+    /** ShadowIcy hoort een nieuwe titel klinken: meteen bijwerken. */
+    static void onShadowTitle() {
+        ScheduledExecutorService p = poller;
+        if (p != null) p.execute(NowPlaying::tick);
+    }
 
     /** Nieuwe titel in de stream van de telefoonspeler: meteen bijwerken (op de achtergrondthread). */
     static void onStreamTitle() {

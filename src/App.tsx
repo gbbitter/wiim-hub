@@ -304,6 +304,7 @@ export function App() {
     let shown: string | null = null;
     let pending: string | null = null;
     let timer: number | undefined;
+    let lastFetch = 0;
     const show = (now: { title: string; artist: string }, key: string) => {
       shown = key;
       pending = null;
@@ -322,6 +323,18 @@ export function App() {
     });
     const tick = async () => {
       await seed;
+      // Android leest de titel uit de stream zelf, gelijk met de muziek (telefoon én WiiM): die overnemen.
+      const n = await nativeNowPlaying();
+      if (stop) return;
+      if (n?.synced && n.station === name) {
+        const key = `${n.artist}\n${n.title}`;
+        window.clearTimeout(timer);
+        if (key !== shown) show(n, key);
+        return;
+      }
+      // Zelf ophalen hooguit eens per 9 s.
+      if (Date.now() - lastFetch < 9_000) return;
+      lastFetch = Date.now();
       // Omroep met eigen API (VRT, Radio BOB!, BBC) eerst; anders/daarna de stream zelf (ICY).
       let now = hasOnAirApi(name, radioUrl) ? await stationOnAir(name, radioUrl) : null;
       const viaApi = !!now?.title;
@@ -346,7 +359,7 @@ export function App() {
       timer = window.setTimeout(() => !stop && pending === key && show(fixed, key), lag);
     };
     void tick();
-    const t = setInterval(() => void tick(), 10_000);
+    const t = setInterval(() => void tick(), 4_000);
     return () => {
       stop = true;
       clearInterval(t);

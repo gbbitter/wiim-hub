@@ -104,6 +104,8 @@ public class WiimRemoteService extends MediaSessionService {
     static volatile boolean radioPlaying = false;
     /** Sinds wanneer de WiiM radio speelt (ms), zie NowPlaying. */
     static volatile long radioSince = 0;
+    /** Stream-adres dat de WiiM zelf meldt (bij een stream via BitterFM staat dat in de titel), anders null. */
+    static volatile String playingUrl = null;
     /**
      * Hoeveel de WiiM achterloopt op 'live' (ms), gemeten: klok sinds de start min de
      * afgespeelde tijd (curpos). Loopt op bij haperingen of hervatten na pauze. 0 als de WiiM
@@ -414,7 +416,10 @@ public class WiimRemoteService extends MediaSessionService {
                 // Tijdens het draaien aan het volume niet terugspringen naar een oude waarde.
                 if (System.currentTimeMillis() - volTouched > 4000) volume = p.optInt("vol", volume);
                 muted = "1".equals(p.optString("mute"));
-                title = clean(hex(p.optString("Title")));
+                String rawTitle = hex(p.optString("Title")).trim();
+                String rawUri = hex(p.optString("uri")).trim();
+                playingUrl = rawUri.startsWith("http") ? rawUri : rawTitle.startsWith("http") ? rawTitle : null;
+                title = clean(rawTitle);
                 artist = clean(hex(p.optString("Artist")));
                 album = clean(hex(p.optString("Album")));
                 posMs = p.optLong("curpos", 0);
