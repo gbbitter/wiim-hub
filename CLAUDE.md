@@ -18,6 +18,7 @@ webversie (PWA) op https://radio.gijsbitter.nl voor de iPhone van Aline.
 
 ## Uitrol
 - Push naar `main` → GitHub Actions bouwt `BitterFM.apk` (release `laatste`) en Vercel de webversie.
+- APK voor anderen: https://radio.gijsbitter.nl/BitterFM.apk (`api/apk.js`, Vercel-env `GITHUB_TOKEN` met leesrecht; repo is privé).
 - Webwijzigingen: gebruiker tikt 'Zoeken naar update'. Native wijzigingen: nieuwe APK installeren.
 
 ## Let op

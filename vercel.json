@@ -27,5 +27,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/BitterFM.apk",
+      "destination": "/api/apk"
+    }
   ]
 }

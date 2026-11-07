@@ -17,7 +17,8 @@ declare const __BUILT_AT__: string;
 
 export const WEB_VERSION = __WEB_VERSION__;
 export const BUILT_AT = __BUILT_AT__;
-export const APK_PAGE = 'https://github.com/gbbitter/wiim-hub/releases/tag/laatste';
+/** Nieuwste APK, via de Vercel-functie api/apk.js (werkt ook zonder GitHub-account). */
+export const APK_PAGE = 'https://radio.gijsbitter.nl/BitterFM.apk';
 
 export interface Manifest {
   version: string;
