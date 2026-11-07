@@ -5,6 +5,8 @@ const RELEASE_PAGE = 'https://github.com/gbbitter/wiim-hub/releases/tag/laatste'
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  // Ter controle: welke deploy en of het token er is (de waarde zelf nooit).
+  res.setHeader('X-BitterFM', `${process.env.VERCEL_ENV ?? '?'} ${(process.env.VERCEL_GIT_COMMIT_SHA ?? '?').slice(0, 7)} token=${process.env.GITHUB_TOKEN ? 'ja' : 'nee'}`);
   const token = process.env.GITHUB_TOKEN;
   if (!token) return res.redirect(302, RELEASE_PAGE);
   const headers = { Authorization: `Bearer ${token}`, 'User-Agent': 'BitterFM', Accept: 'application/vnd.github+json' };
