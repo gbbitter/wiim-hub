@@ -111,6 +111,14 @@ export function App() {
   /** De WiiM rechtstreeks via het thuisnetwerk aansturen (alleen in de Android-app). */
   const lanMode = isNative && output === 'wiim';
   const dest: sp.Dest = useMemo(() => ({ output, wiimName }), [output, wiimName]);
+  /** iPhone/webversie: Thuis alleen tonen als Spotify een WiiM kent. Android blijft zoals het is. */
+  const [webWiim, setWebWiim] = useState(() => !!store.settings().spotifyDeviceId);
+  useEffect(() => {
+    if (isNative || !loggedIn || webWiim) return;
+    sp.findWiim()
+      .then((d) => d && setWebWiim(true))
+      .catch(() => undefined);
+  }, [loggedIn, webWiim]);
   const radios = stations.filter((s): s is RadioStation => s.kind === 'radio');
 
   const say = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
@@ -953,6 +961,17 @@ export function App() {
   }
 
   const artwork = status.artUrl ?? (active?.kind === 'spotify' ? active.image : active?.logo);
+  // Op iPhone kan radio niet naar de WiiM: Thuis dan uitgrijzen.
+  const thuisOff = !isNative && status.source === 'radio' && output !== 'wiim';
+  const outputs = (isNative || webWiim ? ['wiim', 'phone'] : ['phone']) as Output[];
+  const pickOutput = (id: Output) => {
+    if (id === 'wiim' && thuisOff) {
+      say('Radio op de WiiM kan alleen vanuit de Android-app. Kies Telefoon en stuur het via AirPlay naar de WiiM.', 'err');
+      return false;
+    }
+    void switchOutput(id);
+    return true;
+  };
   const canHeartRadio = status.online && status.source === 'radio' && !!status.title;
   const canHeartSpotify = status.online && !!spotifyNow && spotifyNow.item.kind === 'track';
 
@@ -1018,8 +1037,17 @@ export function App() {
                     ['wiim', 'Thuis'],
                     ['phone', 'Telefoon'],
                   ] as [Output, string][]
-                ).map(([id, label]) => (
-                  <button key={id} role="radio" aria-checked={output === id} className={output === id ? 'on' : ''} onClick={() => void switchOutput(id)}>
+                )
+                  .filter(([id]) => outputs.includes(id))
+                  .map(([id, label]) => (
+                  <button
+                    key={id}
+                    role="radio"
+                    aria-checked={output === id}
+                    aria-disabled={id === 'wiim' && thuisOff}
+                    className={`${output === id ? 'on' : ''} ${id === 'wiim' && thuisOff ? 'off' : ''}`}
+                    onClick={() => pickOutput(id)}
+                  >
                     <i aria-hidden />
                     {label}
                   </button>
@@ -1242,13 +1270,15 @@ export function App() {
                 ['wiim', wiimName ?? 'Woonkamer', 'WiiM Pro Plus', 'speaker'],
                 ['phone', 'Deze telefoon', 'Speaker, oortjes of bluetooth (auto)', 'phone'],
               ] as [Output, string, string, IconName][]
-            ).map(([id, name, sub, icon]) => (
+            )
+              .filter(([id]) => outputs.includes(id))
+              .map(([id, name, sub, icon]) => (
               <button
                 key={id}
-                className={`device ${output === id ? 'on' : ''}`}
+                className={`device ${output === id ? 'on' : ''} ${id === 'wiim' && thuisOff ? 'off' : ''}`}
+                aria-disabled={id === 'wiim' && thuisOff}
                 onClick={() => {
-                  setDeviceOpen(false);
-                  void switchOutput(id);
+                  if (pickOutput(id)) setDeviceOpen(false);
                 }}
                 aria-pressed={output === id}
               >

@@ -1476,6 +1476,11 @@ button {
   color: var(--ink-soft);
 }
 
+.sw button.off,
+.device.off {
+  opacity: 0.4;
+}
+
 .sw button i {
   width: 6px;
   height: 6px;
