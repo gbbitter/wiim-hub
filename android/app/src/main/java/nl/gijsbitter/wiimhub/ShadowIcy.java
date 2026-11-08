@@ -84,15 +84,6 @@ final class ShadowIcy {
         return u != null && !u.isEmpty() && !u.toLowerCase().contains(".m3u8") && !UNSUPPORTED.contains(u);
     }
 
-    /** Verbinding viel weg na het lezen: niet stil opnieuw verbinden, want dan klopt het beginpunt niet. */
-    private static synchronized void dropped(String u) {
-        if (!u.equals(url)) return;
-        url = null;
-        current = null;
-        queue.clear();
-        thread = null;
-    }
-
     /** Titel die nu klinkt (ruwe StreamTitle), null als nog onbekend. */
     static volatile String current = null;
     /** Laatste keer dat er data binnenkwam. */
@@ -134,7 +125,6 @@ final class ShadowIcy {
 
     private static void run(String u) {
         int failures = 0;
-        boolean streamed = false;
         while (u.equals(url)) {
             HttpURLConnection conn = null;
             try {
@@ -168,7 +158,6 @@ final class ShadowIcy {
                     }
                     audioBytes += metaint;
                     lastData = System.currentTimeMillis();
-                    streamed = true;
                     int len = in.read() * 16;
                     if (len < 0) throw new Exception("einde stream");
                     if (len == 0) continue;
@@ -190,12 +179,8 @@ final class ShadowIcy {
                 }
             } catch (Exception e) {
                 if (!u.equals(url)) return;
-                // Liep de verbinding al: stoppen. NowPlaying zet straks de WiiM en ons samen opnieuw op live.
-                if (streamed) {
-                    dropped(u);
-                    return;
-                }
-                // Nog niet verbonden geweest: na een pauze opnieuw proberen.
+                // Verbinding weg (gebeurt bij sommige servers geregeld): stil opnieuw verbinden. De WiiM
+                // daarvoor op live zetten gaf te vaak een gaatje in het geluid (Gijs, 8 nov).
                 failures++;
                 try {
                     Thread.sleep(Math.min(30_000, 2000L * failures));

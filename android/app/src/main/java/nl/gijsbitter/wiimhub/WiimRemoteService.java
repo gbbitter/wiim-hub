@@ -610,11 +610,11 @@ public class WiimRemoteService extends MediaSessionService {
             if (tellApp && l != null) l.onVolume(volume);
         }
 
-        /** Zie playLiveWithShadow. Hoogstens eens per 30 s (kort gaatje in het geluid). */
+        /** Zie playLiveWithShadow. Hoogstens eens per 5 min (kort gaatje in het geluid). */
         void playLive(String u) {
             if (u == null || u.isEmpty() || u.toLowerCase().contains(".m3u8")) return;
             long now = System.currentTimeMillis();
-            if (now - lastLive < 30_000) return;
+            if (now - lastLive < 300_000) return; // hoogstens eens per 5 min
             lastLive = now;
             String safe = u.replace("&", "%26").replace("#", "%23").replace(" ", "%20");
             boolean list = u.toLowerCase().matches(".*\\.(m3u|pls)(\\?.*)?$");
