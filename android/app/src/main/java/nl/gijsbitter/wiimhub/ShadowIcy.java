@@ -68,6 +68,31 @@ final class ShadowIcy {
         if (u != null) follow(u);
     }
 
+    /** Opnieuw verbinden met deze stream, tegelijk met een play-commando naar de WiiM. */
+    static synchronized void restartWith(String u) {
+        stop();
+        follow(u);
+    }
+
+    /** Luistert al mee met deze stream (verbinding loopt of wordt opgezet)? */
+    static synchronized boolean following(String u) {
+        return u != null && u.equals(url) && thread != null && thread.isAlive();
+    }
+
+    /** Kan deze stream meegeluisterd worden (voor zover bekend)? */
+    static boolean usable(String u) {
+        return u != null && !u.isEmpty() && !u.toLowerCase().contains(".m3u8") && !UNSUPPORTED.contains(u);
+    }
+
+    /** Verbinding viel weg na het lezen: niet stil opnieuw verbinden, want dan klopt het beginpunt niet. */
+    private static synchronized void dropped(String u) {
+        if (!u.equals(url)) return;
+        url = null;
+        current = null;
+        queue.clear();
+        thread = null;
+    }
+
     /** Titel die nu klinkt (ruwe StreamTitle), null als nog onbekend. */
     static volatile String current = null;
     /** Laatste keer dat er data binnenkwam. */
@@ -109,6 +134,7 @@ final class ShadowIcy {
 
     private static void run(String u) {
         int failures = 0;
+        boolean streamed = false;
         while (u.equals(url)) {
             HttpURLConnection conn = null;
             try {
@@ -142,6 +168,7 @@ final class ShadowIcy {
                     }
                     audioBytes += metaint;
                     lastData = System.currentTimeMillis();
+                    streamed = true;
                     int len = in.read() * 16;
                     if (len < 0) throw new Exception("einde stream");
                     if (len == 0) continue;
@@ -162,8 +189,13 @@ final class ShadowIcy {
                     queue.add(new Object[] { audioBytes * 8 / kbps, t });
                 }
             } catch (Exception e) {
-                // Verbinding weg: na een pauze opnieuw (de WiiM verbindt dan meestal ook opnieuw).
                 if (!u.equals(url)) return;
+                // Liep de verbinding al: stoppen. NowPlaying zet straks de WiiM en ons samen opnieuw op live.
+                if (streamed) {
+                    dropped(u);
+                    return;
+                }
+                // Nog niet verbonden geweest: na een pauze opnieuw proberen.
                 failures++;
                 try {
                     Thread.sleep(Math.min(30_000, 2000L * failures));
