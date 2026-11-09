@@ -181,11 +181,31 @@ public class WiimRemoteService extends MediaSessionService {
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(
             this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        session = new MediaSession.Builder(this, player).setId("wiim").setSessionActivity(pi).build();
-        // Zonder verbonden controller meldt Media3 de sessie niet vanzelf aan: dan geen melding.
-        addSession(session);
+        sessionActivity = pi;
         running = this;
+        quiet(); // sessie (en speler in de melding) pas als er thuis iets speelt, zie syncSession
         player.pollSoon(0);
+    }
+
+    private PendingIntent sessionActivity;
+
+    /**
+     * Sessie alleen zolang er thuis iets speelt. Bluetooth (de auto) volgt maar één sessie per app;
+     * een lege WiiM-sessie ernaast zorgde dat de auto geen titel/artiest van de telefoonspeler kreeg.
+     */
+    void syncSession() {
+        boolean want = player.active();
+        if (want && session == null) {
+            session = new MediaSession.Builder(this, player).setId("wiim").setSessionActivity(sessionActivity).build();
+            // Zonder verbonden controller meldt Media3 de sessie niet vanzelf aan: dan geen melding.
+            addSession(session);
+        } else if (!want && session != null) {
+            MediaSession s = session;
+            session = null;
+            quiet();
+            removeSession(s);
+            s.release();
+        }
     }
 
     @Nullable
@@ -292,10 +312,11 @@ public class WiimRemoteService extends MediaSessionService {
         if (running == this) running = null;
         radioPlaying = false;
         if (session != null) {
-            session.getPlayer().release();
+            removeSession(session);
             session.release();
             session = null;
         }
+        if (player != null) player.release();
         super.onDestroy();
     }
 
@@ -515,6 +536,7 @@ public class WiimRemoteService extends MediaSessionService {
             }
             radioPlaying = radioNow;
             invalidateState();
+            if (running != null) running.syncSession();
             // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
             pollSoon(!online ? 30000 : playing ? 3000 : 5000);
         }
