@@ -1,7 +1,13 @@
 package nl.gijsbitter.wiimhub;
 
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.PowerManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -185,6 +191,58 @@ public class WiimRemoteService extends MediaSessionService {
         running = this;
         quiet(); // sessie (en speler in de melding) pas als er thuis iets speelt, zie syncSession
         player.pollSoon(0);
+        // Scherm aan of (weer) op wifi: meteen kijken, want met het scherm uit of buiten de deur meten we rustiger.
+        registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        try {
+            getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(netWatch);
+        } catch (Exception ignored) {
+            // zonder melding van netwerkwissels gewoon het vaste ritme
+        }
+    }
+
+    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (player != null) player.pollSoon(0);
+        }
+    };
+
+    private final ConnectivityManager.NetworkCallback netWatch = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
+            boolean lan = lan(caps);
+            if (lan && !wasLan && player != null) player.pollSoon(0);
+            wasLan = lan;
+        }
+    };
+    private volatile boolean wasLan = true;
+
+    private static boolean lan(@Nullable NetworkCapabilities caps) {
+        return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
+    }
+
+    /** Op wifi (of kabel/VPN)? Alleen dan kan de WiiM bereikbaar zijn; anders hoeft de telefoon niet te zoeken. */
+    static boolean onLan() {
+        WiimRemoteService s = running;
+        if (s == null) return true;
+        try {
+            ConnectivityManager cm = s.getSystemService(ConnectivityManager.class);
+            return lan(cm.getNetworkCapabilities(cm.getActiveNetwork()));
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    static boolean screenIsOn() {
+        WiimRemoteService s = running;
+        if (s == null) return true;
+        try {
+            return s.getSystemService(PowerManager.class).isInteractive();
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private PendingIntent sessionActivity;
@@ -309,6 +367,8 @@ public class WiimRemoteService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
+        try { unregisterReceiver(screenOn); } catch (Exception ignored) { }
+        try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netWatch); } catch (Exception ignored) { }
         if (running == this) running = null;
         radioPlaying = false;
         if (session != null) {
@@ -434,6 +494,11 @@ public class WiimRemoteService extends MediaSessionService {
         private void poll() {
             final String h = host;
             if (h == null || released) return;
+            // Niet op wifi (onderweg): de WiiM is dan sowieso onbereikbaar, dus geen verzoek die de radio wekt.
+            if (!onLan()) {
+                apply(null, null);
+                return;
+            }
             io.execute(() -> {
                 JSONObject p = null;
                 JSONObject meta = null;
@@ -537,8 +602,8 @@ public class WiimRemoteService extends MediaSessionService {
             radioPlaying = radioNow;
             invalidateState();
             if (running != null) running.syncSession();
-            // Snel bij als er iets speelt; rustig als de WiiM uit of onbereikbaar is.
-            pollSoon(!online ? 30000 : playing ? 3000 : 5000);
+            // Snel bij als er iets speelt (rustiger met het scherm uit: niemand kijkt); rustig als de WiiM uit of onbereikbaar is.
+            pollSoon(!online ? 30000 : playing ? (screenIsOn() ? 3000 : 10000) : 5000);
         }
 
         /* ---------- Bediening ---------- */
