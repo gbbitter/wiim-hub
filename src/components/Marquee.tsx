@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Lichtkrant: past de tekst niet, dan loopt hij langzaam van rechts naar links,
- * zoals op een tuner-display. Past hij wel, dan staat hij gewoon stil.
+ * zoals op een tuner-display, twee keer (zuinig met batterij) en dan weer vanaf het begin stil.
+ * Nieuwe titel: opnieuw twee keer. Past hij wel, dan staat hij gewoon stil.
  */
 export function Marquee({ text, className }: { text: string; className?: string }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -24,7 +25,7 @@ export function Marquee({ text, className }: { text: string; className?: string 
   const secs = Math.max(6, (inner.current?.scrollWidth ?? 200) / 40);
   return (
     <span ref={box} className={`marquee ${run ? 'run' : ''} ${className ?? ''}`} title={text}>
-      <span className="marquee-track" style={run ? { animationDuration: `${secs}s` } : undefined}>
+      <span key={text} className="marquee-track" style={run ? { animationDuration: `${secs}s` } : undefined}>
         <span ref={inner}>{text}</span>
         {run && <span aria-hidden>{text}</span>}
       </span>

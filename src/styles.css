@@ -2845,7 +2845,7 @@ body {
 }
 .marquee.run .marquee-track {
   gap: 3em;
-  animation: marquee linear infinite;
+  animation: marquee linear 2;
   animation-delay: 1.5s;
 }
 @keyframes marquee {
