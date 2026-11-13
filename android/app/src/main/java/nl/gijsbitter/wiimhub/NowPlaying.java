@@ -130,8 +130,8 @@ final class NowPlaying {
                 // van zender wisselde, of een doorverwezen adres van dezelfde stream gebruikt).
                 String wiimUrl = WiimRemoteService.playingUrl;
                 String follow = wiimUrl != null ? wiimUrl : url;
-                // Nooit de WiiM zelf opnieuw starten om de titel gelijk te krijgen: dat gaf een gat van 2-3 s
-                // in het geluid. Na thuiskomen kan de titel daardoor iets verschoven zijn; geluid gaat voor.
+                // Nooit de WiiM zelf opnieuw starten (gaf 2-3 s stilte). Ook na thuiskomen loopt de titel gelijk:
+                // ShadowIcy schuift hem met de doorgemeten achterstand van de WiiM (driftMs) op.
                 ShadowIcy.follow(follow);
                 inStream = ShadowIcy.knows(follow) ? ShadowIcy.current : null;
             }

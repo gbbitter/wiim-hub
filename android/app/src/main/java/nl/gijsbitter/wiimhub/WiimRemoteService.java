@@ -120,15 +120,9 @@ public class WiimRemoteService extends MediaSessionService {
     static volatile long driftMs = 0;
     private static long driftWall = 0, driftPos = -1;
     private static long lastWall = 0, lastPos = -1;
-    private static volatile boolean driftResetRequested = false;
     /** Laatst gemelde positie (curpos) van de WiiM, ms. */
     static volatile long posNowMs = 0;
 
-    /** ShadowIcy begint opnieuw: achterstand vanaf nu meten (vanaf hier lopen beide gelijk). */
-    static void resetDrift() {
-        driftResetRequested = true;
-        driftMs = 0;
-    }
     /** Telt curpos van deze stream gewoon in milliseconden mee? Anders niet gebruiken. */
     private static boolean curposOk = true;
     private static int oddSteps = 0;
@@ -539,10 +533,6 @@ public class WiimRemoteService extends MediaSessionService {
                 }
             }
             boolean radioNow = online && playing && ("10".equals(mode) || "11".equals(mode) || "20".equals(mode) || "36".equals(mode));
-            if (radioNow && driftResetRequested) {
-                driftResetRequested = false;
-                driftPos = -1;
-            }
             if (radioNow) {
                 long nowMs = System.currentTimeMillis();
                 // Nieuwe stream (positie terug of net begonnen): opnieuw meten vanaf hier.
@@ -563,7 +553,7 @@ public class WiimRemoteService extends MediaSessionService {
                         if (oddSteps >= 3) curposOk = false; // eenmalig haperen mag, structureel niet
                     }
                     driftMs = curposOk && posMs > driftPos
-                        ? Math.max(0, Math.min(60_000, (nowMs - driftWall) - (posMs - driftPos)))
+                        ? Math.max(0, Math.min(300_000, (nowMs - driftWall) - (posMs - driftPos)))
                         : 0;
                 }
                 lastWall = nowMs;

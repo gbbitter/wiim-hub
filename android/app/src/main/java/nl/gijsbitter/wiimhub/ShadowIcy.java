@@ -102,8 +102,8 @@ final class ShadowIcy {
         }
         stop();
         url = u;
-        // Nieuwe verbinding = nieuw beginpunt; de WiiM-achterstand telt vanaf hier.
-        WiimRemoteService.resetDrift();
+        // De WiiM-achterstand NIET op nul zetten: die is de totale achterstand van de WiiM op live sinds
+        // zijn eigen start, en geldt net zo goed voor deze nieuwe verbinding (beide krijgen dezelfde burst).
         Thread t = new Thread(() -> run(u), "ShadowIcy");
         t.setDaemon(true);
         thread = t;
