@@ -121,26 +121,8 @@ public class WiimRemoteService extends MediaSessionService {
     private static long driftWall = 0, driftPos = -1;
     private static long lastWall = 0, lastPos = -1;
     private static volatile boolean driftResetRequested = false;
-    private static long lastResync = 0;
     /** Laatst gemelde positie (curpos) van de WiiM, ms. */
     static volatile long posNowMs = 0;
-    private static volatile long lastLive = 0;
-
-    /** Is de WiiM net zelf (opnieuw) begonnen met deze stream? Dan loopt ShadowIcy vanzelf gelijk. */
-    static boolean justStarted() {
-        return System.currentTimeMillis() - radioSince < 15_000 && posNowMs < 15_000;
-    }
-
-    /**
-     * WiiM opnieuw op 'live' zetten en ShadowIcy tegelijk opnieuw laten verbinden, zodat beide vanaf
-     * hetzelfde punt lopen. Nodig als ShadowIcy (opnieuw) begint terwijl de WiiM al een tijd speelde,
-     * bv. na thuiskomen: hoe ver de WiiM toen achter of voor liep, kan de telefoon niet weten.
-     */
-    static void playLiveWithShadow(String u) {
-        new Handler(Looper.getMainLooper()).post(() -> {
-            if (running != null) running.player.playLive(u);
-        });
-    }
 
     /** ShadowIcy begint opnieuw: achterstand vanaf nu meten (vanaf hier lopen beide gelijk). */
     static void resetDrift() {
@@ -586,14 +568,8 @@ public class WiimRemoteService extends MediaSessionService {
                 }
                 lastWall = nowMs;
                 lastPos = posMs;
-                // Meer dan 10 s achter geraakt (wifi-haperingen): de WiiM weer op 'live' zetten, net als
-                // opnieuw op de zender tikken. Kort gaatje in het geluid; daarna loopt alles weer gelijk.
-                if (curposOk && driftMs > 10_000 && nowMs - lastResync > 120_000) {
-                    // Wat de WiiM zelf zegt te spelen gaat voor (dan nooit per ongeluk een andere zender).
-                    String u = playingUrl != null ? playingUrl : NowPlaying.sourceUrl();
-                    lastResync = nowMs;
-                    playLive(u);
-                }
+                // Meer achter geraakt (wifi-haperingen)? Niet opnieuw starten (gat in het geluid);
+                // ShadowIcy schuift de titel met driftMs mee.
             } else if (online && "0".equals(mode)) {
                 // Echt gestopt. Eén gemiste meting (wifi even druk) wist de meting niet.
                 driftPos = -1;
@@ -695,18 +671,6 @@ public class WiimRemoteService extends MediaSessionService {
             });
             VolumeListener l = volumeListener;
             if (tellApp && l != null) l.onVolume(volume);
-        }
-
-        /** Zie playLiveWithShadow. Hoogstens eens per 5 min (kort gaatje in het geluid). */
-        void playLive(String u) {
-            if (u == null || u.isEmpty() || u.toLowerCase().contains(".m3u8")) return;
-            long now = System.currentTimeMillis();
-            if (now - lastLive < 300_000) return; // hoogstens eens per 5 min
-            lastLive = now;
-            String safe = u.replace("&", "%26").replace("#", "%23").replace(" ", "%20");
-            boolean list = u.toLowerCase().matches(".*\\.(m3u|pls)(\\?.*)?$");
-            send(list ? "setPlayerCmd:m3u:play:" + safe : "setPlayerCmd:play:" + safe);
-            ShadowIcy.restartWith(u);
         }
 
         private void send(String command) {
