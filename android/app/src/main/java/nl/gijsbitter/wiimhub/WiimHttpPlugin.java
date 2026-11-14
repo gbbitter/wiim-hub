@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 35;
+    public static final int NATIVE_API = 36;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -108,6 +108,18 @@ public class WiimHttpPlugin extends Plugin {
         return lanSslContext;
     }
 
+    /**
+     * Steeds dezelfde fabriek en controle: dan hergebruikt Android de versleutelde verbinding met de WiiM
+     * (keep-alive) in plaats van elke paar seconden een nieuwe TLS-handdruk, die de WiiM rekenkracht kost.
+     */
+    private static javax.net.ssl.SSLSocketFactory lanFactory;
+    private static final javax.net.ssl.HostnameVerifier LAN_HOSTS = (h, sess) -> true;
+
+    private static synchronized javax.net.ssl.SSLSocketFactory lanSockets() throws Exception {
+        if (lanFactory == null) lanFactory = lanContext().getSocketFactory();
+        return lanFactory;
+    }
+
     private static boolean isPrivateHost(String host) {
         // Alleen letterlijke IPv4-adressen; geen DNS-namen die ergens anders heen kunnen wijzen.
         if (!host.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")) return false;
@@ -147,8 +159,8 @@ public class WiimHttpPlugin extends Plugin {
             conn = (HttpURLConnection) url.openConnection();
             if (conn instanceof HttpsURLConnection) {
                 HttpsURLConnection https = (HttpsURLConnection) conn;
-                https.setSSLSocketFactory(lanContext().getSocketFactory());
-                https.setHostnameVerifier((h, s) -> true);
+                https.setSSLSocketFactory(lanSockets());
+                https.setHostnameVerifier(LAN_HOSTS);
             }
             conn.setConnectTimeout(timeout);
             conn.setReadTimeout(timeout);
@@ -170,9 +182,8 @@ public class WiimHttpPlugin extends Plugin {
             ret.put("body", body);
             call.resolve(ret);
         } catch (Exception e) {
+            if (conn != null) conn.disconnect(); // alleen bij een fout; anders blijft de verbinding open voor hergebruik
             call.reject(e.getClass().getSimpleName() + ": " + e.getMessage());
-        } finally {
-            if (conn != null) conn.disconnect();
         }
     }
 
@@ -261,8 +272,8 @@ public class WiimHttpPlugin extends Plugin {
         try {
             if (conn instanceof HttpsURLConnection) {
                 HttpsURLConnection https = (HttpsURLConnection) conn;
-                https.setSSLSocketFactory(lanContext().getSocketFactory());
-                https.setHostnameVerifier((h, s) -> true);
+                https.setSSLSocketFactory(lanSockets());
+                https.setHostnameVerifier(LAN_HOSTS);
             }
             conn.setConnectTimeout(timeout);
             conn.setReadTimeout(timeout);
@@ -273,10 +284,11 @@ public class WiimHttpPlugin extends Plugin {
             byte[] chunk = new byte[8192];
             int n;
             while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
-            in.close();
+            in.close(); // helemaal gelezen en gesloten: verbinding gaat terug in de pool (keep-alive)
             return buf.toString(StandardCharsets.UTF_8.name());
-        } finally {
+        } catch (Exception e) {
             conn.disconnect();
+            throw e;
         }
     }
 

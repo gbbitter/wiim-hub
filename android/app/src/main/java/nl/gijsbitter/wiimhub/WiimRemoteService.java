@@ -480,7 +480,10 @@ public class WiimRemoteService extends MediaSessionService {
                 JSONObject meta = null;
                 try {
                     p = new JSONObject(WiimHttpPlugin.lanFetch(url(h, "getPlayerStatus"), 3000));
-                    try {
+                    // Radio via BitterFM: getMetaInfo meldt daar niets extra's, dus de WiiM niet onnodig belasten.
+                    String m = p.optString("mode");
+                    boolean radioMode = "10".equals(m) || "11".equals(m) || "20".equals(m) || "36".equals(m);
+                    if (!radioMode) try {
                         meta = new JSONObject(WiimHttpPlugin.lanFetch(url(h, "getMetaInfo"), 3000))
                             .optJSONObject("metaData");
                     } catch (Exception ignored) {
@@ -552,9 +555,16 @@ public class WiimRemoteService extends MediaSessionService {
                         oddSteps = odd ? oddSteps + 1 : 0;
                         if (oddSteps >= 3) curposOk = false; // eenmalig haperen mag, structureel niet
                     }
-                    driftMs = curposOk && posMs > driftPos
-                        ? Math.max(0, Math.min(300_000, (nowMs - driftWall) - (posMs - driftPos)))
-                        : 0;
+                    // Achterstand alleen ophogen met echte haperingen tussen twee opeenvolgende metingen
+                    // (curpos bleef >1 s achter bij de klok). Kleine afwijkingen (meetruis, net iets andere
+                    // klok) en tijd waarin niet gemeten werd (gepauzeerd, offline, weg) tellen niet mee:
+                    // die liepen anders op tot minuten en dan kwam de titel steeds later.
+                    if (!curposOk) {
+                        driftMs = 0;
+                    } else if (radioPlaying && lastPos >= 0 && dWall <= 30_000) {
+                        long lost = dWall - dPos;
+                        if (Math.abs(lost) >= 1000) driftMs = Math.max(0, Math.min(300_000, driftMs + lost));
+                    }
                 }
                 lastWall = nowMs;
                 lastPos = posMs;
