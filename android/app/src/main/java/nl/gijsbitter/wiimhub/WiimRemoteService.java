@@ -119,6 +119,8 @@ public class WiimRemoteService extends MediaSessionService {
      */
     static volatile long driftMs = 0;
     private static long driftWall = 0, driftPos = -1;
+    /** Opgetelde achterstand zonder afronding of ondergrens: meetruis valt zo tegen elkaar weg. */
+    private static long driftRaw = 0;
     private static long lastWall = 0, lastPos = -1;
     /** Laatst gemelde positie (curpos) van de WiiM, ms. */
     static volatile long posNowMs = 0;
@@ -543,6 +545,7 @@ public class WiimRemoteService extends MediaSessionService {
                     driftWall = nowMs;
                     driftPos = posMs;
                     driftMs = 0;
+                    driftRaw = 0;
                     radioSince = nowMs;
                     curposOk = true;
                     oddSteps = 0;
@@ -559,12 +562,16 @@ public class WiimRemoteService extends MediaSessionService {
                     // (curpos bleef >1 s achter bij de klok). Kleine afwijkingen (meetruis, net iets andere
                     // klok) en tijd waarin niet gemeten werd (gepauzeerd, offline, weg) tellen niet mee:
                     // die liepen anders op tot minuten en dan kwam de titel steeds later.
+                    // Elk verschil telt mee, ook kleine en negatieve: een meting die laat binnenkomt (wifi druk)
+                    // geeft +x en de volgende -x. Met een drempel of ondergrens bij elke stap bleef alleen de +x
+                    // hangen en liep de achterstand in een paar uur op tot minuten (titel een half nummer te laat,
+                    // Gijs 15 nov). Pas bij het gebruik afronden naar 0..60 s.
                     if (!curposOk) {
-                        driftMs = 0;
+                        driftRaw = 0;
                     } else if (radioPlaying && lastPos >= 0 && dWall <= 30_000) {
-                        long lost = dWall - dPos;
-                        if (Math.abs(lost) >= 1000) driftMs = Math.max(0, Math.min(300_000, driftMs + lost));
+                        driftRaw = Math.max(-10_000, Math.min(120_000, driftRaw + dWall - dPos));
                     }
+                    driftMs = Math.max(0, Math.min(60_000, driftRaw));
                 }
                 lastWall = nowMs;
                 lastPos = posMs;
@@ -574,6 +581,7 @@ public class WiimRemoteService extends MediaSessionService {
                 // Echt gestopt. Eén gemiste meting (wifi even druk) wist de meting niet.
                 driftPos = -1;
                 driftMs = 0;
+                driftRaw = 0;
             }
             radioPlaying = radioNow;
             invalidateState();
