@@ -94,8 +94,8 @@ function write(key: string, value: unknown) {
 /** Opgeslagen zenders naar een betere stream zetten waar die bekend en getest is. */
 function upgrade(s: Station): Station {
   if (s.kind !== 'radio') return s;
-  // BBC 6 Music: wereldwijde HLS ook in 320 kbps (getest nov 2026).
-  const url = s.url.replace(/(bbc_6music-audio(?:%3d|=))(?:48000|96000|128000)(\.norewind\.m3u8)/, (_, a, b) => `${a}320000${b}`);
+  // BBC: wereldwijde HLS ook in 320 kbps (6 Music, 1, 1Xtra, 2, 3, 4, 5 Live, World Service getest nov 2026).
+  const url = s.url.replace(/(\/ww\/bbc_[a-z0-9_]+\/bbc_[a-z0-9_]+\.isml\/bbc_[a-z0-9_]+-audio(?:%3d|=))(?:48000|96000|128000)(\.norewind\.m3u8)/, (_, a, b) => `${a}320000${b}`);
   return url === s.url ? s : { ...s, url };
 }
 

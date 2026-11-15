@@ -22,17 +22,27 @@ const SERVERS = ['de2', 'de1', 'fi1', 'nl1'];
  * Zenders waarvan de vermelding in de radiodatabase niet (meer) werkt.
  * BBC: alleen de wereldwijde HLS-streams werken buiten het VK.
  */
+const bbc = (name: string, svc: string, pool: string, homepage: string, tags: string): RadioResult => ({
+  id: `bitterfm-${svc.replace(/_/g, '-')}`,
+  name,
+  url: `https://as-hls-ww-live.akamaized.net/${pool}/live/ww/${svc}/${svc}.isml/${svc}-audio%3d320000.norewind.m3u8`,
+  homepage,
+  codec: 'AAC',
+  bitrate: 320,
+  country: 'GB',
+  tags,
+});
+
+// Wereldwijde HLS in 320 kbps, alle getest nov 2026.
 const CURATED: RadioResult[] = [
-  {
-    id: 'bitterfm-bbc-6music',
-    name: 'BBC Radio 6 Music',
-    url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
-    homepage: 'https://www.bbc.co.uk/6music',
-    codec: 'AAC',
-    bitrate: 320,
-    country: 'GB',
-    tags: 'indie,alternative',
-  },
+  bbc('BBC Radio 6 Music', 'bbc_6music', 'pool_81827798', 'https://www.bbc.co.uk/6music', 'indie,alternative'),
+  bbc('BBC Radio 1', 'bbc_radio_one', 'pool_01505109', 'https://www.bbc.co.uk/radio1', 'pop,dance'),
+  bbc('BBC Radio 1Xtra', 'bbc_1xtra', 'pool_92079267', 'https://www.bbc.co.uk/1xtra', 'hiphop,rnb'),
+  bbc('BBC Radio 2', 'bbc_radio_two', 'pool_74208725', 'https://www.bbc.co.uk/radio2', 'pop,rock'),
+  bbc('BBC Radio 3', 'bbc_radio_three', 'pool_23461179', 'https://www.bbc.co.uk/radio3', 'classical,jazz'),
+  bbc('BBC Radio 4', 'bbc_radio_fourfm', 'pool_55057080', 'https://www.bbc.co.uk/radio4', 'talk,news'),
+  bbc('BBC Radio 5 Live', 'bbc_radio_five_live', 'pool_89021708', 'https://www.bbc.co.uk/5live', 'news,sport'),
+  bbc('BBC World Service', 'bbc_world_service', 'pool_87948813', 'https://www.bbc.co.uk/worldserviceradio', 'news'),
 ];
 
 function curatedFor(q: string) {
