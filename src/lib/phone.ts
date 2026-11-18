@@ -14,6 +14,9 @@ export interface PhoneItem {
   url: string;
   title: string;
   artwork?: string;
+  /** Omroep-API (vanaf NATIVE_API 39): nummer/show ook na wisselen via het stuur. */
+  apiType?: string;
+  apiUrl?: string;
 }
 
 export interface PhoneState {

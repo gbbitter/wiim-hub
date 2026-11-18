@@ -56,6 +56,14 @@ final class NowPlaying {
     private static volatile String apiType = "";
     private static volatile String apiUrl = "";
     private static ScheduledExecutorService poller;
+    /** Stream-adres -> {apiType, apiUrl} van alle zenders in de lijst van de telefoonspeler. */
+    private static final java.util.Map<String, String[]> APIS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void registerApi(String url, String type, String api) {
+        if (url == null || url.isEmpty()) return;
+        if (type == null || type.isEmpty() || api == null || api.isEmpty()) APIS.remove(url);
+        else APIS.put(url, new String[] { type, api });
+    }
 
     /** Stream die de app als laatste op de WiiM/telefoon zette ("" als onbekend). */
     static String sourceUrl() {
@@ -114,8 +122,9 @@ final class NowPlaying {
                 url = PlaybackService.playingUri;
                 name = PlaybackService.playingStation;
                 boolean same = url.equals(streamUrl);
-                api = same ? apiUrl : "";
-                type = same ? apiType : "";
+                String[] reg = same ? null : APIS.get(url);
+                api = same ? apiUrl : reg != null ? reg[1] : "";
+                type = same ? apiType : reg != null ? reg[0] : "";
             } else if (WiimRemoteService.radioPlaying && !streamUrl.isEmpty()) {
                 since = WiimRemoteService.radioSince;
                 url = streamUrl;

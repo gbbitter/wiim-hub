@@ -674,7 +674,10 @@ export function App() {
   const radioItems = (first: RadioStation) => {
     const list = radios.some((s) => s.id === first.id) ? radios : [first, ...radios];
     return {
-      items: list.map((s) => ({ id: s.id, url: s.url, title: s.name, artwork: https(s.logo) ?? siteIcon(s.homepage) })),
+      items: list.map((s) => {
+        const api = onAirApi(s.name, s.url);
+        return { id: s.id, url: s.url, title: s.name, artwork: https(s.logo) ?? siteIcon(s.homepage), apiType: api?.type ?? '', apiUrl: api?.url ?? '' };
+      }),
       index: list.findIndex((s) => s.id === first.id),
     };
   };

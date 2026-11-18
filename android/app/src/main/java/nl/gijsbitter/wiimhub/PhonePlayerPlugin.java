@@ -125,6 +125,8 @@ public class PhonePlayerPlugin extends Plugin {
                 .setArtist(name)
                 .setStation(name)
                 .setIsPlayable(true);
+            // Omroep-API per zender: zo weet de melding/auto ook het nummer na wisselen via het stuur.
+            NowPlaying.registerApi(it.getString("url"), it.optString("apiType", ""), it.optString("apiUrl", ""));
             String art = it.optString("artwork", "");
             if (!art.isEmpty()) md.setArtworkUri(Uri.parse(art));
             list.add(new MediaItem.Builder()
