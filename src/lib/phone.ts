@@ -121,7 +121,9 @@ class PhonePlayer {
 
   private fromNative(s: NativeState) {
     const station = this.items.find((i) => i.id === s.id)?.title ?? s.station ?? '';
-    const now = splitStreamTitle(s.title, station);
+    // Niet s.title: daar zet de app zelf het nummer in (voor melding/auto). Dat teruglezen hield na een
+    // zenderwissel de titel van de vorige zender vast. Alleen wat de stream zelf meldt telt.
+    const now = splitStreamTitle(s.streamTitle, station);
     this.emit({
       playing: s.playing,
       buffering: s.buffering,
