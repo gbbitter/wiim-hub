@@ -154,7 +154,8 @@ public class PlaybackService extends MediaSessionService {
         if (cur == null) return;
         MediaMetadata md = cur.mediaMetadata;
         CharSequence station = md.station != null ? md.station : md.title;
-        boolean fresh = NowPlaying.fresh();
+        // Alleen een titel die bij déze zender hoort (na wisselen via het stuur kan er nog een van de vorige staan).
+        boolean fresh = NowPlaying.fresh() && NowPlaying.station.equals(String.valueOf(station));
         CharSequence t = fresh ? NowPlaying.title : station;
         CharSequence a = fresh ? NowPlaying.subline(station) : station;
         if (String.valueOf(t).equals(String.valueOf(md.title)) && String.valueOf(a).equals(String.valueOf(md.artist))) return;
@@ -202,6 +203,9 @@ public class PlaybackService extends MediaSessionService {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 streamTitle = null;
+                // Andere zender: titel van de vorige meteen weg, ook als de nieuwe zelf niets meldt.
+                CharSequence st = item == null ? null : item.mediaMetadata.station;
+                NowPlaying.clearFor(st == null ? "" : st.toString());
                 retries = 0;
                 gaveUp = false;
                 // Zender (ook via het stuur gewisseld) onthouden voor hervatten.

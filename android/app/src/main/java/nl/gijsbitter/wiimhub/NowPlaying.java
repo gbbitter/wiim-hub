@@ -30,6 +30,13 @@ final class NowPlaying {
         PlaybackService.onNowPlaying();
     }
 
+    /** Zender gewisseld: oude titel en een nog wachtende titelwissel vergeten. */
+    static void clearFor(String newStation) {
+        if (newStation.equals(station)) return; // zelfde zender (alleen gegevens bijgewerkt)
+        pendingKey = null;
+        set("", "", newStation);
+    }
+
     /** Tweede regel van de melding: "Artiest · Zender". */
     static String subline(CharSequence fallbackStation) {
         String st = station.isEmpty() && fallbackStation != null ? fallbackStation.toString() : station;
@@ -178,7 +185,7 @@ final class NowPlaying {
             final String fName = name;
             long lag = lagMs(url, viaApi);
             poller.schedule(() -> {
-                if (key.equals(pendingKey)) {
+                if (key.equals(pendingKey) && fName.equals(currentName())) {
                     pendingKey = null;
                     apply(fNow, fName);
                 }
@@ -186,6 +193,11 @@ final class NowPlaying {
         } catch (Throwable ignored) {
             // netwerk weg: volgende keer weer
         }
+    }
+
+    /** Zender die nu speelt (telefoon gaat voor), om late titelwissels van een vorige zender te negeren. */
+    private static String currentName() {
+        return PlaybackService.playingUri != null ? PlaybackService.playingStation : station;
     }
 
     private static volatile String pendingKey = null;
