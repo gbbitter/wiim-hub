@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 39;
+    public static final int NATIVE_API = 40;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -149,14 +149,40 @@ public class WiimHttpPlugin extends Plugin {
             call.reject("url ontbreekt");
             return;
         }
-        HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
             if (!isPrivateHost(url.getHost())) {
                 call.reject("Alleen adressen in het thuisnetwerk zijn toegestaan");
                 return;
             }
-            conn = (HttpURLConnection) url.openConnection();
+            String[] res = lanRequest(urlStr, timeout);
+            JSObject ret = new JSObject();
+            ret.put("status", Integer.parseInt(res[0]));
+            ret.put("body", res[1]);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject(e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * GET naar de WiiM: {status, body}. Een verbinding uit de keep-alive-pool kan dood zijn (telefoon sliep,
+     * wifi even weg, WiiM sloot hem stil): dan wacht het verzoek tot de time-out en lijkt de WiiM 'niet bereikbaar'
+     * terwijl hij gewoon speelt. Daarom bij een fout op een uitleesverzoek (get...) meteen één keer opnieuw,
+     * met een verse verbinding. Opdrachten (volgende nummer, volume) niet herhalen.
+     */
+    private static String[] lanRequest(String urlStr, int timeout) throws Exception {
+        try {
+            return lanOnce(urlStr, timeout, false);
+        } catch (Exception e) {
+            if (!urlStr.contains("command=get")) throw e;
+            return lanOnce(urlStr, timeout, true);
+        }
+    }
+
+    private static String[] lanOnce(String urlStr, int timeout, boolean fresh) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        try {
             if (conn instanceof HttpsURLConnection) {
                 HttpsURLConnection https = (HttpsURLConnection) conn;
                 https.setSSLSocketFactory(lanSockets());
@@ -165,7 +191,7 @@ public class WiimHttpPlugin extends Plugin {
             conn.setConnectTimeout(timeout);
             conn.setReadTimeout(timeout);
             conn.setRequestMethod("GET");
-
+            if (fresh) conn.setRequestProperty("Connection", "close");
             int status = conn.getResponseCode();
             InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String body = "";
@@ -174,16 +200,13 @@ public class WiimHttpPlugin extends Plugin {
                 byte[] chunk = new byte[8192];
                 int n;
                 while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
-                in.close();
+                in.close(); // helemaal gelezen en gesloten: verbinding gaat terug in de pool (keep-alive)
                 body = buf.toString(StandardCharsets.UTF_8.name());
             }
-            JSObject ret = new JSObject();
-            ret.put("status", status);
-            ret.put("body", body);
-            call.resolve(ret);
+            return new String[] { String.valueOf(status), body };
         } catch (Exception e) {
-            if (conn != null) conn.disconnect(); // alleen bij een fout; anders blijft de verbinding open voor hergebruik
-            call.reject(e.getClass().getSimpleName() + ": " + e.getMessage());
+            conn.disconnect(); // alleen bij een fout; anders blijft de verbinding open voor hergebruik
+            throw e;
         }
     }
 
@@ -268,28 +291,9 @@ public class WiimHttpPlugin extends Plugin {
     static String lanFetch(String urlStr, int timeout) throws Exception {
         URL url = new URL(urlStr);
         if (!isPrivateHost(url.getHost())) throw new IllegalArgumentException("Geen adres in het thuisnetwerk");
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        try {
-            if (conn instanceof HttpsURLConnection) {
-                HttpsURLConnection https = (HttpsURLConnection) conn;
-                https.setSSLSocketFactory(lanSockets());
-                https.setHostnameVerifier(LAN_HOSTS);
-            }
-            conn.setConnectTimeout(timeout);
-            conn.setReadTimeout(timeout);
-            int status = conn.getResponseCode();
-            if (status >= 400) throw new Exception("HTTP " + status);
-            InputStream in = conn.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            int n;
-            while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
-            in.close(); // helemaal gelezen en gesloten: verbinding gaat terug in de pool (keep-alive)
-            return buf.toString(StandardCharsets.UTF_8.name());
-        } catch (Exception e) {
-            conn.disconnect();
-            throw e;
-        }
+        String[] res = lanRequest(urlStr, timeout);
+        if (Integer.parseInt(res[0]) >= 400) throw new Exception("HTTP " + res[0]);
+        return res[1];
     }
 
     /**
