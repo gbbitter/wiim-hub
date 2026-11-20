@@ -108,6 +108,10 @@ public class WiimRemoteService extends MediaSessionService {
 
     /** Speelt de WiiM nu radio? Dan haalt NowPlaying zelf het nummer op. */
     static volatile boolean radioPlaying = false;
+    /** Laatste bedieningscommando aan de WiiM (ms). */
+    static volatile long lastCommandAt = 0;
+    private static final long[] recoveries = new long[3];
+    private static int recoveryN = 0;
     /** Sinds wanneer de WiiM radio speelt (ms), zie NowPlaying. */
     static volatile long radioSince = 0;
     /** Stream-adres dat de WiiM zelf meldt (bij een stream via BitterFM staat dat in de titel), anders null. */
@@ -514,8 +518,9 @@ public class WiimRemoteService extends MediaSessionService {
         private void apply(@Nullable JSONObject p, @Nullable JSONObject meta) {
             if (released) return;
             online = p != null;
+            String status = "";
             if (p != null) {
-                String status = p.optString("status");
+                status = p.optString("status");
                 playing = "play".equals(status);
                 loading = "load".equals(status);
                 mode = p.optString("mode", "0");
@@ -605,6 +610,14 @@ public class WiimRemoteService extends MediaSessionService {
                 driftMs = 0;
                 driftRaw = 0;
             }
+            // Radio viel stil zonder dat iemand iets deed (stream-fout; bij Double J met zijn korte HLS-venster
+            // gezien, Gijs 20 nov): meteen zelf weer aanzetten in plaats van stilte tot je opnieuw tikt.
+            // Niet bij pauze (WiiM Home, afstandsbediening) of als er iets anders is gaan spelen.
+            if (radioPlaying && !radioNow && online && !playing && !loading && !"pause".equals(status)
+                && System.currentTimeMillis() - lastCommandAt > 15_000) {
+                recoverRadio();
+            }
+            if (radioNow && playingUrl != null) lastRadioUrl = playingUrl;
             radioPlaying = radioNow;
             invalidateState();
             if (running != null) running.syncSession();
@@ -701,6 +714,22 @@ public class WiimRemoteService extends MediaSessionService {
             });
             VolumeListener l = volumeListener;
             if (tellApp && l != null) l.onVolume(volume);
+        }
+
+        private String lastRadioUrl = null;
+
+        private void recoverRadio() {
+            long now = System.currentTimeMillis();
+            // Hooguit 3 keer per 10 minuten: blijft de stream falen, dan niet eindeloos proberen.
+            if (now - recoveries[recoveryN % recoveries.length] < 600_000 && recoveries[recoveryN % recoveries.length] > 0) return;
+            String u = NowPlaying.sourceUrl();
+            if (u == null || u.isEmpty()) u = lastRadioUrl;
+            if (u == null || u.isEmpty()) return;
+            recoveries[recoveryN % recoveries.length] = now;
+            recoveryN++;
+            String safe = u.replace("&", "%26").replace("#", "%23").replace(" ", "%20");
+            boolean list = u.toLowerCase().matches(".*\\.(m3u|pls)(\\?.*)?$");
+            send(list ? "setPlayerCmd:m3u:play:" + safe : "setPlayerCmd:play:" + safe);
         }
 
         private void send(String command) {

@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 44;
+    public static final int NATIVE_API = 45;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -289,6 +289,8 @@ public class WiimHttpPlugin extends Plugin {
 
     /** Als lanGet, maar geeft de inhoud van het antwoord terug. */
     static String lanFetch(String urlStr, int timeout) throws Exception {
+        // Bediening (van de app of de melding): stopt de WiiM hierna, dan was dat bewust.
+        if (urlStr.contains("setPlayerCmd") || urlStr.contains("switchmode")) WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         URL url = new URL(urlStr);
         if (!isPrivateHost(url.getHost())) throw new IllegalArgumentException("Geen adres in het thuisnetwerk");
         String[] res = lanRequest(urlStr, timeout);
