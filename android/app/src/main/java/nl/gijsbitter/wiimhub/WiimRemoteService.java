@@ -125,18 +125,6 @@ public class WiimRemoteService extends MediaSessionService {
     private static long driftWall = 0, driftPos = -1;
     /** Opgetelde achterstand zonder afronding of ondergrens: meetruis valt zo tegen elkaar weg. */
     private static long driftRaw = 0;
-    /** Recente tempo's van curpos t.o.v. de klok (ms per ms), voor de mediaan. */
-    private static final double[] rates = new double[41];
-    private static int rateN = 0;
-
-    /** Gewoon tempo van curpos: mediaan van recente metingen (haperingen zijn uitschieters); 1 tot er genoeg zijn. */
-    private static double curposRate() {
-        int n = Math.min(rateN, rates.length);
-        if (n < 5) return 1.0;
-        double[] c = java.util.Arrays.copyOf(rates, n);
-        java.util.Arrays.sort(c);
-        return c[n / 2];
-    }
     private static long lastWall = 0, lastPos = -1;
     /** Laatst gemelde positie (curpos) van de WiiM, ms. */
     static volatile long posNowMs = 0;
@@ -566,7 +554,6 @@ public class WiimRemoteService extends MediaSessionService {
                     radioSince = nowMs;
                     curposOk = true;
                     oddSteps = 0;
-                    rateN = 0;
                 } else {
                     // Controle: loopt curpos (als hij loopt) ongeveer gelijk op met de klok? Sommige
                     // firmware telt bij radio in seconden of met horten; dan klopt de meting niet.
@@ -587,16 +574,7 @@ public class WiimRemoteService extends MediaSessionService {
                     if (!curposOk) {
                         driftRaw = 0;
                     } else if (radioPlaying && lastPos >= 0 && dWall <= 30_000) {
-                        // De WiiM kan bij een live stream gemiddeld niet trager spelen dan de klok (zijn buffer
-                        // zou overlopen). Loopt curpos structureel iets trager of sneller (andere samplerate,
-                        // firmware), dan is dat een telfout en geen achterstand: die liep anders gestaag op tot
-                        // 60 s en dan bleef de titel steeds langer hangen (Gijs 20 nov). Dus vergelijken met het
-                        // gewone tempo van curpos (mediaan), zodat alleen echte haperingen meetellen.
-                        if (dWall >= 2000 && dPos > dWall * 0.5 && dPos < dWall * 1.5) {
-                            rates[rateN % rates.length] = dPos / (double) dWall;
-                            rateN++;
-                        }
-                        driftRaw = Math.max(-10_000, Math.min(120_000, driftRaw + Math.round(dWall * curposRate()) - dPos));
+                        driftRaw = Math.max(-10_000, Math.min(120_000, driftRaw + dWall - dPos));
                     }
                     driftMs = Math.max(0, Math.min(60_000, driftRaw));
                 }
