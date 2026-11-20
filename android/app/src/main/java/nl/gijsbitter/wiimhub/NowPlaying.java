@@ -163,6 +163,21 @@ final class NowPlaying {
                     return;
                 }
             }
+            // Telefoon + stream met tijdstempels + omroep die starttijden meldt (ABC): precies wat nu klinkt.
+            long heard = PlaybackService.playingUri != null ? PlaybackService.heardNow() : -1;
+            if (heard > 0 && "abc".equals(type)) {
+                String[] exact = abcAt(api, heard);
+                if (exact != null) {
+                    pendingKey = null;
+                    syncedAt = System.currentTimeMillis();
+                    String[] np = { exact[0], exact[1] };
+                    if (!np[0].equals(title) || !np[1].equals(artist) || !name.equals(station)) apply(np, name);
+                    else set(np[0], np[1], name);
+                    long wait = Long.parseLong(exact[2]);
+                    if (wait > 0 && wait < 15_000) poller.schedule(NowPlaying::tick, wait + 300, TimeUnit.MILLISECONDS);
+                    return;
+                }
+            }
             String[] now = api.isEmpty() ? null : fromApi(type, api);
             boolean viaApi = now != null;
             if (now == null) {
@@ -258,6 +273,9 @@ final class NowPlaying {
         boolean hls = url.toLowerCase().contains(".m3u8");
         // Telefoon met HLS: exacte achterstand op de live-rand + vaste ~15 s van studio tot live-rand
         // (segment van 10 s moet eerst klaar zijn). Geen schatting van buffer of haperingen nodig.
+        // Met tijdstempels in de stream: precies hoe lang geleden het klinkende stuk is uitgezonden.
+        long bl = PlaybackService.broadcastLagMs;
+        if (PlaybackService.playingUri != null && bl >= 0) return Math.min(150_000, bl);
         long live = PlaybackService.liveOffsetMs;
         if (PlaybackService.playingUri != null && live >= 0) return Math.min(150_000, live + 15_000);
         // Buffer van de speler plus gemeten achterstand door haperingen/pauzes (zie driftMs).
@@ -265,6 +283,43 @@ final class NowPlaying {
             ? Math.max(PlaybackService.aheadMs, PlaybackService.driftMs)
             : 8000 + (hls ? 0 : WiimRemoteService.driftMs); // WiiM buffert ook; curpos zegt bij HLS niets
         return Math.min(150_000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
+    }
+
+    /**
+     * ABC: {titel, artiest, ms tot de volgende wissel} van het nummer dat op uitzendtijd `heard` klonk.
+     * Lege titel = tussen twee nummers (praatje). null als de API niet bereikbaar is.
+     */
+    private static String[] abcAt(String apiUrl, long heard) {
+        try {
+            Matcher m = Pattern.compile("plays/([a-z0-9]+)/now|station=([a-z0-9]+)").matcher(apiUrl);
+            if (!m.find()) return null;
+            String svc = m.group(1) != null ? m.group(1) : m.group(2);
+            String[] r = WiimHttpPlugin.webFetch(
+                "https://music.abcradio.net.au/api/v1/plays/search.json?station=" + svc + "&limit=5&order=desc");
+            if (!r[0].startsWith("2")) return null;
+            JSONArray items = new JSONObject(r[1]).getJSONArray("items");
+            long next = Long.MAX_VALUE;
+            for (int i = 0; i < items.length(); i++) { // nieuwste eerst
+                JSONObject it = items.getJSONObject(i);
+                long start = parseTime(it.optString("played_time"));
+                if (start <= 0) continue;
+                if (start > heard) {
+                    next = Math.min(next, start - heard);
+                    continue;
+                }
+                JSONObject rec = it.optJSONObject("recording");
+                long end = rec != null && rec.optInt("duration") > 0 ? start + rec.optInt("duration") * 1000L : Long.MAX_VALUE;
+                JSONObject sum = it.optJSONObject("summary");
+                String t = sum == null ? "" : sum.optString("title").trim();
+                String a = sum == null ? "" : sum.optString("artist").trim();
+                if (heard > end + 3000) { t = ""; a = ""; } // nummer is al afgelopen
+                else next = Math.min(next, end + 3000 - heard);
+                return new String[] { t, a, String.valueOf(next == Long.MAX_VALUE ? 0 : next) };
+            }
+            return new String[] { "", "", String.valueOf(next == Long.MAX_VALUE ? 0 : next) };
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** {titel, artiest} uit de API van de omroep; null als die niets weet. */

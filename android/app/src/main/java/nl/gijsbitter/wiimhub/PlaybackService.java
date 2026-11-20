@@ -115,6 +115,19 @@ public class PlaybackService extends MediaSessionService {
     static volatile long driftMs = 0;
     /** Achterstand op de live-rand bij HLS (ms), van de speler zelf; -1 als onbekend (gewone stream). */
     static volatile long liveOffsetMs = -1;
+    /** Uitzendtijd (ms, klok van de omroep) van de audio die nu klinkt; -1 als de stream geen tijdstempels heeft. */
+    private static volatile long heardAt = -1;
+    private static volatile long heardMeasured = 0;
+    /** Hoe lang geleden de audio die nu klinkt is uitgezonden (ms); -1 als onbekend. */
+    static volatile long broadcastLagMs = -1;
+
+    /** Uitzendtijd van wat je nu hoort, doorgerekend sinds de laatste meting; -1 als onbekend. */
+    static long heardNow() {
+        long at = heardAt;
+        if (at <= 0 || playingUri == null) return -1;
+        long since = android.os.SystemClock.elapsedRealtime() - heardMeasured;
+        return since > 10_000 ? -1 : at + since; // meting te oud (hapert?): niet gokken
+    }
     /**
      * Laatste 'StreamTitle' uit de stream zelf, op het moment dat dat stuk klinkt (Media3 levert
      * ICY-metadata op het afspeelmoment). Loopt dus gelijk met de muziek. Null als de stream niets meldt.
@@ -138,6 +151,18 @@ public class PlaybackService extends MediaSessionService {
                 if (w.isLive() && w.durationUs != C.TIME_UNSET) live = Math.max(0, w.getDurationMs() - p.getCurrentPosition());
             }
             liveOffsetMs = live;
+            // Met tijdstempels in de stream (HLS EXT-X-PROGRAM-DATE-TIME) weten we de uitzendtijd van wat nu
+            // klinkt. Gemeten bij Double J: klopt tot op ~0,3 s met de starttijd die de omroep-API meldt.
+            long heard = -1, lag = -1;
+            if (!tl.isEmpty() && p.getCurrentMediaItemIndex() < tl.getWindowCount() && playingUri != null) {
+                androidx.media3.common.Timeline.Window w = tl.getWindow(p.getCurrentMediaItemIndex(), new androidx.media3.common.Timeline.Window());
+                if (w.windowStartTimeMs != C.TIME_UNSET) heard = w.windowStartTimeMs + p.getCurrentPosition();
+                long lo = p.getCurrentLiveOffset();
+                if (lo != C.TIME_UNSET) lag = Math.max(0, lo);
+            }
+            heardAt = heard;
+            heardMeasured = android.os.SystemClock.elapsedRealtime();
+            broadcastLagMs = lag;
             // Klok sinds de start min wat er werkelijk is afgespeeld = opgelopen achterstand (haperingen).
             if (live >= 0) {
                 driftMs = 0;
@@ -150,7 +175,7 @@ public class PlaybackService extends MediaSessionService {
                     driftMs = Math.max(0, Math.min(60_000, System.currentTimeMillis() - playSince - played));
                 }
             }
-            handler.postDelayed(this, 5000);
+            handler.postDelayed(this, 2000);
         }
     };
 
@@ -217,6 +242,8 @@ public class PlaybackService extends MediaSessionService {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 streamTitle = null;
+                heardAt = -1;
+                broadcastLagMs = -1;
                 // Andere zender: titel van de vorige meteen weg, ook als de nieuwe zelf niets meldt.
                 CharSequence st = item == null ? null : item.mediaMetadata.station;
                 NowPlaying.clearFor(st == null ? "" : st.toString());
