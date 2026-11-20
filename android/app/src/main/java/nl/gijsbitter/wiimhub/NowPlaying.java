@@ -319,6 +319,18 @@ final class NowPlaying {
                     if (!until.isEmpty() && until.compareTo(amsterdamNow(90_000)) < 0) return null;
                     return new String[] { cur.optString("song").trim(), cur.optString("artist").trim() };
                 }
+                case "abc": {
+                    JSONObject now = j.optJSONObject("now");
+                    JSONObject sum = now == null ? null : now.optJSONObject("summary");
+                    String t = sum == null ? "" : sum.optString("title").trim();
+                    if (t.isEmpty()) return null;
+                    // Nummer afgelopen (praatje erna): niets tonen.
+                    JSONObject rec = now.optJSONObject("recording");
+                    int dur = rec == null ? 0 : rec.optInt("duration");
+                    long start = parseTime(now.optString("played_time"));
+                    if (dur > 0 && start > 0 && start + (dur + 90) * 1000L < System.currentTimeMillis()) return null;
+                    return new String[] { t, sum.optString("artist").trim() };
+                }
                 case "nts": {
                     // Geen tracklijst live; wel de show die nu loopt. Kanaal staat achter '#'.
                     String ch = url.contains("#") ? url.substring(url.indexOf('#') + 1) : "1";

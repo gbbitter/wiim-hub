@@ -134,7 +134,31 @@ async function nts(channel: string): Promise<OnAir | null> {
   return show ? { title: show, artist: '' } : null;
 }
 
-type ApiType = 'vrt' | 'bob' | 'bbc' | 'npo2' | 'nts';
+/* ---------- ABC Australië (Double J, triple j, Unearthed) ---------- */
+
+interface AbcNow {
+  now?: { summary?: { artist?: string; title?: string }; played_time?: string; recording?: { duration?: number } };
+}
+const abcUrl = (svc: string) => `https://music.abcradio.net.au/api/v1/plays/${svc}/now.json`;
+function abcService(name: string, url: string): string | null {
+  const u = url.toLowerCase();
+  if (!/abc|mediaserviceslive/.test(u) && !/double\s*j|triple\s*j|unearthed/i.test(name)) return null;
+  if (/doublej/.test(u) || /double\s*j/i.test(name)) return 'doublej';
+  if (/unearthed/.test(u) || /unearthed/i.test(name)) return 'unearthed';
+  if (/triplej/.test(u) || /triple\s*j/i.test(name)) return 'triplej';
+  return null;
+}
+async function abc(svc: string): Promise<OnAir | null> {
+  const n = (await webJson<AbcNow>(abcUrl(svc))).now;
+  const title = (n?.summary?.title ?? '').trim();
+  if (!title) return null;
+  // Nummer afgelopen (praatje erna): niets tonen.
+  const end = Date.parse(n?.played_time ?? '') + ((n?.recording?.duration ?? 0) + 90) * 1000;
+  if (n?.recording?.duration && end < Date.now()) return null;
+  return { title, artist: (n?.summary?.artist ?? '').trim() };
+}
+
+type ApiType = 'vrt' | 'bob' | 'bbc' | 'npo2' | 'nts' | 'abc';
 
 /** Welke omroep-API bij deze zender hoort, met adres (ook voor de Android-app op de achtergrond). */
 export function onAirApi(name: string, url: string): { type: ApiType; url: string; key: string | number } | null {
@@ -148,6 +172,8 @@ export function onAirApi(name: string, url: string): { type: ApiType; url: strin
   }
   const svc = url.match(/\/(bbc_[a-z0-9_]+)\//i)?.[1]?.toLowerCase();
   if (svc) return { type: 'bbc', url: bbcUrl(svc), key: svc };
+  const abcSvc = abcService(name, url);
+  if (abcSvc) return { type: 'abc', url: abcUrl(abcSvc), key: abcSvc };
   if (isNpo2(name, url)) return { type: 'npo2', url: NPO2_URL, key: '' };
   // NTS: de live kanalen 1 en 2 (ook via radiomast). Mixtapes hebben geen 'nu'-informatie: niets tonen
   // in plaats van de show van kanaal 1.
@@ -168,6 +194,7 @@ export async function stationOnAir(name: string, url: string): Promise<OnAir | n
     if (api?.type === 'bbc') return await bbc(api.key as string);
     if (api?.type === 'npo2') return await npo2();
     if (api?.type === 'nts') return await nts(api.key as string);
+    if (api?.type === 'abc') return await abc(api.key as string);
   } catch {
     /* API niet bereikbaar: dan maar geen titel */
   }
