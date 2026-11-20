@@ -161,6 +161,15 @@ public class WiimRemoteService extends MediaSessionService {
         super.onCreate();
         if (host == null) host = savedHost(this);
         NowPlaying.restore(this);
+        // Doorgifte via de telefoon (Relay): bekende streams terugzetten, server starten.
+        try {
+            for (java.util.Map.Entry<String, ?> e : getSharedPreferences("relay", MODE_PRIVATE).getAll().entrySet()) {
+                if (e.getValue() instanceof String) Relay.remember(e.getKey(), (String) e.getValue());
+            }
+        } catch (Exception ignored) { }
+        Relay.onTitle = NowPlaying::onShadowTitle;
+        Relay.driftMs = () -> driftMs;
+        Relay.start();
         setMediaNotificationProvider(new KeepProvider(
             new DefaultMediaNotificationProvider.Builder(this).setNotificationId(NOTIFICATION_ID).build()));
         setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER);
@@ -214,6 +223,83 @@ public class WiimRemoteService extends MediaSessionService {
             return lan(cm.getNetworkCapabilities(cm.getActiveNetwork()));
         } catch (Exception e) {
             return true;
+        }
+    }
+
+    /** Stream onthouden onder zijn doorgifte-id, zodat de WiiM hem na een herstart van de app nog kan ophalen. */
+    static void rememberRelay(String url) {
+        WiimRemoteService s = running;
+        if (s == null || url == null || !url.startsWith("http")) return;
+        String id = Integer.toHexString(url.hashCode());
+        Relay.remember(id, url);
+        try {
+            s.getSharedPreferences("relay", MODE_PRIVATE).edit().putString(id, url).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private android.os.PowerManager.WakeLock relayWake;
+    private android.net.wifi.WifiManager.WifiLock relayWifi;
+    private int weakWifi = 0;
+
+    /**
+     * Elke meting: adres van de telefoon op het wifi bijhouden, telefoon wakker en wifi aan houden zolang
+     * de WiiM via ons speelt, en bij zwak wifi (je loopt weg) de WiiM zelf terugzetten op de echte stream.
+     */
+    static void relayHousekeeping(String h) {
+        WiimRemoteService s = running;
+        if (s == null) return;
+        try {
+            ConnectivityManager cm = s.getSystemService(ConnectivityManager.class);
+            Network n = cm.getActiveNetwork();
+            String ip = null;
+            if (n != null && lan(cm.getNetworkCapabilities(n))) {
+                android.net.LinkProperties lp = cm.getLinkProperties(n);
+                if (lp != null) {
+                    for (android.net.LinkAddress la : lp.getLinkAddresses()) {
+                        if (la.getAddress() instanceof java.net.Inet4Address && !la.getAddress().isLoopbackAddress()) {
+                            ip = la.getAddress().getHostAddress();
+                            break;
+                        }
+                    }
+                }
+            }
+            Relay.ip = ip;
+            Relay.start();
+            boolean on = Relay.active();
+            synchronized (s) {
+                if (on && s.relayWake == null) {
+                    s.relayWake = s.getSystemService(PowerManager.class)
+                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BitterFM:relay");
+                    s.relayWake.acquire(6 * 3600_000L);
+                    android.net.wifi.WifiManager wm = s.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+                    s.relayWifi = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BitterFM:relay");
+                    s.relayWifi.acquire();
+                } else if (!on && s.relayWake != null) {
+                    try { s.relayWake.release(); } catch (Exception ignored) { }
+                    try { if (s.relayWifi != null) s.relayWifi.release(); } catch (Exception ignored) { }
+                    s.relayWake = null;
+                    s.relayWifi = null;
+                }
+            }
+            if (!on || h == null) {
+                s.weakWifi = 0;
+                return;
+            }
+            @SuppressWarnings("deprecation")
+            int rssi = s.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class).getConnectionInfo().getRssi();
+            s.weakWifi = rssi < -78 && rssi > -127 ? s.weakWifi + 1 : 0;
+            if (s.weakWifi >= 2) {
+                // Telefoon gaat (waarschijnlijk) weg: WiiM nu zelf de stream laten halen, voordat de doorgifte breekt.
+                String orig = Relay.activeUrl();
+                Relay.offUntil = System.currentTimeMillis() + 30 * 60_000L;
+                s.weakWifi = 0;
+                if (orig != null) {
+                    WiimHttpPlugin.lanGet("https://" + h + "/httpapi.asp?command=setPlayerCmd:play:"
+                        + orig.replace("&", "%26").replace("#", "%23").replace(" ", "%20"), 3000);
+                }
+            }
+        } catch (Exception ignored) {
+            // volgende meting
         }
     }
 
@@ -498,6 +584,7 @@ public class WiimRemoteService extends MediaSessionService {
                 } catch (Exception ignored) {
                     // offline of buiten het thuisnetwerk
                 }
+                relayHousekeeping(h);
                 final JSONObject fp = p, fm = meta;
                 main.post(() -> apply(fp, fm));
             });
@@ -517,7 +604,7 @@ public class WiimRemoteService extends MediaSessionService {
                 muted = "1".equals(p.optString("mute"));
                 String rawTitle = hex(p.optString("Title")).trim();
                 String rawUri = hex(p.optString("uri")).trim();
-                playingUrl = rawUri.startsWith("http") ? rawUri : rawTitle.startsWith("http") ? rawTitle : null;
+                playingUrl = Relay.original(rawUri.startsWith("http") ? rawUri : rawTitle.startsWith("http") ? rawTitle : null);
                 title = clean(rawTitle);
                 artist = clean(hex(p.optString("Artist")));
                 album = clean(hex(p.optString("Album")));

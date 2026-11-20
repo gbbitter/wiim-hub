@@ -146,10 +146,16 @@ final class NowPlaying {
                 // van zender wisselde, of een doorverwezen adres van dezelfde stream gebruikt).
                 String wiimUrl = WiimRemoteService.playingUrl;
                 String follow = wiimUrl != null ? wiimUrl : url;
-                // Nooit de WiiM zelf opnieuw starten (gaf 2-3 s stilte). Ook na thuiskomen loopt de titel gelijk:
-                // ShadowIcy schuift hem met de doorgemeten achterstand van de WiiM (driftMs) op.
-                ShadowIcy.follow(follow);
-                inStream = ShadowIcy.knows(follow) ? ShadowIcy.current : null;
+                if (Relay.active()) {
+                    // Via de telefoon doorgegeven: we weten precies welke titel nu bij de WiiM klinkt.
+                    ShadowIcy.stop();
+                    inStream = Relay.heardTitle();
+                } else {
+                    // Nooit de WiiM zelf opnieuw starten (gaf 2-3 s stilte). Ook na thuiskomen loopt de titel gelijk:
+                    // ShadowIcy schuift hem met de doorgemeten achterstand van de WiiM (driftMs) op.
+                    ShadowIcy.follow(follow);
+                    inStream = ShadowIcy.knows(follow) ? ShadowIcy.current : null;
+                }
             }
             if (inStream != null) {
                 String[] synced = song(inStream, "", name, null);

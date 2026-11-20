@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 46;
+    public static final int NATIVE_API = 47;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -172,6 +172,7 @@ public class WiimHttpPlugin extends Plugin {
      * met een verse verbinding. Opdrachten (volgende nummer, volume) niet herhalen.
      */
     private static String[] lanRequest(String urlStr, int timeout) throws Exception {
+        urlStr = prepareCommand(urlStr);
         try {
             return lanOnce(urlStr, timeout, false);
         } catch (Exception e) {
@@ -283,14 +284,32 @@ public class WiimHttpPlugin extends Plugin {
     }
 
     /** Eenvoudige GET naar de WiiM vanuit native code (alleen thuisnetwerk). */
+    private static final String PLAY = "command=setPlayerCmd:play:";
+
+    /**
+     * Elk verzoek aan de WiiM (app, melding, herstel) komt hier langs. Bediening onthouden (stopt de WiiM
+     * daarna, dan was dat bewust) en een radiostream via de telefoon laten lopen als dat kan (Relay):
+     * dan weten we precies welke titel er bij de WiiM klinkt.
+     */
+    static String prepareCommand(String urlStr) {
+        if (urlStr.contains("setPlayerCmd") || urlStr.contains("switchmode")) WiimRemoteService.lastCommandAt = System.currentTimeMillis();
+        int i = urlStr.indexOf(PLAY);
+        if (i < 0) return urlStr;
+        String orig = Relay.original(urlStr.substring(i + PLAY.length())
+            .replace("%26", "&").replace("%23", "#").replace("%20", " "));
+        String w = Relay.wrap(orig);
+        WiimRemoteService.rememberRelay(orig);
+        if (w != null) return urlStr.substring(0, i) + PLAY + w;
+        // Direct (doorgifte uit of niet mogelijk): altijd de echte stream, ook als het commando ons adres had.
+        return urlStr.substring(0, i) + PLAY + orig.replace("&", "%26").replace("#", "%23").replace(" ", "%20");
+    }
+
     static void lanGet(String urlStr, int timeout) throws Exception {
         lanFetch(urlStr, timeout);
     }
 
     /** Als lanGet, maar geeft de inhoud van het antwoord terug. */
     static String lanFetch(String urlStr, int timeout) throws Exception {
-        // Bediening (van de app of de melding): stopt de WiiM hierna, dan was dat bewust.
-        if (urlStr.contains("setPlayerCmd") || urlStr.contains("switchmode")) WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         URL url = new URL(urlStr);
         if (!isPrivateHost(url.getHost())) throw new IllegalArgumentException("Geen adres in het thuisnetwerk");
         String[] res = lanRequest(urlStr, timeout);
