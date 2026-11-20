@@ -113,6 +113,8 @@ public class PlaybackService extends MediaSessionService {
     }
     /** Hoeveel de telefoon achterloopt op 'live' door haperingen sinds de start (ms), gemeten. */
     static volatile long driftMs = 0;
+    /** Achterstand op de live-rand bij HLS (ms), van de speler zelf; -1 als onbekend (gewone stream). */
+    static volatile long liveOffsetMs = -1;
     /**
      * Laatste 'StreamTitle' uit de stream zelf, op het moment dat dat stuk klinkt (Media3 levert
      * ICY-metadata op het afspeelmoment). Loopt dus gelijk met de muziek. Null als de stream niets meldt.
@@ -126,8 +128,20 @@ public class PlaybackService extends MediaSessionService {
             if (session == null) return;
             Player p = session.getPlayer();
             aheadMs = Math.max(0, p.getBufferedPosition() - p.getCurrentPosition());
+            // HLS (BBC, Double J): de speler weet precies hoe ver hij achter de live-rand zit
+            // (einde van de playlist min de afspeelpositie). Daar telt de positie binnen een
+            // meeschuivend venster, dus 'klok min afgespeeld' (driftMs) zegt dan niets.
+            long live = -1;
+            androidx.media3.common.Timeline tl = p.getCurrentTimeline();
+            if (!tl.isEmpty() && p.getCurrentMediaItemIndex() < tl.getWindowCount()) {
+                androidx.media3.common.Timeline.Window w = tl.getWindow(p.getCurrentMediaItemIndex(), new androidx.media3.common.Timeline.Window());
+                if (w.isLive() && w.durationUs != C.TIME_UNSET) live = Math.max(0, w.getDurationMs() - p.getCurrentPosition());
+            }
+            liveOffsetMs = live;
             // Klok sinds de start min wat er werkelijk is afgespeeld = opgelopen achterstand (haperingen).
-            if (playingUri != null && playSince > 0) {
+            if (live >= 0) {
+                driftMs = 0;
+            } else if (playingUri != null && playSince > 0) {
                 long played = p.getCurrentPosition() - playSincePos;
                 if (played < 0) {
                     playSince = System.currentTimeMillis();

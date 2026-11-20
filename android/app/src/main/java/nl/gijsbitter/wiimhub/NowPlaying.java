@@ -167,7 +167,10 @@ final class NowPlaying {
             boolean viaApi = now != null;
             if (now == null) {
                 String[] icy = WiimHttpPlugin.icyRead(url);
-                if (icy[1] == null) return; // stream meldt niets nieuws: laten staan
+                // Stream meldt niets nieuws: laten staan. Maar heeft de zender een API en weet die nu niets
+                // (praatje tussen nummers), dan het vorige nummer niet laten hangen.
+                if (icy[1] == null && api.isEmpty()) return;
+                if (icy[1] == null) icy[1] = "";
                 now = split(icy[1], name);
                 if (now[1].isEmpty() || isStationText(now, name, icy[0])) now = new String[] { "", "" };
             }
@@ -252,11 +255,15 @@ final class NowPlaying {
      * Zelfde regels als titleLagMs in App.tsx.
      */
     static long lagMs(String url, boolean fromApi) {
+        boolean hls = url.toLowerCase().contains(".m3u8");
+        // Telefoon met HLS: exacte achterstand op de live-rand + vaste ~15 s van studio tot live-rand
+        // (segment van 10 s moet eerst klaar zijn). Geen schatting van buffer of haperingen nodig.
+        long live = PlaybackService.liveOffsetMs;
+        if (PlaybackService.playingUri != null && live >= 0) return Math.min(150_000, live + 15_000);
         // Buffer van de speler plus gemeten achterstand door haperingen/pauzes (zie driftMs).
         long base = PlaybackService.playingUri != null
             ? Math.max(PlaybackService.aheadMs, PlaybackService.driftMs)
-            : 8000 + WiimRemoteService.driftMs; // WiiM buffert ook
-        boolean hls = url.toLowerCase().contains(".m3u8");
+            : 8000 + (hls ? 0 : WiimRemoteService.driftMs); // WiiM buffert ook; curpos zegt bij HLS niets
         return Math.min(150_000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
     }
 
