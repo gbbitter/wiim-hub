@@ -586,9 +586,15 @@ export function App() {
       tried.push(next.url);
       say(`${station.name}: andere stream proberen…`);
       const fixed: RadioStation = { ...station, url: next.url, logo: station.logo ?? next.logo, homepage: station.homepage ?? next.homepage };
-      // Als hij werkt, onthoudt de toets voortaan deze stream.
-      updateStations(store.stations().map((s) => (s.id === station.id ? fixed : s)));
       await playStation(fixed);
+      // Pas onthouden als hij na een minuut nog steeds goed speelt. Eerder werd een andere stream na één
+      // mislukte meting meteen voorgoed opgeslagen, ook als het probleem tijdelijk was (wifi, tunnel).
+      window.setTimeout(async () => {
+        const cur = lastPlayed.current;
+        if (store.lastStationId() !== station.id || cur?.kind !== 'radio' || cur.url !== fixed.url) return;
+        const ok = phone.current.active ? phone.current.playing : (await wiim.status()).state === 'play';
+        if (ok) updateStations(store.stations().map((s) => (s.id === station.id && s.kind === 'radio' ? { ...s, url: fixed.url, logo: s.logo ?? fixed.logo, homepage: s.homepage ?? fixed.homepage } : s)));
+      }, 60_000);
     } catch {
       say(`${station.name} speelt niet af (${reason}).`, 'err');
     }
@@ -673,7 +679,8 @@ export function App() {
   /* ---------- Afspelen ---------- */
 
   const radioItems = (first: RadioStation) => {
-    const list = radios.some((s) => s.id === first.id) ? radios : [first, ...radios];
+    // De gekozen zender met precies deze stream (kan een proefstream zijn die nog niet is opgeslagen).
+    const list = radios.some((s) => s.id === first.id) ? radios.map((s) => (s.id === first.id ? first : s)) : [first, ...radios];
     return {
       items: list.map((s) => {
         const api = onAirApi(s.name, s.url);
@@ -699,10 +706,17 @@ export function App() {
         } else if (isNative) {
           if (phone.current.active) await phone.stop();
           await wiim.playUrl(s.url);
-          // Na een paar seconden controleren of de WiiM de stream echt afspeelt.
-          window.setTimeout(async () => {
+          // Na een paar seconden controleren of de WiiM de stream echt afspeelt. Alleen als je intussen niet
+          // al iets anders koos (anders zette deze controle de vorige zender terug), en pas na twee metingen.
+          const stillThis = () => store.lastStationId() === s.id && lastPlayed.current?.kind === 'radio' && lastPlayed.current.url === s.url;
+          const silent = async () => {
             const st = await wiim.status();
-            if (st.online && st.state !== 'play' && st.state !== 'load') void tryOtherStream(s, 'geen geluid op de WiiM');
+            return st.online && (st.source === 'radio' || st.source === 'idle') && st.state !== 'play' && st.state !== 'load';
+          };
+          window.setTimeout(async () => {
+            if (!stillThis() || !(await silent())) return;
+            await new Promise((r) => window.setTimeout(r, 6000));
+            if (stillThis() && (await silent())) void tryOtherStream(s, 'geen geluid op de WiiM');
           }, 8000);
         } else {
           throw new Error('Radio op de WiiM kan alleen vanuit de Android-app. Op iPhone: kies Telefoon en stuur het via AirPlay naar de WiiM.');

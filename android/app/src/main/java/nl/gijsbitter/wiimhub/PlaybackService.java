@@ -73,12 +73,38 @@ public class PlaybackService extends MediaSessionService {
         return cm == null || cm.getActiveNetwork() != null;
     }
 
+    /** Laatste keer dat internet echt werkte (los van de stream), zie checkInternet. */
+    private static volatile long internetOkAt = 0;
+
+    /** Werkt internet echt? In een tunnel of bij slechte dekking is er wel 'een netwerk', maar komt er niets door. */
+    private static void checkInternet() {
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL("https://connectivitycheck.gstatic.com/generate_204").openConnection();
+                c.setConnectTimeout(4000);
+                c.setReadTimeout(4000);
+                if (c.getResponseCode() == 204) internetOkAt = System.currentTimeMillis();
+            } catch (Exception ignored) {
+                // geen internet
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }, "internetCheck").start();
+    }
+
     private void scheduleRetry() {
         if (retryPending) return;
+        checkInternet();
         // Zonder netwerk telt een poging niet: wachten tot er weer verbinding is (zie netCallback).
+        // Alleen opgeven (dan zoekt de app een andere stream) als internet aantoonbaar werkt en alleen
+        // deze stream faalt. Tunnel/slechte dekking: gewoon blijven proberen met dezelfde stream.
         if (online() && retries >= RETRY_MS.length) {
-            gaveUp = true;
-            return;
+            if (System.currentTimeMillis() - internetOkAt < 30_000) {
+                gaveUp = true;
+                return;
+            }
+            retries = RETRY_MS.length - 1;
         }
         long delay = RETRY_MS[Math.min(retries, RETRY_MS.length - 1)];
         if (online()) retries++;
