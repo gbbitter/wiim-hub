@@ -32,6 +32,7 @@ final class Relay {
     private Relay() {}
 
     static final int PORT = 47811;
+    static final boolean ENABLED = false;
     /** Tijd tussen eerste byte en eerste geluid bij de WiiM (schatting, ~1 s fout hooguit bij de start). */
     static long startupMs = 700;
     /** Na zoveel ms de buffer van de WiiM vastleggen (die is dan vol). */
@@ -85,6 +86,9 @@ final class Relay {
 
     /** Adres voor de WiiM, of null als de stream direct moet. */
     static String wrap(String url) {
+        // Uit (21 nov 2026, Gijs: haperen, slechte kwaliteit, streams 'niet gevonden' sinds de doorgifte).
+        // De WiiM haalt de stream weer zelf op. Lopende doorgiftes blijven werken tot de volgende zender.
+        if (!ENABLED) return null;
         if (url == null || !ready() || !relayable(url)) return null;
         String id = Integer.toHexString(url.hashCode());
         urls.put(id, url);

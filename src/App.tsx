@@ -526,7 +526,8 @@ export function App() {
   useEffect(() => {
     let checked: Record<string, number> = {};
     try {
-      checked = JSON.parse(localStorage.getItem('qualityChecked') ?? '{}');
+      // '2': eenmalig alles opnieuw nalopen (21 nov 2026: zenders konden op een slechtere stream zijn gezet).
+      checked = JSON.parse(localStorage.getItem('qualityChecked2') ?? '{}');
     } catch {
       /* leeg */
     }
@@ -546,7 +547,7 @@ export function App() {
         }
       }
       try {
-        localStorage.setItem('qualityChecked', JSON.stringify(checked));
+        localStorage.setItem('qualityChecked2', JSON.stringify(checked));
       } catch {
         /* negeren */
       }
@@ -571,12 +572,12 @@ export function App() {
       // (anders wordt 'BBC Radio 6 Music' ineens 'BBC Radio 1').
       const words = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !['radio', 'fm', 'the'].includes(w));
       const need = words(station.name);
-      const score = (r: { url: string; codec: string }) =>
-        // BBC: wereldwijde streams (/ww/) werken buiten het VK, /uk/ niet.
-        (/\/ww\//i.test(r.url) ? 4 : 0) - (/\/uk\//i.test(r.url) ? 4 : 0) + (/MP3|AAC/.test(r.codec) ? 1 : 0) + (r.url.startsWith('https') ? 1 : 0);
+      // BBC: wereldwijde streams (/ww/) werken buiten het VK, /uk/ niet. Verder de hoogste kwaliteit eerst.
+      const region = (r: { url: string }) => (/\/ww\//i.test(r.url) ? 1 : 0) - (/\/uk\//i.test(r.url) ? 1 : 0);
+      const score = (r: { url: string; codec: string }) => (/MP3|AAC/.test(r.codec) ? 1 : 0) + (r.url.startsWith('https') ? 1 : 0);
       const alts = (await searchStations(station.name, { all: true }))
         .filter((r) => !tried.includes(r.url) && need.every((w) => words(r.name).includes(w)))
-        .sort((a, b) => score(b) - score(a) || b.bitrate - a.bitrate);
+        .sort((a, b) => region(b) - region(a) || b.bitrate - a.bitrate || score(b) - score(a));
       const next = alts[0];
       if (!next || tried.length >= 4) {
         say(`${station.name} speelt niet af (${reason}). Er is geen andere werkende stream gevonden.`, 'err');
