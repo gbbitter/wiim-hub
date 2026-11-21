@@ -154,7 +154,9 @@ export class Wiim {
       fetchedAt: Date.now(),
     };
 
-    // Rijkere metadata (albumhoes, kwaliteit) op nieuwere firmware.
+    // Rijkere metadata (albumhoes, kwaliteit) op nieuwere firmware. Niet bij radio: daar meldt de WiiM niets
+    // extra's, en elke vraag minder laat de WiiM met rust tijdens het afspelen (haperingen).
+    if (source === 'radio') return base;
     try {
       const m = await this.json<{ metaData?: Record<string, string> }>('getMetaInfo');
       const md = m.metaData ?? {};

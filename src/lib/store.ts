@@ -98,8 +98,8 @@ function upgrade(s: Station): Station {
   const url = s.url
     .replace(/(\/ww\/bbc_[a-z0-9_]+\/bbc_[a-z0-9_]+\.isml\/bbc_[a-z0-9_]+-audio(?:%3d|=))(?:48000|96000|128000)(\.norewind\.m3u8)/, (_, a, b) => `${a}320000${b}`)
     // Getest 21 nov 2026 (icy-br van de server zelf):
-    // Pinguin Indie: 320 kbps (de andere Pinguin-zenders hebben maximaal 192).
-    .replace(/^https?:\/\/streams\.pinguinradio\.com\/PinguinRadio(?:64|96|128|192)\.mp3.*$/i, 'https://streams.pinguinradio.com/PinguinRadio320.mp3')
+    // Pinguin Indie: 192 kbps. De 320-stream (sinds 21 nov 11:56) gaf direct haperingen via de WiiM (Gijs 21 nov 13:26).
+    .replace(/^https?:\/\/streams\.pinguinradio\.com\/PinguinRadio(?:64|96|128|320)\.mp3.*$/i, 'https://streams.pinguinradio.com/PinguinRadio192.mp3')
     // Radio BOB: alle kanalen hebben mp3-192 (hoger bestaat niet; vraag je 320, dan krijg je ook 192).
     .replace(/^(https?:\/\/streams\.radiobob\.de\/[a-z0-9-]+\/)(?:aac-\d+|mp3-(?:64|96|128))(\/.*)?$/i, (_, a, b) => `${a}mp3-192${b ?? '/'}`)
     // NPO: 'bb-mp3' = 192 kbps; aac- en sb-varianten zijn 64-128.
