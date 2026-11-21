@@ -163,7 +163,7 @@ export function App() {
       .check(store.settings().updateUrl)
       .then((c) => {
         if (c.state === 'available') say('Er staat een nieuwe versie klaar. Ga naar Instellingen om bij te werken.');
-        if (c.state === 'needs-app') say('Er is een nieuwe app-versie. Ga naar Instellingen om hem te downloaden.');
+        if (c.state === 'needs-app') say('Er is een nieuwe app-versie. Ga naar Instellingen en tik op Update installeren.');
       })
       .catch(() => undefined);
   }, [say]);

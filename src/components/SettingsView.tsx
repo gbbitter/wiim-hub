@@ -1,4 +1,3 @@
-import { Browser } from '@capacitor/browser';
 import { useEffect, useState } from 'react';
 import { findWiims, isNative } from '../lib/native';
 import * as sp from '../lib/spotify';
@@ -63,6 +62,19 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     }
   };
 
+  const installApp = async () => {
+    setUpError('');
+    setUpBusy('Downloaden…');
+    try {
+      const r = isNative ? await upd.installApp() : (window.open(upd.APK_PAGE, '_blank'), 'browser');
+      if (r === 'current') setUpError('De nieuwe versie wordt nog gebouwd. Probeer het over een paar minuten opnieuw.');
+    } catch (e) {
+      setUpError((e as Error).message);
+    } finally {
+      setUpBusy('');
+    }
+  };
+
   const testWiim = async () => {
     setTest('Verbinden…');
     try {
@@ -121,9 +133,9 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       )}
       {upState?.state === 'needs-app' && (
         <div className="notice">
-          <p>Deze update heeft een nieuwe app nodig. Download de APK en installeer hem over de huidige heen.</p>
-          <button className="btn" onClick={() => (isNative ? Browser.open({ url: upd.APK_PAGE }) : window.open(upd.APK_PAGE, '_blank'))}>
-            Nieuwe app downloaden
+          <p>Er is een nieuwe app-versie. Je instellingen en zenders blijven bewaard.</p>
+          <button className="btn" onClick={installApp} disabled={!!upBusy}>
+            {upBusy || 'Update installeren'}
           </button>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -8,6 +8,11 @@ import react from '@vitejs/plugin-react';
  * Ophogen samen met NATIVE_API in WiimHttpPlugin.java als de native code verandert.
  */
 const MIN_NATIVE = 3;
+
+/** NATIVE_API van de nieuwste APK (zelfde commit): de app biedt dan 'Update installeren' aan. */
+const LATEST_NATIVE = Number(
+  /NATIVE_API = (\d+);/.exec(readFileSync('android/app/src/main/java/nl/gijsbitter/wiimhub/WiimHttpPlugin.java', 'utf8'))?.[1] ?? 0,
+);
 
 const sha = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? '';
 const builtAt = new Date().toISOString();
@@ -33,7 +38,7 @@ function updateManifest(): Plugin {
       };
       walk(outDir);
       const list = files.filter((f) => f !== 'update.json').sort();
-      writeFileSync(join(outDir, 'update.json'), JSON.stringify({ version, builtAt, minNative: MIN_NATIVE, files: list }, null, 2));
+      writeFileSync(join(outDir, 'update.json'), JSON.stringify({ version, builtAt, minNative: MIN_NATIVE, latestNative: LATEST_NATIVE, files: list }, null, 2));
     },
   };
 }

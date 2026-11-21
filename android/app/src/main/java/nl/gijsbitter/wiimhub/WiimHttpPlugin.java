@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 49;
+    public static final int NATIVE_API = 50;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -88,6 +88,95 @@ public class WiimHttpPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("nativeApi", NATIVE_API);
         call.resolve(ret);
+    }
+
+    /**
+     * Nieuwste APK downloaden en installeren (Gijs, 21 nov 2026: niet meer zelf de APK downloaden).
+     * Eerste keer vraagt Android om 'Installeren van onbekende apps' toe te staan voor BitterFM.
+     */
+    @PluginMethod
+    public void installApk(PluginCall call) {
+        String urlStr = call.getString("url");
+        android.content.Context ctx = getContext();
+        if (urlStr == null || !urlStr.startsWith("https://")) { call.reject("Geen geldig adres"); return; }
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) {
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:" + ctx.getPackageName()));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            call.reject("Zet 'Toestaan uit deze bron' aan voor BitterFM, ga terug en tik nog een keer op Update installeren.");
+            return;
+        }
+        io.execute(() -> {
+            java.io.File apk = new java.io.File(ctx.getCacheDir(), "update.apk");
+            try {
+                // Downloaden (radio.gijsbitter.nl stuurt door naar GitHub).
+                URL u = new URL(urlStr);
+                HttpURLConnection conn = null;
+                for (int hop = 0; hop < 5; hop++) {
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setRequestProperty("User-Agent", "BitterFM");
+                    int code = conn.getResponseCode();
+                    if (code < 300 || code >= 400) break;
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null) break;
+                    u = new URL(u, loc);
+                    if (!"https".equals(u.getProtocol())) throw new Exception("onveilige doorverwijzing");
+                }
+                if (conn.getResponseCode() != 200) throw new Exception("download HTTP " + conn.getResponseCode());
+                try (InputStream in = conn.getInputStream(); java.io.OutputStream out = new java.io.FileOutputStream(apk)) {
+                    byte[] b = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                } finally {
+                    conn.disconnect();
+                }
+                // Alleen echt een nieuwere BitterFM installeren.
+                android.content.pm.PackageManager pm = ctx.getPackageManager();
+                android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), 0);
+                if (info == null || !ctx.getPackageName().equals(info.packageName)) throw new Exception("download is geen BitterFM-app");
+                long mine = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pm.getPackageInfo(ctx.getPackageName(), 0));
+                long theirs = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info);
+                if (theirs <= mine) {
+                    apk.delete();
+                    JSObject ret = new JSObject();
+                    ret.put("state", "current");
+                    call.resolve(ret);
+                    return;
+                }
+                android.content.pm.PackageInstaller inst = pm.getPackageInstaller();
+                android.content.pm.PackageInstaller.SessionParams params =
+                    new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(ctx.getPackageName());
+                int id = inst.createSession(params);
+                try (android.content.pm.PackageInstaller.Session session = inst.openSession(id)) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(apk);
+                         java.io.OutputStream out = session.openWrite("BitterFM.apk", 0, apk.length())) {
+                        byte[] b = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                        session.fsync(out);
+                    }
+                    android.content.Intent done = new android.content.Intent(ctx, InstallReceiver.class);
+                    int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                        | (android.os.Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0);
+                    android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(ctx, id, done, flags);
+                    session.commit(pi.getIntentSender());
+                }
+                apk.delete();
+                JSObject ret = new JSObject();
+                ret.put("state", "installing");
+                ret.put("version", theirs);
+                call.resolve(ret);
+            } catch (Exception e) {
+                apk.delete();
+                call.reject("Update mislukt: " + e.getMessage());
+            }
+        });
     }
 
     private static SSLContext lanSslContext;

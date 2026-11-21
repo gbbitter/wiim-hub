@@ -1,3 +1,4 @@
+import { Browser } from '@capacitor/browser';
 import { CapacitorHttp, WebView, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { isNative } from './native';
@@ -24,6 +25,8 @@ export interface Manifest {
   version: string;
   builtAt: string;
   minNative: number;
+  /** NATIVE_API van de nieuwste APK; hoger dan die van deze app = nieuwe app-versie beschikbaar. */
+  latestNative?: number;
   files: string[];
 }
 
@@ -32,7 +35,22 @@ export type Check =
   | { state: 'available'; manifest: Manifest }
   | { state: 'needs-app'; manifest: Manifest };
 
-const Native = registerPlugin<{ nativeInfo(): Promise<{ nativeApi: number }> }>('WiimHttp');
+const Native = registerPlugin<{
+  nativeInfo(): Promise<{ nativeApi: number }>;
+  installApk(o: { url: string }): Promise<{ state: 'current' | 'installing'; version?: number }>;
+}>('WiimHttp');
+
+/**
+ * Nieuwe app-versie downloaden en installeren, vanuit de app (vanaf NATIVE_API 50).
+ * Oudere app: valt terug op de downloadpagina.
+ */
+export async function installApp(): Promise<'current' | 'installing' | 'browser'> {
+  if ((await nativeApi()) < 50) {
+    await Browser.open({ url: APK_PAGE });
+    return 'browser';
+  }
+  return (await Native.installApk({ url: APK_PAGE })).state;
+}
 
 export async function nativeApi(): Promise<number> {
   if (!isNative) return Infinity;
@@ -92,8 +110,11 @@ export async function check(updateUrl: string): Promise<Check> {
   } catch {
     throw new Error('Op dit adres staat geen BitterFM-update. Klopt het update-adres?');
   }
+  const native = await nativeApi();
+  // Nieuwe app-versie (native code veranderd): die gaat voor, ook als de webversie al bij is.
+  if (isNative && (manifest.latestNative ?? 0) > native) return { state: 'needs-app', manifest };
   if (manifest.builtAt <= BUILT_AT || manifest.version === WEB_VERSION) return { state: 'current', manifest };
-  if (manifest.minNative > (await nativeApi())) return { state: 'needs-app', manifest };
+  if (manifest.minNative > native) return { state: 'needs-app', manifest };
   return { state: 'available', manifest };
 }
 
