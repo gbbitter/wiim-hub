@@ -174,8 +174,10 @@ final class ShadowIcy {
                     final String t = m.group(1).trim();
                     if (t.equals(lastSeen)) continue;
                     lastSeen = t;
-                    // Deze titel hoort bij audio vanaf positie audioBytes (ms = bytes * 8 / kbit/s).
-                    queue.add(new Object[] { audioBytes * 8 / kbps, t });
+                    // Gijs (21 nov 2026): titel tonen zoals de zender hem uitzendt, zonder schatting van waar de
+                    // WiiM zit (die liep uit). Dus meteen; de laatste titel uit de burst is die van 'nu'.
+                    current = t;
+                    NowPlaying.onShadowTitle();
                 }
             } catch (Exception e) {
                 if (!u.equals(url)) return;
