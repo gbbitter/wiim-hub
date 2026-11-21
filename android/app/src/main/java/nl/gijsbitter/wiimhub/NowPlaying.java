@@ -276,8 +276,6 @@ final class NowPlaying {
      * Zelfde regels als titleLagMs in App.tsx.
      */
     static long lagMs(String url, boolean fromApi) {
-        // WiiM: titel zoals de zender hem uitzendt, zonder vertraging (keuze Gijs, 21 nov 2026).
-        if (PlaybackService.playingUri == null) return 0;
         boolean hls = url.toLowerCase().contains(".m3u8");
         // Telefoon met HLS: exacte achterstand op de live-rand + vaste ~15 s van studio tot live-rand
         // (segment van 10 s moet eerst klaar zijn). Geen schatting van buffer of haperingen nodig.
@@ -290,7 +288,7 @@ final class NowPlaying {
         long base = PlaybackService.playingUri != null
             ? Math.max(PlaybackService.aheadMs, PlaybackService.driftMs)
             : 8000 + (hls ? 0 : WiimRemoteService.driftMs); // WiiM buffert ook; curpos zegt bij HLS niets
-        return Math.min(150_000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
+        return Math.min(600_000, base + (fromApi ? 10000 : 0) + (hls ? 20000 : 0));
     }
 
     /**

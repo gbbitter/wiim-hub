@@ -633,12 +633,27 @@ public class WiimRemoteService extends MediaSessionService {
             if (radioNow) {
                 long nowMs = System.currentTimeMillis();
                 // Nieuwe stream (positie terug of net begonnen): opnieuw meten vanaf hier.
-                if (driftPos < 0 || posMs < driftPos || (!radioPlaying && posMs < 10_000)) {
+                // Na een pauze van meer dan 30 s verbindt de WiiM opnieuw (weer live): opnieuw meten.
+                boolean afterPause = pausedSince > 0 && nowMs - pausedSince > 30_000;
+                pausedSince = 0;
+                if (driftPos < 0 || posMs < driftPos || (!radioPlaying && posMs < 10_000) || afterPause) {
                     driftWall = nowMs;
                     driftPos = posMs;
+                    // App opnieuw gestart terwijl de WiiM al lang speelde: het opgeslagen beginpunt gebruiken,
+                    // anders zou de achterstand die de WiiM al had opgebouwd vergeten worden.
+                    WiimRemoteService svc = running;
+                    android.content.SharedPreferences dp = svc == null ? null : svc.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                    long zero = dp == null ? 0 : dp.getLong("driftZero", 0);
+                    String zUrl = dp == null ? null : dp.getString("driftUrl", null);
+                    if (!afterPause && posMs > 10_000 && zero > 0 && playingUrl != null && playingUrl.equals(zUrl) && nowMs - zero >= posMs) {
+                        driftWall = zero;
+                        driftPos = 0;
+                    } else if (dp != null) {
+                        dp.edit().putLong("driftZero", nowMs - posMs).putString("driftUrl", playingUrl).apply();
+                    }
                     driftMs = 0;
                     driftRaw = 0;
-                    radioSince = nowMs;
+                    radioSince = driftPos == 0 ? driftWall : nowMs;
                     curposOk = true;
                     oddSteps = 0;
                 } else {
@@ -658,17 +673,19 @@ public class WiimRemoteService extends MediaSessionService {
                     // geeft +x en de volgende -x. Met een drempel of ondergrens bij elke stap bleef alleen de +x
                     // hangen en liep de achterstand in een paar uur op tot minuten (titel een half nummer te laat,
                     // Gijs 15 nov). Pas bij het gebruik afronden naar 0..60 s.
-                    if (!curposOk) {
-                        driftRaw = 0;
-                    } else if (radioPlaying && lastPos >= 0 && dWall <= 30_000) {
-                        driftRaw = Math.max(-10_000, Math.min(120_000, driftRaw + dWall - dPos));
-                    }
-                    driftMs = Math.max(0, Math.min(60_000, driftRaw));
+                    // Gijs 21 nov: titel liep een heel nummer VOOR. De WiiM loopt door kleine haperingen minuten
+                    // achter op live; de oude grens van 60 s verborg dat. Nu rechtstreeks uit de eigen teller van
+                    // de WiiM: verstreken tijd sinds zijn start min wat hij echt heeft afgespeeld (curpos).
+                    // Geen optellen per stap en geen grens van 60 s meer; tijd zonder meting telt vanzelf goed.
+                    driftRaw = curposOk ? (nowMs - driftWall) - (posMs - driftPos) : 0;
+                    driftMs = Math.max(0, Math.min(600_000, driftRaw));
                 }
                 lastWall = nowMs;
                 lastPos = posMs;
                 // Meer achter geraakt (wifi-haperingen)? Niet opnieuw starten (gat in het geluid);
                 // ShadowIcy schuift de titel met driftMs mee.
+            } else if (online && "pause".equals(status)) {
+                if (pausedSince == 0) pausedSince = System.currentTimeMillis();
             } else if (online && "0".equals(mode)) {
                 // Echt gestopt. Eén gemiste meting (wifi even druk) wist de meting niet.
                 driftPos = -1;
@@ -791,6 +808,7 @@ public class WiimRemoteService extends MediaSessionService {
 
         private String lastRadioUrl = null;
         private long silentSince = 0;
+        private long pausedSince = 0;
 
         private void recoverRadio() {
             long now = System.currentTimeMillis();

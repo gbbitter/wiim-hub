@@ -32,7 +32,7 @@ final class ShadowIcy {
     private static final java.util.Set<String> UNSUPPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static Thread thread = null;
     private static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
-    /** Titels die nog moeten klinken: {audiopositie in ms, titel}, in volgorde. */
+    /** Titels die nog moeten klinken: {klokmoment bij live-WiiM (start + audiopositie), titel}, in volgorde. */
     private static final java.util.concurrent.ConcurrentLinkedQueue<Object[]> queue = new java.util.concurrent.ConcurrentLinkedQueue<>();
     /** Moment (klok) waarop audiopositie 0 van de huidige verbinding bij de WiiM klinkt. */
     private static volatile long start = 0;
@@ -45,7 +45,7 @@ final class ShadowIcy {
                 boolean changed = false;
                 Object[] next;
                 while ((next = queue.peek()) != null) {
-                    long due = start + (Long) next[0] + WiimRemoteService.driftMs;
+                    long due = (Long) next[0] + WiimRemoteService.driftMs;
                     if (System.currentTimeMillis() < due) break;
                     queue.poll();
                     String u = url;
@@ -142,7 +142,9 @@ final class ShadowIcy {
                     return;
                 }
                 InputStream in = conn.getInputStream();
-                queue.clear();
+                // Zelfde stream opnieuw verbonden: titels die nog moeten klinken bewaren. De WiiM kan minuten
+                // achter live lopen; wissen liet dan een heel nummer de vorige titel staan.
+                if (!u.equals(queueUrl)) queue.clear();
                 queueUrl = u;
                 start = System.currentTimeMillis() + STARTUP_MS;
                 long audioBytes = 0;
@@ -174,10 +176,8 @@ final class ShadowIcy {
                     final String t = m.group(1).trim();
                     if (t.equals(lastSeen)) continue;
                     lastSeen = t;
-                    // Gijs (21 nov 2026): titel tonen zoals de zender hem uitzendt, zonder schatting van waar de
-                    // WiiM zit (die liep uit). Dus meteen; de laatste titel uit de burst is die van 'nu'.
-                    current = t;
-                    NowPlaying.onShadowTitle();
+                    // Deze titel hoort bij audio vanaf positie audioBytes (ms = bytes * 8 / kbit/s).
+                    queue.add(new Object[] { start + audioBytes * 8 / kbps, t });
                 }
             } catch (Exception e) {
                 if (!u.equals(url)) return;

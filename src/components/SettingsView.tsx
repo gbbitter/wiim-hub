@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { findWiims, isNative } from '../lib/native';
+import { findWiims, isNative, nativeTitleLag } from '../lib/native';
 import * as sp from '../lib/spotify';
 import * as upd from '../lib/update';
 import { levels } from '../lib/levels';
@@ -79,7 +79,10 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     setTest('Verbinden…');
     try {
       const info = await new Wiim(host.trim()).info();
-      setTest(`Gevonden: ${info.name}, firmware ${info.firmware}${info.rssi ? `, wifi-signaal ${info.rssi} dBm (${Number(info.rssi) >= -60 ? 'goed' : Number(info.rssi) >= -70 ? 'matig' : 'zwak: kans op haperen'})` : ''}`);
+      // Hoeveel de radio op de WiiM achterloopt op live (gemeten uit zijn eigen teller), zonder vaste 8 s buffer.
+      const lag = ((await nativeTitleLag('', false)) ?? 0) - 8000;
+      const behind = lag >= 5000 ? `, radio loopt ${lag >= 90_000 ? `${Math.round(lag / 60_000)} min` : `${Math.round(lag / 1000)} s`} achter op live` : '';
+      setTest(`Gevonden: ${info.name}, firmware ${info.firmware}${info.rssi ? `, wifi-signaal ${info.rssi} dBm (${Number(info.rssi) >= -60 ? 'goed' : Number(info.rssi) >= -70 ? 'matig' : 'zwak: kans op haperen'})` : ''}${behind}`);
       onSettings({ wiimHost: host.trim() });
     } catch (e) {
       setTest(`Geen WiiM op ${host}. Zit je telefoon op de wifi thuis? (${(e as Error).message})`);
