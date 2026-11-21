@@ -79,7 +79,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     setTest('Verbinden…');
     try {
       const info = await new Wiim(host.trim()).info();
-      setTest(`Gevonden: ${info.name}, firmware ${info.firmware}`);
+      setTest(`Gevonden: ${info.name}, firmware ${info.firmware}${info.rssi ? `, wifi-signaal ${info.rssi} dBm (${Number(info.rssi) >= -60 ? 'goed' : Number(info.rssi) >= -70 ? 'matig' : 'zwak: kans op haperen'})` : ''}`);
       onSettings({ wiimHost: host.trim() });
     } catch (e) {
       setTest(`Geen WiiM op ${host}. Zit je telefoon op de wifi thuis? (${(e as Error).message})`);
