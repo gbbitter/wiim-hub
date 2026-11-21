@@ -171,11 +171,50 @@ final class Relay {
             Session s = new Session(url, c);
             Session old = cur;
             cur = s;
-            if (old != null) old.close();
+            // Zelfde stream opnieuw (de WiiM verbindt opnieuw na een hapering): de lopende verbinding met de
+            // zender doorgeven. Een nieuwe verbinding begint met de 'burst' (bij Pinguin ~20 s geleden) en die
+            // plakt de WiiM achter wat hij al had: dan hoor je een stuk opnieuw, als een plaat met een kras.
+            if (old != null) {
+                if (old.url.equals(url)) { s.prev = old; old.handOver(); }
+                else old.close();
+            }
             s.run();
         } catch (Exception e) {
             try { c.close(); } catch (Exception ignored) { }
         }
+    }
+
+    /** Verbinding met de zender die wacht op de volgende verbinding van de WiiM (hooguit PARK_MS). */
+    private static Session parked = null;
+    static long parkMs = 10_000;
+    /** Aantal keer dat de WiiM opnieuw verbond en de lopende stream kreeg (ter controle). */
+    static volatile int resumed = 0;
+
+    private static synchronized void park(Session s) {
+        if (parked != null && parked != s) parked.dropUpstream();
+        parked = s;
+        Relay.class.notifyAll();
+        Thread t = new Thread(() -> {
+            try { Thread.sleep(parkMs); } catch (InterruptedException ignored) { }
+            synchronized (Relay.class) {
+                if (parked == s) { parked = null; s.dropUpstream(); }
+            }
+        }, "relay-park");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Geparkeerde verbinding voor deze stream; wacht kort als de vorige sessie nog aan het afronden is. */
+    private static synchronized Session takeParked(String url, Session waitFor) {
+        long until = System.currentTimeMillis() + 3000;
+        while (parked == null && waitFor != null && !waitFor.finished && System.currentTimeMillis() < until) {
+            try { Relay.class.wait(200); } catch (InterruptedException e) { break; }
+        }
+        Session p = parked;
+        if (p == null) return null;
+        parked = null;
+        if (!p.url.equals(url)) { p.dropUpstream(); return null; }
+        return p;
     }
 
     private static String readLine(InputStream in) throws java.io.IOException {
@@ -195,7 +234,19 @@ final class Relay {
         final Socket client;
         volatile boolean alive = true;
         private volatile boolean closedByUs = false;
+        /** De WiiM verbond opnieuw met dezelfde stream: verbinding met de zender doorgeven, niet sluiten. */
+        private volatile boolean handingOver = false;
+        volatile boolean finished = false;
         private HttpURLConnection up;
+        private InputStream upIn;
+        private int metaint = 0, inBlock = 0;
+        private String type = "audio/mpeg";
+        /** Al van de zender gelezen maar nog niet bij de WiiM afgeleverd (bij doorgeven eerst sturen). */
+        private byte[] pending = null;
+        /** 'received' op het moment dat deze sessie de stream overnam (0 = eigen verbinding). */
+        private long base = 0;
+        /** Vorige sessie van dezelfde stream; diens verbinding met de zender nemen we over. */
+        Session prev = null;
 
         /** Bytes audio die de WiiM heeft gekregen. */
         volatile long received = 0;
@@ -208,13 +259,23 @@ final class Relay {
         /** Tijd in write() (WiiM duwt terug) en totaal, om te zien of de WiiM terugduwt. */
         private long writeNs = 0, sinceNs = 0;
         volatile boolean pushesBack = true;
-        private final List<long[]> offsets = new ArrayList<>();
-        private final List<String> titles = new ArrayList<>();
+        private List<long[]> offsets = new ArrayList<>();
+        private List<String> titles = new ArrayList<>();
         private String lastHeard = null;
 
         Session(String url, Socket client) {
             this.url = url;
             this.client = client;
+        }
+
+        void handOver() {
+            handingOver = true;
+            alive = false;
+            try { client.close(); } catch (Exception ignored) { }
+        }
+
+        void dropUpstream() {
+            try { if (up != null) up.disconnect(); } catch (Exception ignored) { }
         }
 
         void close() {
@@ -248,8 +309,8 @@ final class Relay {
                 long drift = pushesBack ? 0 : Math.round(driftMs.getAsLong() * rate / 1000.0);
                 return Math.max(0, received - buffer - drift);
             }
-            if (rate <= 0) return 0;
-            return Math.max(0, Math.round((el - startupMs) * rate / 1000.0));
+            if (rate <= 0) return base;
+            return base + Math.max(0, Math.round((el - startupMs) * rate / 1000.0));
         }
 
         private void calibrate() {
@@ -263,87 +324,143 @@ final class Relay {
                 rate = (received - r20) * 1000.0 / (now - t20);
                 if (rate <= 0) return;
             }
-            buffer = Math.max(0, received - Math.round((el - startupMs) * rate / 1000.0));
+            buffer = Math.max(0, received - base - Math.round((el - startupMs) * rate / 1000.0));
+        }
+
+        /** Neemt de lopende verbinding met de zender over van de vorige sessie (zelfde stream). */
+        private void adopt(Session p) {
+            up = p.up;
+            upIn = p.upIn;
+            metaint = p.metaint;
+            inBlock = p.inBlock;
+            type = p.type;
+            rate = p.rate;
+            pending = p.pending;
+            synchronized (p) {
+                offsets = p.offsets;
+                titles = p.titles;
+            }
+            received = p.received;
+            base = p.received;
+            lastHeard = p.lastHeard;
+            resumed++;
+        }
+
+        private void openUpstream() throws Exception {
+            URL u = new URL(url);
+            for (int hop = 0; hop < 5; hop++) {
+                up = (HttpURLConnection) u.openConnection();
+                up.setInstanceFollowRedirects(false);
+                up.setRequestProperty("Icy-MetaData", "1");
+                up.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) BitterFM/1.0");
+                up.setConnectTimeout(8000);
+                up.setReadTimeout(15000);
+                int code = up.getResponseCode();
+                if (code < 300 || code >= 400) break;
+                String loc = up.getHeaderField("Location");
+                up.disconnect();
+                if (loc == null) break;
+                u = new URL(u, loc);
+            }
+            if (up.getResponseCode() >= 300) throw new java.io.IOException("upstream " + up.getResponseCode());
+            String mi = up.getHeaderField("icy-metaint");
+            metaint = mi == null ? 0 : Integer.parseInt(mi.trim());
+            String br = up.getHeaderField("icy-br");
+            if (br != null) {
+                try {
+                    int kbps = Integer.parseInt(br.split(",")[0].trim());
+                    if (kbps >= 16 && kbps <= 1000) rate = kbps * 125.0;
+                } catch (NumberFormatException ignored) { }
+            }
+            String t = up.getContentType();
+            if (t != null && !t.isEmpty()) type = t;
+            upIn = new BufferedInputStream(up.getInputStream(), 32 * 1024);
+        }
+
+        /** Stuurt audio naar de WiiM; gooit ClientGone als de WiiM weg is (gelezen bytes blijven bewaard). */
+        private void deliver(OutputStream out, byte[] b, int n) throws ClientGone {
+            long w0 = System.nanoTime();
+            try {
+                out.write(b, 0, n);
+            } catch (java.io.IOException e) {
+                pending = java.util.Arrays.copyOf(b, n);
+                throw new ClientGone();
+            }
+            long w1 = System.nanoTime();
+            if (tFirst == 0) tFirst = System.currentTimeMillis();
+            received += n;
+            writeNs += w1 - w0;
+            if (winStart == 0) winStart = w0;
+            if (w1 - winStart > 30_000_000_000L) {
+                // Duwt de WiiM terug (wij wachten op hem), dan klopt 'gekregen min buffer' altijd.
+                pushesBack = writeNs > (w1 - winStart) / 5;
+                writeNs = 0;
+                winStart = w1;
+            }
+            inBlock += n;
+        }
+
+        private long winStart = 0;
+
+        private void readMeta() throws java.io.IOException {
+            inBlock = 0;
+            int len = upIn.read() * 16;
+            if (len < 0) throw new java.io.EOFException();
+            byte[] meta = new byte[len];
+            int got = 0;
+            while (got < len) {
+                int r = upIn.read(meta, got, len - got);
+                if (r < 0) throw new java.io.EOFException();
+                got += r;
+            }
+            if (len > 0) addTitle(new String(meta, StandardCharsets.UTF_8));
         }
 
         void run() {
             OutputStream out = null;
             boolean upstreamFailed = false;
+            boolean clientGone = false;
             try {
-                URL u = new URL(url);
-                for (int hop = 0; hop < 5; hop++) {
-                    up = (HttpURLConnection) u.openConnection();
-                    up.setInstanceFollowRedirects(false);
-                    up.setRequestProperty("Icy-MetaData", "1");
-                    up.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) BitterFM/1.0");
-                    up.setConnectTimeout(8000);
-                    up.setReadTimeout(15000);
-                    int code = up.getResponseCode();
-                    if (code < 300 || code >= 400) break;
-                    String loc = up.getHeaderField("Location");
-                    up.disconnect();
-                    if (loc == null) break;
-                    u = new URL(u, loc);
-                }
-                if (up.getResponseCode() >= 300) { upstreamFailed = true; throw new java.io.IOException("upstream " + up.getResponseCode()); }
-                String mi = up.getHeaderField("icy-metaint");
-                int metaint = mi == null ? 0 : Integer.parseInt(mi.trim());
-                String br = up.getHeaderField("icy-br");
-                if (br != null) {
+                Session p = takeParked(url, prev);
+                if (p != null) {
+                    adopt(p);
+                } else {
                     try {
-                        int kbps = Integer.parseInt(br.split(",")[0].trim());
-                        if (kbps >= 16 && kbps <= 1000) rate = kbps * 125.0;
-                    } catch (NumberFormatException ignored) { }
+                        openUpstream();
+                    } catch (Exception e) {
+                        upstreamFailed = true;
+                        throw e;
+                    }
                 }
-                String type = up.getContentType();
-                if (type == null || type.isEmpty()) type = "audio/mpeg";
-                InputStream in = new BufferedInputStream(up.getInputStream(), 32 * 1024);
                 out = client.getOutputStream();
-                out.write(("HTTP/1.0 200 OK\r\nContent-Type: " + type + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n")
-                    .getBytes(StandardCharsets.US_ASCII));
+                try {
+                    out.write(("HTTP/1.0 200 OK\r\nContent-Type: " + type + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                } catch (java.io.IOException e) {
+                    throw new ClientGone();
+                }
+                if (pending != null) {
+                    byte[] b = pending;
+                    pending = null;
+                    deliver(out, b, b.length);
+                    if (metaint > 0 && inBlock >= metaint) {
+                        try { readMeta(); } catch (java.io.IOException e) { upstreamFailed = true; throw e; }
+                    }
+                }
                 byte[] buf = new byte[8192];
-                int inBlock = 0;
-                long winStart = System.nanoTime();
                 while (alive) {
                     int want = metaint > 0 ? Math.min(buf.length, metaint - inBlock) : buf.length;
                     int n;
                     try {
-                        n = in.read(buf, 0, want);
+                        n = upIn.read(buf, 0, want);
                     } catch (java.io.IOException e) {
                         upstreamFailed = true;
                         throw e;
                     }
                     if (n < 0) { upstreamFailed = true; break; }
-                    long w0 = System.nanoTime();
-                    out.write(buf, 0, n);
-                    long w1 = System.nanoTime();
-                    if (tFirst == 0) tFirst = System.currentTimeMillis();
-                    received += n;
-                    writeNs += w1 - w0;
-                    if (w1 - winStart > 30_000_000_000L) {
-                        // Duwt de WiiM terug (wij wachten op hem), dan klopt 'gekregen min buffer' altijd.
-                        pushesBack = writeNs > (w1 - winStart) / 5;
-                        writeNs = 0;
-                        winStart = w1;
-                    }
-                    inBlock += n;
+                    deliver(out, buf, n);
                     if (metaint > 0 && inBlock >= metaint) {
-                        inBlock = 0;
-                        int len;
-                        try {
-                            len = in.read() * 16;
-                            byte[] meta = new byte[Math.max(0, len)];
-                            int got = 0;
-                            while (got < len) {
-                                int r = in.read(meta, got, len - got);
-                                if (r < 0) throw new java.io.EOFException();
-                                got += r;
-                            }
-                            if (len > 0) addTitle(new String(meta, StandardCharsets.UTF_8));
-                        } catch (java.io.IOException e) {
-                            upstreamFailed = true;
-                            throw e;
-                        }
+                        try { readMeta(); } catch (java.io.IOException e) { upstreamFailed = true; throw e; }
                     }
                     calibrate();
                     String h = heard();
@@ -353,14 +470,25 @@ final class Relay {
                         if (cb != null) cb.run();
                     }
                 }
+                // Lus verlaten omdat de WiiM opnieuw verbond (handOver): verbinding met de zender doorgeven.
+                if (handingOver && !upstreamFailed) clientGone = true;
+            } catch (ClientGone e) {
+                clientGone = true;
             } catch (Exception e) {
-                // WiiM weg (gestopt/andere zender) of stream kapot
+                // stream kapot
             } finally {
                 alive = false;
-                // Stream faalde via ons: 10 min direct laten spelen (herstel in WiimRemoteService start dan direct).
-                if (upstreamFailed && !closedByUs) offUntil = System.currentTimeMillis() + 600_000;
                 try { client.close(); } catch (Exception ignored) { }
-                try { if (up != null) up.disconnect(); } catch (Exception ignored) { }
+                // WiiM weg maar de zender loopt nog: even bewaren voor als de WiiM opnieuw verbindt.
+                if (clientGone && !upstreamFailed && !closedByUs && upIn != null) {
+                    park(this);
+                } else {
+                    // Stream faalde via ons: 10 min direct laten spelen (herstel in WiimRemoteService start dan direct).
+                    if (upstreamFailed && !closedByUs) offUntil = System.currentTimeMillis() + 600_000;
+                    dropUpstream();
+                }
+                finished = true;
+                synchronized (Relay.class) { Relay.class.notifyAll(); }
                 Runnable cb = onTitle;
                 if (cb != null) cb.run();
             }
@@ -376,5 +504,9 @@ final class Relay {
             titles.add(t);
             if (titles.size() > 50) { titles.remove(0); offsets.remove(0); }
         }
+    }
+
+    private static final class ClientGone extends Exception {
+        ClientGone() { super(null, null, false, false); }
     }
 }
