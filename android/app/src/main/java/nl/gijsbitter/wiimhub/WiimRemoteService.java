@@ -678,9 +678,17 @@ public class WiimRemoteService extends MediaSessionService {
             // Radio viel stil zonder dat iemand iets deed (stream-fout; bij Double J met zijn korte HLS-venster
             // gezien, Gijs 20 nov): meteen zelf weer aanzetten in plaats van stilte tot je opnieuw tikt.
             // Niet bij pauze (WiiM Home, afstandsbediening) of als er iets anders is gaan spelen.
-            if (radioPlaying && !radioNow && online && !playing && !loading && !"pause".equals(status)
-                && System.currentTimeMillis() - lastCommandAt > 15_000) {
-                recoverRadio();
+            // Pas na 15 s aanhoudende stilte: de WiiM meldt bij een korte hapering soms even 'stop' en herstelt
+            // dat zelf. Meteen opnieuw starten gaf dan juist een extra gat (Gijs 21 nov: blijft haperen).
+            long nowQ = System.currentTimeMillis();
+            boolean quietNow = online && !playing && !loading && !"pause".equals(status);
+            if (!quietNow) {
+                silentSince = 0;
+            } else if (radioPlaying && !radioNow && nowQ - lastCommandAt > 15_000) {
+                silentSince = nowQ;
+            } else if (silentSince > 0 && nowQ - silentSince >= 15_000) {
+                silentSince = 0;
+                if (nowQ - lastCommandAt > 15_000) recoverRadio();
             }
             if (radioNow && playingUrl != null) lastRadioUrl = playingUrl;
             radioPlaying = radioNow;
@@ -782,6 +790,7 @@ public class WiimRemoteService extends MediaSessionService {
         }
 
         private String lastRadioUrl = null;
+        private long silentSince = 0;
 
         private void recoverRadio() {
             long now = System.currentTimeMillis();
