@@ -2,7 +2,7 @@
  * Pinguin Scouts-vondsten (alleen voor Vrienden van Pinguin). Inloggen vanuit de app kan niet (Pinguin eist reCAPTCHA),
  * dus we tonen hun eigen vriendenpagina in een BitterFM-venster. Daar log je één keer in; de webview onthoudt dat.
  */
-export const VONDSTEN_URL = 'https://pinguinradio.com/vrienden';
+export const VONDSTEN_URL = 'https://pinguinradio.com/friend';
 
 export function Vondsten({ onClose }: { onClose: () => void }) {
   return (
