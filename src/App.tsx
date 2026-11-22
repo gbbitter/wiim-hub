@@ -8,6 +8,7 @@ import { EqPanel } from './components/EqPanel';
 import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
+import { Vondsten } from './components/Vondsten';
 import { findWiims, isNative, nativeNowPlaying, nativeTitleLag, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
@@ -74,6 +75,15 @@ export function App() {
   const [stations, setStations] = useState<Station[]>(store.stations);
   const [loggedIn, setLoggedIn] = useState(sp.isLoggedIn());
   const [tab, setTab] = useState<Tab>('home');
+  // Melding 'Pinguin-vondsten' opent nl.gijsbitter.wiimhub://vondsten.
+  const [vondsten, setVondsten] = useState(false);
+  useEffect(() => {
+    if (!isNative) return;
+    const isV = (u?: string) => !!u && u.startsWith('nl.gijsbitter.wiimhub://vondsten');
+    void CapApp.getLaunchUrl().then((r) => isV(r?.url) && setVondsten(true));
+    const sub = CapApp.addListener('appUrlOpen', ({ url }) => isV(url) && setVondsten(true));
+    return () => void sub.then((s) => s.remove());
+  }, []);
   const [wiimStatus, setWiimStatus] = useState<WiimStatus>(EMPTY_STATUS);
   const [spState, setSpState] = useState<sp.PlayerState | null>(null);
   const [phoneSt, setPhoneSt] = useState<PhoneState>(phone.current);
@@ -1317,6 +1327,7 @@ export function App() {
           {toast.text}
         </div>
       )}
+      {vondsten && <Vondsten onClose={() => setVondsten(false)} />}
     </div>
   );
 }

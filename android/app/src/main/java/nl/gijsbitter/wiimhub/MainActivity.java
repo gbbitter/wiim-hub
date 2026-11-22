@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhonePlayerPlugin.class);
         registerPlugin(WiimVolumePlugin.class);
         super.onCreate(savedInstanceState);
+        // Pinguin-vriendenpagina draait in een iframe (andere site): login en reCAPTCHA hebben cookies nodig.
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(getBridge().getWebView(), true);
     }
 
     /** Belmodus van de microfoon niet laten hangen (zie AudioRoute). */
@@ -20,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         AudioRoute.reset(this);
         // Melding voor de WiiM klaarzetten, ook als thuis nog niets speelt.
         WiimRemoteService.ensure(this);
+        VondstReminder.ensure(this);
     }
 
     @Override

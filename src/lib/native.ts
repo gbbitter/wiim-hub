@@ -13,6 +13,7 @@ interface WiimHttpPlugin {
   findWiim(): Promise<{ devices: { host: string; name: string }[] }>;
   getNowPlaying(): Promise<{ title: string; artist: string; station: string; synced?: boolean }>;
   titleLag(options: { url: string; viaApi: boolean }): Promise<{ ms: number }>;
+  setVondstReminder(options: { on: boolean }): Promise<void>;
   setNowPlaying(options: { title: string; artist: string; station: string; url?: string; apiType?: string; apiUrl?: string }): Promise<void>;
 }
 
@@ -107,4 +108,34 @@ export function setNativeNowPlaying(
       () => undefined,
     );
   }
+}
+
+/** Pinguin-vondsten: herinnering op werkdagen om 7:30 (alleen Android, NATIVE_API 55+). */
+export async function setVondstReminder(on: boolean): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    await WiimHttp.setVondstReminder({ on });
+    return true;
+  } catch {
+    return false; // oudere APK
+  }
+}
+
+const VRIEND = 'pinguinVriend';
+/** Vriend van Pinguin? Alleen dan tonen we de vondsten (Gijs; anderen zijn geen vriend). */
+export function isVriend() {
+  try {
+    return localStorage.getItem(VRIEND) === '1';
+  } catch {
+    return false;
+  }
+}
+export function setVriend(on: boolean) {
+  try {
+    if (on) localStorage.setItem(VRIEND, '1');
+    else localStorage.removeItem(VRIEND);
+  } catch {
+    /* negeren */
+  }
+  return setVondstReminder(on);
 }

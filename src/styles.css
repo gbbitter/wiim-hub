@@ -3042,10 +3042,8 @@ body {
 }
 
 /* ---------- Pinguin-vondsten (Instellingen › Pinguin Radio) ---------- */
-.vondst { display: flex; gap: 12px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,.06); }
-.vondst img { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; flex: none; }
-.vondst-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.vondst-body small { color: #a3a8b8; }
-.vondst-body p { margin: 6px 0 0; color: #c4c8d4; font-size: 15px; line-height: 1.4; }
-.vondst-knoppen { display: flex; gap: 8px; margin-top: 8px; }
-.vondst-knoppen .quiz-main { flex: 1; padding: 10px; font-size: 16px; }
+.vondsten { padding-left: 0; padding-right: 0; padding-bottom: 0; overflow: hidden; }
+.vondsten-kop { position: relative; display: flex; align-items: center; min-height: 52px; padding: 0 64px 8px 16px; border-bottom: 1px solid #2a2f40; }
+.vondsten-kop h1 { margin: 0; font-size: 28px; }
+.vondsten-kop .quiz-close { top: 0; }
+.vondsten-frame { flex: 1; width: 100%; border: 0; background: #12141c; }

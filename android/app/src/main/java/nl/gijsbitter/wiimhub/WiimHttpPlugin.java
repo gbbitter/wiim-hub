@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 54;
+    public static final int NATIVE_API = 55;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -81,6 +81,19 @@ public class WiimHttpPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("ms", NowPlaying.lagMs(call.getString("url", ""), Boolean.TRUE.equals(call.getBoolean("viaApi", false))));
         call.resolve(ret);
+    }
+
+    /** Pinguin-vondsten: herinnering werkdagen 7:30 aan/uit (zie VondstReminder). */
+    @PluginMethod
+    public void setVondstReminder(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        if (on && android.os.Build.VERSION.SDK_INT >= 33 && getActivity() != null
+            && androidx.core.content.ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 2010);
+        }
+        VondstReminder.set(getContext(), on);
+        call.resolve();
     }
 
     @PluginMethod
