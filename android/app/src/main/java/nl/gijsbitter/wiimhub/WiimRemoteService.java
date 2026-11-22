@@ -686,7 +686,8 @@ public class WiimRemoteService extends MediaSessionService {
                 if (radioPlaying && lastPos >= 0) {
                     long dW = nowMs - lastWall, dP = posMs - lastPos;
                     if (dP < 0) WiimLog.add("WiiM begon de stream opnieuw (teller terug van " + lastPos / 1000 + " naar " + posMs / 1000 + " s)");
-                    else if (dW <= 20_000 && dW - dP >= 1500) WiimLog.add("hapering: " + dP / 100 / 10.0 + " s geluid in " + dW / 100 / 10.0 + " s, achterstand op live " + driftMs / 1000 + " s");
+                    else if (dW <= 20_000 && dW - dP >= 800) WiimLog.add("hapering: " + dP / 100 / 10.0 + " s geluid in " + dW / 100 / 10.0 + " s, achterstand op live " + driftMs / 1000 + " s");
+                    else if (dW <= 20_000 && dP - dW >= 800) WiimLog.add("sprong vooruit: " + dP / 100 / 10.0 + " s geluid in " + dW / 100 / 10.0 + " s");
                 }
                 lastWall = nowMs;
                 lastPos = posMs;
