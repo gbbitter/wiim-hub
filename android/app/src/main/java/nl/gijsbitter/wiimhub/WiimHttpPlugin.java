@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 56;
+    public static final int NATIVE_API = 57;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -282,13 +282,38 @@ public class WiimHttpPlugin extends Plugin {
      */
     private static String[] lanRequest(String urlStr, int timeout) throws Exception {
         urlStr = prepareCommand(urlStr);
+        // Gijs 22 nov: via WiiM Home geen haperingen, via BitterFM continu. De app vroeg de WiiM elke 2-3 s
+        // om zijn status (app en melding los van elkaar). Nu delen ze één antwoord, hooguit eens per 8 s.
+        boolean status = urlStr.contains("command=getPlayerStatus");
+        if (status) {
+            synchronized (STATUS_LOCK) {
+                if (urlStr.equals(statusUrl) && System.currentTimeMillis() - statusAt < STATUS_MS) return statusRes;
+            }
+        } else if (!urlStr.contains("command=get")) {
+            synchronized (STATUS_LOCK) { statusAt = 0; } // na een opdracht meteen de echte toestand lezen
+        }
+        String[] res;
         try {
-            return lanOnce(urlStr, timeout, false);
+            res = lanOnce(urlStr, timeout, false);
         } catch (Exception e) {
             if (!urlStr.contains("command=get")) throw e;
-            return lanOnce(urlStr, timeout, true);
+            res = lanOnce(urlStr, timeout, true);
         }
+        if (status && "200".equals(res[0])) {
+            synchronized (STATUS_LOCK) {
+                statusUrl = urlStr;
+                statusRes = res;
+                statusAt = System.currentTimeMillis();
+            }
+        }
+        return res;
     }
+
+    private static final Object STATUS_LOCK = new Object();
+    static final long STATUS_MS = 8000;
+    private static String statusUrl = null;
+    private static String[] statusRes = null;
+    private static long statusAt = 0;
 
     private static String[] lanOnce(String urlStr, int timeout, boolean fresh) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();

@@ -725,7 +725,8 @@ public class WiimRemoteService extends MediaSessionService {
             invalidateState();
             if (running != null) running.syncSession();
             // Snel bij als er iets speelt (rustiger met het scherm uit: niemand kijkt); rustig als de WiiM uit of onbereikbaar is.
-            pollSoon(!online ? 30000 : playing ? (screenIsOn() ? 3000 : 10000) : 5000);
+            // Rustig: elke vraag aan de WiiM kan zijn weergave storen (Gijs 22 nov, haperen alleen met BitterFM).
+            pollSoon(!online ? 30000 : playing ? (screenIsOn() ? 8000 : 30000) : 10000);
         }
 
         /* ---------- Bediening ---------- */
