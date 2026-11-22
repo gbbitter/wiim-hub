@@ -439,12 +439,14 @@ public class WiimRemoteService extends MediaSessionService {
         try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netWatch); } catch (Exception ignored) { }
         if (running == this) running = null;
         radioPlaying = false;
+        // Speler eerst en altijd stoppen: bleef hij door een fout hieronder doorlopen, dan las een oude speler
+        // de WiiM naast de nieuwe uit (logboek Gijs 22 nov: 2-3 keer 'bereikbaar' tegelijk).
+        try { if (player != null) player.release(); } catch (Exception ignored) { }
         if (session != null) {
-            removeSession(session);
-            session.release();
+            try { removeSession(session); } catch (Exception ignored) { }
+            try { session.release(); } catch (Exception ignored) { }
             session = null;
         }
-        if (player != null) player.release();
         super.onDestroy();
     }
 
@@ -470,8 +472,12 @@ public class WiimRemoteService extends MediaSessionService {
         private int volSent = -1;
         private long volTouched = 0;
 
+        /** De enige speler die de WiiM mag uitlezen; oudere exemplaren stoppen vanzelf. */
+        private static volatile WiimPlayer current = null;
+
         WiimPlayer(Looper looper) {
             super(looper);
+            current = this;
         }
 
         /* ---------- Status ---------- */
@@ -561,7 +567,7 @@ public class WiimRemoteService extends MediaSessionService {
 
         private void poll() {
             final String h = host;
-            if (h == null || released) return;
+            if (h == null || released || current != this) return;
             // Niet op wifi (onderweg): de WiiM is dan sowieso onbereikbaar, dus geen verzoek die de radio wekt.
             if (!onLan()) {
                 apply(null, null);
@@ -591,7 +597,7 @@ public class WiimRemoteService extends MediaSessionService {
         }
 
         private void apply(@Nullable JSONObject p, @Nullable JSONObject meta) {
-            if (released) return;
+            if (released || current != this) return;
             boolean wasOnline = online;
             String wasStatus = lastLogStatus, wasMode = mode;
             online = p != null;
