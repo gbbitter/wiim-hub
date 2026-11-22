@@ -61,6 +61,7 @@ async function json(r: Response) {
 
 function friendly(msg: string) {
   if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(msg)) return 'E-mail of wachtwoord klopt niet.';
+  if (/RECAPTCHA/.test(msg)) return `Pinguin vraagt een robotcheck (reCAPTCHA) bij inloggen; dat kan de app niet (${msg}).`;
   if (/TOO_MANY_ATTEMPTS/.test(msg)) return 'Te veel pogingen, probeer het later opnieuw.';
   if (/PERMISSION_DENIED|insufficient permissions/i.test(msg)) return `Pinguin staat dit niet toe vanuit de app (${msg}).`;
   if (/referer|API key not valid|API_KEY/i.test(msg)) return `Pinguin blokkeert de app (${msg}).`;
@@ -71,7 +72,7 @@ export async function login(email: string, password: string) {
   const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
+    body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true, clientType: 'CLIENT_TYPE_WEB' }),
   });
   const b = await json(r);
   save({
