@@ -607,6 +607,7 @@ public class WiimRemoteService extends MediaSessionService {
                 muted = "1".equals(p.optString("mute"));
                 String rawTitle = hex(p.optString("Title")).trim();
                 String rawUri = hex(p.optString("uri")).trim();
+                lastRawUri = rawUri;
                 playingUrl = Relay.original(rawUri.startsWith("http") ? rawUri : rawTitle.startsWith("http") ? rawTitle : null);
                 title = clean(rawTitle);
                 artist = clean(hex(p.optString("Artist")));
@@ -683,14 +684,18 @@ public class WiimRemoteService extends MediaSessionService {
                     driftRaw = curposOk ? (nowMs - driftWall) - (posMs - driftPos) : 0;
                     driftMs = Math.max(0, Math.min(600_000, driftRaw));
                 }
-                if (radioPlaying && lastPos >= 0) {
+                // Zelfde teller als vorige keer = (meestal) hetzelfde gedeelde antwoord van <8 s oud: geen nieuwe meting.
+                boolean sameReading = radioPlaying && posMs == lastPos;
+                if (radioPlaying && lastPos >= 0 && !sameReading) {
                     long dW = nowMs - lastWall, dP = posMs - lastPos;
                     if (dP < 0) WiimLog.add("WiiM begon de stream opnieuw (teller terug van " + lastPos / 1000 + " naar " + posMs / 1000 + " s)");
                     else if (dW <= 20_000 && dW - dP >= 800) WiimLog.add("hapering: " + dP / 100 / 10.0 + " s geluid in " + dW / 100 / 10.0 + " s, achterstand op live " + driftMs / 1000 + " s");
                     else if (dW <= 20_000 && dP - dW >= 800) WiimLog.add("sprong vooruit: " + dP / 100 / 10.0 + " s geluid in " + dW / 100 / 10.0 + " s");
                 }
-                lastWall = nowMs;
-                lastPos = posMs;
+                if (!sameReading) {
+                    lastWall = nowMs;
+                    lastPos = posMs;
+                }
                 // Meer achter geraakt (wifi-haperingen)? Niet opnieuw starten (gat in het geluid);
                 // ShadowIcy schuift de titel met driftMs mee.
             } else if (online && "pause".equals(status)) {
@@ -717,7 +722,7 @@ public class WiimRemoteService extends MediaSessionService {
                 if (nowQ - lastCommandAt > 15_000) recoverRadio();
             }
             if (online && (!status.equals(wasStatus) || !mode.equals(wasMode))) {
-                WiimLog.add("WiiM: " + (status.isEmpty() ? "?" : status) + ", bron " + sourceLabel() + (radioNow && playingUrl != null ? ", " + playingUrl : ""));
+                WiimLog.add("WiiM: " + (status.isEmpty() ? "?" : status) + ", bron " + sourceLabel() + (radioNow ? ", " + (playingUrl != null ? playingUrl : "adres WiiM: " + (lastRawUri.isEmpty() ? "?" : lastRawUri)) : ""));
                 lastLogStatus = status;
             }
             if (radioNow && playingUrl != null) lastRadioUrl = playingUrl;
@@ -823,6 +828,7 @@ public class WiimRemoteService extends MediaSessionService {
         private String lastRadioUrl = null;
         private long silentSince = 0;
         private String lastLogStatus = "";
+        private String lastRawUri = "";
         private long pausedSince = 0;
 
         private void recoverRadio() {
