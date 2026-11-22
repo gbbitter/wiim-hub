@@ -7,6 +7,8 @@ import { nowPlaying } from '../lib/nowplaying';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
 import { Quiz } from './Quiz';
+import { Vondsten } from './Vondsten';
+import * as pg from '../lib/pinguin';
 
 interface Props {
   settings: Settings;
@@ -21,6 +23,25 @@ interface Props {
 
 export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, dest }: Props) {
   const [quiz, setQuiz] = useState(false);
+  const [pgAccount, setPgAccount] = useState(() => pg.account());
+  const [pgEmail, setPgEmail] = useState('');
+  const [pgPass, setPgPass] = useState('');
+  const [pgError, setPgError] = useState('');
+  const [pgBusy, setPgBusy] = useState(false);
+  const [vondsten, setVondsten] = useState(false);
+  const pgLogin = async () => {
+    setPgBusy(true);
+    setPgError('');
+    try {
+      await pg.login(pgEmail, pgPass);
+      setPgPass('');
+      setPgAccount(pg.account());
+    } catch (e) {
+      setPgError((e as Error).message);
+    } finally {
+      setPgBusy(false);
+    }
+  };
   const [host, setHost] = useState(settings.wiimHost);
   const [clientId, setClientId] = useState(settings.spotifyClientId);
   const [test, setTest] = useState('');
@@ -315,6 +336,43 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       </button>
       {!loggedIn && <p className="hint">Log eerst in bij Spotify.</p>}
       {quiz && dest && <Quiz dest={dest} onClose={() => setQuiz(false)} />}
+
+      <h2 className="engraved">Pinguin Radio</h2>
+      {pgAccount ? (
+        <>
+          <p className="hint">Ingelogd als {pgAccount}.</p>
+          <button className="btn" onClick={() => setVondsten(true)}>
+            Vondsten van vandaag
+          </button>
+          <button
+            className="btn ghost"
+            onClick={() => {
+              pg.logout();
+              setPgAccount(null);
+            }}
+          >
+            Uitloggen bij Pinguin
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="hint">Voor Vrienden van Pinguin: log in met je Pinguin-account (e-mail en wachtwoord) voor de dagelijkse pitches.</p>
+          <input className="field" type="email" autoComplete="username" placeholder="E-mail" value={pgEmail} onChange={(e) => setPgEmail(e.target.value)} />
+          <input
+            className="field"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Wachtwoord"
+            value={pgPass}
+            onChange={(e) => setPgPass(e.target.value)}
+          />
+          <button className="btn" onClick={() => void pgLogin()} disabled={pgBusy || !pgEmail || !pgPass}>
+            {pgBusy ? 'Inloggen…' : 'Inloggen bij Pinguin'}
+          </button>
+        </>
+      )}
+      {pgError && <p className="hint">{pgError}</p>}
+      {vondsten && <Vondsten onClose={() => setVondsten(false)} />}
     </section>
   );
 }
