@@ -3047,3 +3047,118 @@ body {
 .vondsten-kop h1 { margin: 0; font-size: 28px; }
 .vondsten-kop .quiz-close { top: 0; }
 .vondsten-frame { flex: 1; width: 100%; border: 0; background: #12141c; }
+
+/* ---------- Instellingen in groepen (nov 2026) ---------- */
+.settings .set-head {
+  margin: 10px 2px -4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.set-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--tile, rgba(0, 0, 0, 0.06));
+}
+.set-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.set-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.set-title {
+  display: block;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.set-sub {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.set-item > summary {
+  list-style: none;
+  cursor: pointer;
+  position: relative;
+  padding-right: 24px;
+}
+.set-item > summary::-webkit-details-marker {
+  display: none;
+}
+.set-item > summary::after {
+  content: '›';
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 22px;
+  color: var(--ink-soft);
+}
+.set-item[open] > summary::after {
+  transform: translateY(-50%) rotate(90deg);
+}
+.set-item[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.set-item[open] > summary {
+  margin-bottom: 4px;
+}
+.set-item + .set-item {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 12px;
+}
+.set-item h3.set-title {
+  margin-top: 8px;
+}
+.set-advanced:not(:has(details[open])) {
+  opacity: 0.6;
+}
+.set-switch {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--green, #1ed760);
+}
+
+/* Pinguin-vondsten: klein linkje naast de begroeting op Home. */
+.greeting-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vondsten-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.vondsten-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green, #1ed760);
+}
+.app .greeting-row {
+  margin-top: -14px;
+}
+.app .greeting-row .greeting {
+  margin: 0;
+}

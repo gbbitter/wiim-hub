@@ -7,7 +7,6 @@ import { nowPlaying } from '../lib/nowplaying';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
 import { Quiz } from './Quiz';
-import { Vondsten } from './Vondsten';
 import { isVriend, setVriend } from '../lib/native';
 
 interface Props {
@@ -26,7 +25,6 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
   const [log, setLog] = useState('');
   const [vriend, setVriendState] = useState(() => isVriend());
   const [reminder, setReminder] = useState('');
-  const [vondsten, setVondsten] = useState(false);
   const toggleVriend = async (on: boolean) => {
     setVriendState(on);
     const ok = await setVriend(on);
@@ -125,230 +123,264 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     onStations(next);
   };
 
+  const sub = (title: string, text: string) => (
+    <summary>
+      <span className="set-title">{title}</span>
+      <span className="set-sub">{text}</span>
+    </summary>
+  );
+
   return (
     <section className="panel-section settings">
-      <h2 className="engraved">App bijwerken</h2>
-      <p className="hint">
-        Versie {upd.WEB_VERSION}, gebouwd op {new Date(upd.BUILT_AT).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}.
-      </p>
-      <div className="field-row">
-        <button className="btn" onClick={checkUpdate} disabled={!!upBusy}>
-          {upBusy || 'Zoeken naar update'}
-        </button>
-      </div>
-      {upError && <p className="error">{upError}</p>}
-      {upState?.state === 'current' && <p className="hint">Je hebt de nieuwste versie.</p>}
-      {upState?.state === 'available' && (
-        <div className="notice">
-          <p>Versie {upState.manifest.version} staat klaar. De app start daarna opnieuw op; je instellingen blijven bewaard.</p>
-          <button className="btn" onClick={() => installUpdate(upState.manifest)} disabled={!!upBusy}>
-            {upBusy || 'Bijwerken'}
+      <h2 className="engraved set-head">Luisteren</h2>
+      <div className="set-group">
+        <details className="set-item">
+          {sub('Zenders op de knop', `${stations.length} ${stations.length === 1 ? 'zender' : 'zenders'} · volgorde en verwijderen`)}
+          <ul className="rows compact">
+            {stations.map((s, i) => (
+              <li key={s.id} className="row">
+                <span className="row-text">
+                  <span className="row-title">{s.name}</span>
+                  <span className="row-sub">{s.kind === 'spotify' ? 'Spotify' : 'Radio'}</span>
+                </span>
+                <span className="row-actions">
+                  <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${s.name} naar links`}>
+                    ‹
+                  </button>
+                  <button
+                    className="icon-btn"
+                    onClick={() => move(i, 1)}
+                    disabled={i === stations.length - 1}
+                    aria-label={`${s.name} naar rechts`}
+                  >
+                    ›
+                  </button>
+                  <button
+                    className="icon-btn"
+                    onClick={() => onStations(stations.filter((x) => x.id !== s.id))}
+                    aria-label={`${s.name} van de knop halen`}
+                  >
+                    ×
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button className="btn ghost" onClick={() => onStations(DEFAULT_STATIONS)}>
+            Standaardzenders terugzetten
           </button>
-        </div>
-      )}
-      {upState?.state === 'needs-app' && (
-        <div className="notice">
-          <p>Er is een nieuwe app-versie. Je instellingen en zenders blijven bewaard.</p>
-          <button className="btn" onClick={installApp} disabled={!!upBusy}>
-            {upBusy || 'Update installeren'}
-          </button>
-        </div>
-      )}
-      <details className="more" open={!!upError || undefined}>
-        <summary>Update-adres</summary>
-        <label className="field-label" htmlFor="upurl">
-          Adres van de webversie op Vercel
-        </label>
-        <input
-          id="upurl"
-          className="field"
-          inputMode="url"
-          autoCapitalize="off"
-          value={updateUrl}
-          onChange={(e) => setUpdateUrl(e.target.value)}
-          onBlur={() => onSettings({ updateUrl: updateUrl.trim() })}
-        />
-      </details>
-
-      {isNative && (
-        <>
-      <h2 className="engraved">WiiM</h2>
-      <label className="field-label" htmlFor="host">
-        IP-adres
-      </label>
-      <div className="field-row">
-        <input id="host" className="field" inputMode="decimal" value={host} onChange={(e) => setHost(e.target.value)} />
-        <button className="btn" onClick={testWiim}>
-          Testen
-        </button>
-        <button className="btn ghost" onClick={findWiim}>
-          Zoeken
-        </button>
-      </div>
-      {test && <p className="hint">{test}</p>}
-      <details className="more" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && void wiimLog().then(setLog)}>
-        <summary>Logboek (haperingen)</summary>
-        <p className="hint">Hapert de WiiM? Kopieer dit en stuur het door: dan is te zien of het van de WiiM zelf komt of van de app.</p>
-        <div className="field-row">
-          <button className="btn ghost" onClick={() => void wiimLog().then(setLog)}>Vernieuwen</button>
-          <button className="btn ghost" onClick={() => void navigator.clipboard?.writeText(log).catch(() => undefined)}>Kopiëren</button>
-        </div>
-        <pre className="hint" style={{ whiteSpace: 'pre-wrap', fontSize: '0.75rem', maxHeight: '18rem', overflow: 'auto' }}>{log}</pre>
-      </details>
-
-        </>
-      )}
-
-      {np.available && (
-        <>
-          <h2 className="engraved">Nu speelt (Pixel)</h2>
+        </details>
+        <details className="set-item">
+          {sub(
+            'Volume per zender',
+            levelCount > 0 ? `Leert vanzelf · ${levelCount} ${levelCount === 1 ? 'zender' : 'zenders'} aangepast` : 'Leert vanzelf',
+          )}
           <p className="hint">
-            {np.granted
-              ? 'BitterFM ziet welke nummers je Pixel om je heen herkent. Ze staan op Home, met een hartje om ze in Spotify te bewaren.'
-              : 'Laat op Home zien welk nummer je Pixel om je heen herkent. Zet eerst Nu speelt aan: Instellingen → Scherm → Vergrendelscherm → Nu speelt. Geef BitterFM daarna toegang tot meldingen; de app kijkt alleen naar de meldingen van Nu speelt.'}
+            Zenders zenden niet even hard uit. Draai je vlak na het wisselen van zender aan het volume, dan onthoudt BitterFM dat
+            voor die zender en zet hij het volume de volgende keer zelf goed.
           </p>
-          {!np.granted && (
-            <button className="btn" onClick={() => void nowPlaying.openSettings()}>
-              Toegang geven
+          {levelCount > 0 && (
+            <button
+              className="btn ghost"
+              onClick={() => {
+                levels.reset();
+                setLevelCount(0);
+              }}
+            >
+              Opnieuw laten leren
             </button>
           )}
-        </>
-      )}
-
-      <h2 className="engraved">Volume per zender</h2>
-      <p className="hint">
-        Zenders zenden niet even hard uit. Draai je vlak na het wisselen van zender aan het volume, dan onthoudt BitterFM dat
-        voor die zender en zet hij het volume de volgende keer zelf goed.
-        {levelCount > 0 && ` Nu aangepast voor ${levelCount} ${levelCount === 1 ? 'zender' : 'zenders'}.`}
-      </p>
-      {levelCount > 0 && (
-        <button
-          className="btn ghost"
-          onClick={() => {
-            levels.reset();
-            setLevelCount(0);
-          }}
-        >
-          Opnieuw laten leren
-        </button>
-      )}
-
-      <h2 className="engraved">Spotify</h2>
-      <label className="field-label" htmlFor="cid">
-        Client ID
-      </label>
-      <div className="field-row">
-        <input
-          id="cid"
-          className="field"
-          value={clientId}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          onChange={(e) => setClientId(e.target.value)}
-        />
-        <button className="btn" onClick={() => onSettings({ spotifyClientId: clientId.trim() })}>
-          Bewaren
-        </button>
+        </details>
       </div>
-      <p className="hint">
-        Redirect URI voor je Spotify-app: <code className="code">{sp.redirectUri()}</code>
-      </p>
-      {settings.spotifyClientId && (
-        <button
-          className="btn ghost"
-          onClick={async () => {
-            const link = `${(settings.updateUrl || 'https://radio.gijsbitter.nl').replace(/\/+$/, '')}/?cid=${settings.spotifyClientId}`;
-            try {
-              if (navigator.share) await navigator.share({ title: 'BitterFM', text: 'Open BitterFM met deze link', url: link });
-              else {
-                await navigator.clipboard.writeText(link);
-                setTest('Link gekopieerd. Open hem op de iPhone in Safari.');
+
+      <h2 className="engraved set-head">Spotify</h2>
+      <div className="set-group">
+        <div className="set-line">
+          <span className="set-text">
+            <span className="set-title">{loggedIn ? 'Ingelogd' : 'Niet ingelogd'}</span>
+            {!settings.spotifyClientId && <span className="set-sub">Vul eerst de Client ID in bij Geavanceerd</span>}
+          </span>
+          {loggedIn ? (
+            <button
+              className="btn ghost"
+              onClick={() => {
+                sp.logout();
+                onLoggedOut();
+              }}
+            >
+              Uitloggen
+            </button>
+          ) : (
+            <button
+              className="btn"
+              disabled={!settings.spotifyClientId}
+              onClick={() => sp.login().catch((e: Error) => setError(e.message))}
+            >
+              Inloggen
+            </button>
+          )}
+        </div>
+        {error && <p className="error">{error}</p>}
+        {settings.spotifyClientId && (
+          <button
+            className="btn ghost"
+            onClick={async () => {
+              const link = `${(settings.updateUrl || 'https://radio.gijsbitter.nl').replace(/\/+$/, '')}/?cid=${settings.spotifyClientId}`;
+              try {
+                if (navigator.share) await navigator.share({ title: 'BitterFM', text: 'Open BitterFM met deze link', url: link });
+                else {
+                  await navigator.clipboard.writeText(link);
+                  setTest('Link gekopieerd. Open hem op de iPhone in Safari.');
+                }
+              } catch {
+                setTest(link);
               }
-            } catch {
-              setTest(link);
-            }
-          }}
-        >
-          Deel BitterFM met iPhone
-        </button>
-      )}
-      {loggedIn ? (
-        <button
-          className="btn ghost"
-          onClick={() => {
-            sp.logout();
-            onLoggedOut();
-          }}
-        >
-          Uitloggen bij Spotify
-        </button>
-      ) : (
-        <button
-          className="btn"
-          disabled={!settings.spotifyClientId}
-          onClick={() => sp.login().catch((e: Error) => setError(e.message))}
-        >
-          Inloggen bij Spotify
-        </button>
-      )}
-      {error && <p className="error">{error}</p>}
+            }}
+          >
+            Deel BitterFM met iPhone
+          </button>
+        )}
+      </div>
 
-      <h2 className="engraved">Zenders op de knop</h2>
-      <ul className="rows compact">
-        {stations.map((s, i) => (
-          <li key={s.id} className="row">
-            <span className="row-text">
-              <span className="row-title">{s.name}</span>
-              <span className="row-sub">{s.kind === 'spotify' ? 'Spotify' : 'Radio'}</span>
+      <h2 className="engraved set-head">Extra</h2>
+      <div className="set-group">
+        <div className="set-line">
+          <span className="set-text">
+            <span className="set-title">Muziekquiz</span>
+            <span className="set-sub">{loggedIn ? 'Buzzerspel voor 2 tot 4 spelers' : 'Log eerst in bij Spotify'}</span>
+          </span>
+          <button className="btn" onClick={() => setQuiz(true)} disabled={!loggedIn || !dest}>
+            Starten
+          </button>
+        </div>
+        <label className="set-line">
+          <span className="set-text">
+            <span className="set-title">Vriend van Pinguin</span>
+            <span className="set-sub">Vondsten op Home en herinnering op werkdagen om 7:30</span>
+          </span>
+          <input className="set-switch" type="checkbox" checked={vriend} onChange={(e) => void toggleVriend(e.target.checked)} />
+        </label>
+        {reminder && <p className="hint">{reminder}</p>}
+        {np.available && !np.granted && (
+          <div className="set-line">
+            <span className="set-text">
+              <span className="set-title">Nu speelt (Pixel)</span>
+              <span className="set-sub">
+                Toon op Home wat je Pixel om je heen herkent. Zet eerst Nu speelt aan: Instellingen → Scherm → Vergrendelscherm → Nu
+                speelt.
+              </span>
             </span>
-            <span className="row-actions">
-              <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${s.name} naar links`}>
-                ‹
-              </button>
-              <button
-                className="icon-btn"
-                onClick={() => move(i, 1)}
-                disabled={i === stations.length - 1}
-                aria-label={`${s.name} naar rechts`}
-              >
-                ›
-              </button>
-              <button
-                className="icon-btn"
-                onClick={() => onStations(stations.filter((x) => x.id !== s.id))}
-                aria-label={`${s.name} van de knop halen`}
-              >
-                ×
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <button className="btn ghost" onClick={() => onStations(DEFAULT_STATIONS)}>
-        Standaardzenders terugzetten
-      </button>
-
-      <h2 className="engraved">Muziekquiz</h2>
-      <p className="hint">Buzzerspel voor 2 tot 4 spelers met een Spotify-playlist. Speelt waar je nu luistert: thuis of op je telefoon.</p>
-      <button className="btn" onClick={() => setQuiz(true)} disabled={!loggedIn || !dest}>
-        Quiz starten
-      </button>
-      {!loggedIn && <p className="hint">Log eerst in bij Spotify.</p>}
+            <button className="btn" onClick={() => void nowPlaying.openSettings()}>
+              Toegang
+            </button>
+          </div>
+        )}
+      </div>
       {quiz && dest && <Quiz dest={dest} onClose={() => setQuiz(false)} />}
 
-      <h2 className="engraved">Pinguin Radio</h2>
-      <label className="hint">
-        <input type="checkbox" checked={vriend} onChange={(e) => void toggleVriend(e.target.checked)} /> Ik ben Vriend van Pinguin
-        (vondsten tonen en herinnering op werkdagen om 7:30)
-      </label>
-      {reminder && <p className="hint">{reminder}</p>}
-      {vriend && (
-        <button className="btn" onClick={() => setVondsten(true)}>
-          Vondsten openen
-        </button>
-      )}
-      {vondsten && <Vondsten onClose={() => setVondsten(false)} />}
+      <h2 className="engraved set-head">App</h2>
+      <div className="set-group">
+        <div className="set-line">
+          <span className="set-text">
+            <span className="set-title">Versie {upd.WEB_VERSION}</span>
+            <span className="set-sub">
+              {upState?.state === 'current'
+                ? 'Je hebt de nieuwste versie'
+                : `Gebouwd op ${new Date(upd.BUILT_AT).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}`}
+            </span>
+          </span>
+          <button className="btn ghost" onClick={checkUpdate} disabled={!!upBusy}>
+            {upBusy || 'Zoeken naar update'}
+          </button>
+        </div>
+        {upError && <p className="error">{upError}</p>}
+        {upState?.state === 'available' && (
+          <div className="notice">
+            <p>Versie {upState.manifest.version} staat klaar. De app start daarna opnieuw op; je instellingen blijven bewaard.</p>
+            <button className="btn" onClick={() => installUpdate(upState.manifest)} disabled={!!upBusy}>
+              {upBusy || 'Bijwerken'}
+            </button>
+          </div>
+        )}
+        {upState?.state === 'needs-app' && (
+          <div className="notice">
+            <p>Er is een nieuwe app-versie. Je instellingen en zenders blijven bewaard.</p>
+            <button className="btn" onClick={installApp} disabled={!!upBusy}>
+              {upBusy || 'Update installeren'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="set-group set-advanced">
+        <details className="set-item" open={!!upError || undefined}>
+          {sub('Geavanceerd en diagnose', `${isNative ? 'WiiM-adres en logboek, ' : ''}update-adres, Spotify Client ID`)}
+
+          {isNative && (
+            <>
+              <h3 className="set-title">WiiM</h3>
+              <label className="field-label" htmlFor="host">
+                IP-adres
+              </label>
+              <div className="field-row">
+                <input id="host" className="field" inputMode="decimal" value={host} onChange={(e) => setHost(e.target.value)} />
+                <button className="btn" onClick={testWiim}>
+                  Testen
+                </button>
+                <button className="btn ghost" onClick={findWiim}>
+                  Zoeken
+                </button>
+              </div>
+              <details className="more" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && void wiimLog().then(setLog)}>
+                <summary>Logboek (haperingen)</summary>
+                <p className="hint">Hapert de WiiM? Kopieer dit en stuur het door: dan is te zien of het van de WiiM zelf komt of van de app.</p>
+                <div className="field-row">
+                  <button className="btn ghost" onClick={() => void wiimLog().then(setLog)}>Vernieuwen</button>
+                  <button className="btn ghost" onClick={() => void navigator.clipboard?.writeText(log).catch(() => undefined)}>Kopiëren</button>
+                </div>
+                <pre className="hint" style={{ whiteSpace: 'pre-wrap', fontSize: '0.75rem', maxHeight: '18rem', overflow: 'auto' }}>{log}</pre>
+              </details>
+            </>
+          )}
+
+          <h3 className="set-title">Update-adres</h3>
+          <label className="field-label" htmlFor="upurl">
+            Adres van de webversie op Vercel
+          </label>
+          <input
+            id="upurl"
+            className="field"
+            inputMode="url"
+            autoCapitalize="off"
+            value={updateUrl}
+            onChange={(e) => setUpdateUrl(e.target.value)}
+            onBlur={() => onSettings({ updateUrl: updateUrl.trim() })}
+          />
+
+          <h3 className="set-title">Spotify</h3>
+          <label className="field-label" htmlFor="cid">
+            Client ID
+          </label>
+          <div className="field-row">
+            <input
+              id="cid"
+              className="field"
+              value={clientId}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setClientId(e.target.value)}
+            />
+            <button className="btn" onClick={() => onSettings({ spotifyClientId: clientId.trim() })}>
+              Bewaren
+            </button>
+          </div>
+          <p className="hint">
+            Redirect URI voor je Spotify-app: <code className="code">{sp.redirectUri()}</code>
+          </p>
+        </details>
+      </div>
+      {test && <p className="hint">{test}</p>}
     </section>
   );
 }

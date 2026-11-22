@@ -9,7 +9,7 @@ import { SearchView, type Filter } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SpotifyView } from './components/SpotifyView';
 import { Vondsten } from './components/Vondsten';
-import { findWiims, isNative, nativeNowPlaying, nativeTitleLag, setNativeNowPlaying, streamTitle } from './lib/native';
+import { findWiims, isNative, isVriend, nativeNowPlaying, nativeTitleLag, setNativeNowPlaying, streamTitle } from './lib/native';
 import { hasOnAirApi, isStationText, onAirApi, stationOnAir } from './lib/onair';
 import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { betterStream, searchStations, type RadioResult } from './lib/radio';
@@ -84,6 +84,25 @@ export function App() {
     const sub = CapApp.addListener('appUrlOpen', ({ url }) => isV(url) && setVondsten(true));
     return () => void sub.then((s) => s.remove());
   }, []);
+  // Groen stipje bij 'Vondsten' op Home: werkdag en vandaag nog niet geopend.
+  const today = new Date().toDateString();
+  const [vondstenSeen, setVondstenSeen] = useState(() => {
+    try {
+      return localStorage.getItem('vondstenGezien') || '';
+    } catch {
+      return '';
+    }
+  });
+  useEffect(() => {
+    if (!vondsten) return;
+    setVondstenSeen(today);
+    try {
+      localStorage.setItem('vondstenGezien', today);
+    } catch {
+      /* negeren */
+    }
+  }, [vondsten, today]);
+  const vondstenNew = vondstenSeen !== today && new Date().getDay() % 6 !== 0;
   const [wiimStatus, setWiimStatus] = useState<WiimStatus>(EMPTY_STATUS);
   const [spState, setSpState] = useState<sp.PlayerState | null>(null);
   const [phoneSt, setPhoneSt] = useState<PhoneState>(phone.current);
@@ -1089,7 +1108,14 @@ export function App() {
               </div>
             </div>
           </header>
-          <p className="greeting">{greeting}</p>
+          <div className="greeting-row">
+            <p className="greeting">{greeting}</p>
+            {isVriend() && (
+              <button className="vondsten-link" onClick={() => setVondsten(true)} aria-label="Pinguin-vondsten openen">
+                🐧 Vondsten{vondstenNew && <i className="vondsten-dot" aria-label="nieuw" />}
+              </button>
+            )}
+          </div>
 
           <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
 
