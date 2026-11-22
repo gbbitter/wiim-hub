@@ -20,7 +20,7 @@ import { hardwareVolume } from './lib/volume';
 import { levels } from './lib/levels';
 import { nowPlaying, type Heard } from './lib/nowplaying';
 import { store, type Settings, type Station } from './lib/store';
-import { Wiim, type Source, type WiimStatus } from './lib/wiim';
+import { Wiim, wiimCommandAt, type Source, type WiimStatus } from './lib/wiim';
 import { HeartIcon } from './components/Icons';
 
 type Tab = 'home' | 'search' | 'settings';
@@ -206,9 +206,15 @@ export function App() {
   const polling = useRef(false);
   const misses = useRef(0);
   const searchedAt = useRef(0);
+  const lastPoll = useRef(0);
   const poll = useCallback(async () => {
     if (document.hidden || polling.current) return;
     if (lanMode) {
+      // De WiiM niet onnodig vaak uitlezen (Gijs 22 nov: elke vraag kan zijn weergave storen):
+      // vlak na een tik elke 2,5 s, anders elke 10 s.
+      const busy = Date.now() - wiimCommandAt < 20_000;
+      if (!busy && Date.now() - lastPoll.current < 9_500) return;
+      lastPoll.current = Date.now();
       // Niet twee metingen tegelijk (een trage WiiM loopt anders achter zichzelf aan).
       polling.current = true;
       try {
@@ -256,7 +262,7 @@ export function App() {
     }
     void poll();
     const id = window.setInterval(poll, lanMode ? 2500 : 4000);
-    const onVis = () => void poll();
+    const onVis = () => { lastPoll.current = 0; void poll(); };
     document.addEventListener('visibilitychange', onVis);
     return () => {
       window.clearInterval(id);

@@ -1,5 +1,8 @@
 import { lanGet } from './native';
 
+/** Laatste bediening van de WiiM vanuit de app (de app leest de WiiM dan even vaker uit). */
+export let wiimCommandAt = 0;
+
 /**
  * Besturing van de WiiM via de LinkPlay HTTP API
  * (https://<ip>/httpapi.asp?command=...).
@@ -116,6 +119,7 @@ export class Wiim {
   }
 
   async command(command: string): Promise<string> {
+    if (!command.startsWith('get')) wiimCommandAt = Date.now();
     if (DEMO) return command === 'getStatusEx' ? '{"DeviceName":"Wiim pro plus","firmware":"demo"}' : 'OK';
     return lanGet(this.url(command));
   }
