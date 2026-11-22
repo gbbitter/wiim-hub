@@ -11,6 +11,7 @@ interface WiimHttpPlugin {
   icy(options: { url: string }): Promise<{ title?: string; name?: string }>;
   webGet(options: { url: string }): Promise<{ status: number; body: string }>;
   findWiim(): Promise<{ devices: { host: string; name: string }[] }>;
+  wiimLog(): Promise<{ text: string }>;
   getNowPlaying(): Promise<{ title: string; artist: string; station: string; synced?: boolean }>;
   titleLag(options: { url: string; viaApi: boolean }): Promise<{ ms: number }>;
   setVondstReminder(options: { on: boolean }): Promise<void>;
@@ -20,6 +21,16 @@ interface WiimHttpPlugin {
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
 
 export const isNative = Capacitor.isNativePlatform();
+
+/** Logboek van de WiiM: haperingen, wat de app hem vroeg (vanaf NATIVE_API 55). */
+export async function wiimLog(): Promise<string> {
+  if (!isNative) return 'Alleen in de Android-app.';
+  try {
+    return (await WiimHttp.wiimLog()).text;
+  } catch {
+    return 'Deze app-versie heeft nog geen logboek. Installeer eerst de update.';
+  }
+}
 
 /** Wat de Android-melding nu toont (al vertraagd bijgehouden); null als onbekend. */
 export async function nativeNowPlaying(): Promise<{ title: string; artist: string; station: string; synced?: boolean } | null> {

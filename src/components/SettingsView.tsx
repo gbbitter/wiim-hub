@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { findWiims, isNative, nativeTitleLag } from '../lib/native';
+import { findWiims, isNative, nativeTitleLag, wiimLog } from '../lib/native';
 import * as sp from '../lib/spotify';
 import * as upd from '../lib/update';
 import { levels } from '../lib/levels';
@@ -23,6 +23,7 @@ interface Props {
 
 export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, dest }: Props) {
   const [quiz, setQuiz] = useState(false);
+  const [log, setLog] = useState('');
   const [vriend, setVriendState] = useState(() => isVriend());
   const [reminder, setReminder] = useState('');
   const [vondsten, setVondsten] = useState(false);
@@ -185,6 +186,15 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
         </button>
       </div>
       {test && <p className="hint">{test}</p>}
+      <details className="more" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && void wiimLog().then(setLog)}>
+        <summary>Logboek (haperingen)</summary>
+        <p className="hint">Hapert de WiiM? Kopieer dit en stuur het door: dan is te zien of het van de WiiM zelf komt of van de app.</p>
+        <div className="field-row">
+          <button className="btn ghost" onClick={() => void wiimLog().then(setLog)}>Vernieuwen</button>
+          <button className="btn ghost" onClick={() => void navigator.clipboard?.writeText(log).catch(() => undefined)}>Kopiëren</button>
+        </div>
+        <pre className="hint" style={{ whiteSpace: 'pre-wrap', fontSize: '0.75rem', maxHeight: '18rem', overflow: 'auto' }}>{log}</pre>
+      </details>
 
         </>
       )}

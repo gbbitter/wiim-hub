@@ -97,6 +97,13 @@ public class WiimHttpPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void wiimLog(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("text", WiimLog.text());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void nativeInfo(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("nativeApi", NATIVE_API);
@@ -337,6 +344,7 @@ public class WiimHttpPlugin extends Plugin {
      */
     @PluginMethod
     public void findWiim(PluginCall call) {
+        WiimLog.add("app zoekt de WiiM in het netwerk");
         io.execute(() -> {
             Inet4Address me = localAddress();
             if (me == null) {
@@ -394,6 +402,8 @@ public class WiimHttpPlugin extends Plugin {
      * dan weten we precies welke titel er bij de WiiM klinkt.
      */
     static String prepareCommand(String urlStr) {
+        int c = urlStr.indexOf("command=");
+        if (c >= 0 && !urlStr.startsWith("command=get", c)) WiimLog.add("app → WiiM: " + urlStr.substring(c + 8));
         if (urlStr.contains("setPlayerCmd") || urlStr.contains("switchmode")) WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         int i = urlStr.indexOf(PLAY);
         if (i < 0) return urlStr;

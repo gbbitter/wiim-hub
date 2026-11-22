@@ -592,8 +592,11 @@ public class WiimRemoteService extends MediaSessionService {
 
         private void apply(@Nullable JSONObject p, @Nullable JSONObject meta) {
             if (released) return;
+            boolean wasOnline = online;
+            String wasStatus = lastLogStatus, wasMode = mode;
             online = p != null;
             String status = "";
+            if (wasOnline != online) WiimLog.add(online ? "WiiM bereikbaar" : "WiiM niet bereikbaar");
             if (p != null) {
                 status = p.optString("status");
                 playing = "play".equals(status);
@@ -680,6 +683,11 @@ public class WiimRemoteService extends MediaSessionService {
                     driftRaw = curposOk ? (nowMs - driftWall) - (posMs - driftPos) : 0;
                     driftMs = Math.max(0, Math.min(600_000, driftRaw));
                 }
+                if (radioPlaying && lastPos >= 0) {
+                    long dW = nowMs - lastWall, dP = posMs - lastPos;
+                    if (dP < 0) WiimLog.add("WiiM begon de stream opnieuw (teller terug van " + lastPos / 1000 + " naar " + posMs / 1000 + " s)");
+                    else if (dW <= 20_000 && dW - dP >= 1500) WiimLog.add("hapering: " + dP / 100 / 10.0 + " s geluid in " + dW / 100 / 10.0 + " s, achterstand op live " + driftMs / 1000 + " s");
+                }
                 lastWall = nowMs;
                 lastPos = posMs;
                 // Meer achter geraakt (wifi-haperingen)? Niet opnieuw starten (gat in het geluid);
@@ -706,6 +714,10 @@ public class WiimRemoteService extends MediaSessionService {
             } else if (silentSince > 0 && nowQ - silentSince >= 15_000) {
                 silentSince = 0;
                 if (nowQ - lastCommandAt > 15_000) recoverRadio();
+            }
+            if (online && (!status.equals(wasStatus) || !mode.equals(wasMode))) {
+                WiimLog.add("WiiM: " + (status.isEmpty() ? "?" : status) + ", bron " + sourceLabel() + (radioNow && playingUrl != null ? ", " + playingUrl : ""));
+                lastLogStatus = status;
             }
             if (radioNow && playingUrl != null) lastRadioUrl = playingUrl;
             radioPlaying = radioNow;
@@ -808,9 +820,11 @@ public class WiimRemoteService extends MediaSessionService {
 
         private String lastRadioUrl = null;
         private long silentSince = 0;
+        private String lastLogStatus = "";
         private long pausedSince = 0;
 
         private void recoverRadio() {
+            WiimLog.add("WiiM al 15 s stil zonder bediening: radio weer aanzetten");
             long now = System.currentTimeMillis();
             // Hooguit 3 keer per 10 minuten: blijft de stream falen, dan niet eindeloos proberen.
             if (now - recoveries[recoveryN % recoveries.length] < 600_000 && recoveries[recoveryN % recoveries.length] > 0) return;
