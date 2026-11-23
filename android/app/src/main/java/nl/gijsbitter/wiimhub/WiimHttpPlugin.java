@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 63;
+    public static final int NATIVE_API = 64;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -130,6 +130,26 @@ public class WiimHttpPlugin extends Plugin {
 
     /** True zolang de app de radio via UPnP liet spelen (WiiM meldt dan mode 2, net als bij AirPlay/DLNA). */
     static volatile boolean upnpRadio = false;
+    /** Ook na een herstart van de app onthouden (Gijs weg en terug: anders 'AirPlay' zonder titel). */
+    static volatile android.content.Context appContext;
+
+    @Override
+    public void load() {
+        initUpnp(getContext());
+    }
+
+    static void initUpnp(android.content.Context c) {
+        if (appContext != null || c == null) return;
+        appContext = c.getApplicationContext();
+        upnpRadio = appContext.getSharedPreferences("wiim", android.content.Context.MODE_PRIVATE).getBoolean("upnpRadio", false);
+    }
+
+    static void setUpnpRadio(boolean on) {
+        if (upnpRadio == on) return;
+        upnpRadio = on;
+        android.content.Context c = appContext;
+        if (c != null) c.getSharedPreferences("wiim", android.content.Context.MODE_PRIVATE).edit().putBoolean("upnpRadio", on).apply();
+    }
     private static volatile String upnpControl = null;
     private static volatile String upnpControlHost = null;
 
@@ -160,7 +180,7 @@ public class WiimHttpPlugin extends Plugin {
             + "<res protocolInfo=\"http-get:*:" + mime + ":*\">" + xml(url) + "</res></item></DIDL-Lite>";
         soap(control, "SetAVTransportURI", "<InstanceID>0</InstanceID><CurrentURI>" + xml(url) + "</CurrentURI><CurrentURIMetaData>" + xml(didl) + "</CurrentURIMetaData>");
         soap(control, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
-        upnpRadio = true;
+        setUpnpRadio(true);
     }
 
     private static void soap(String control, String action, String args) throws Exception {
@@ -522,7 +542,7 @@ public class WiimHttpPlugin extends Plugin {
         if (urlStr.contains("setPlayerCmd") || urlStr.contains("switchmode")) WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         int i = urlStr.indexOf(PLAY);
         if (i < 0) return urlStr;
-        upnpRadio = false;
+        setUpnpRadio(false);
         String orig = Relay.original(urlStr.substring(i + PLAY.length())
             .replace("%26", "&").replace("%23", "#").replace("%20", " "));
         String w = Relay.wrap(orig);

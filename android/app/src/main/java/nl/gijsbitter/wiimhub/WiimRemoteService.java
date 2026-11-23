@@ -180,6 +180,7 @@ public class WiimRemoteService extends MediaSessionService {
             this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         sessionActivity = pi;
         running = this;
+        WiimHttpPlugin.initUpnp(this);
         quiet(); // sessie (en speler in de melding) pas als er thuis iets speelt, zie syncSession
         player.pollSoon(0);
         // Scherm aan of (weer) op wifi: meteen kijken, want met het scherm uit of buiten de deur meten we rustiger.
@@ -549,7 +550,7 @@ public class WiimRemoteService extends MediaSessionService {
         private boolean radioMode(String m) {
             if ("2".equals(m)) return WiimHttpPlugin.upnpRadio;
             // Een andere bron gekozen (Spotify, lijn-in, ...): UPnP-radio is voorbij.
-            if (!m.isEmpty() && !"0".equals(m) && !"10".equals(m) && !"11".equals(m) && !"20".equals(m) && !"36".equals(m)) WiimHttpPlugin.upnpRadio = false;
+            if (!m.isEmpty() && !"0".equals(m) && !"10".equals(m) && !"11".equals(m) && !"20".equals(m) && !"36".equals(m)) WiimHttpPlugin.setUpnpRadio(false);
             return "10".equals(m) || "11".equals(m) || "20".equals(m) || "36".equals(m);
         }
 

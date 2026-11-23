@@ -66,11 +66,26 @@ const DEMO_STATUS: WiimStatus =
       };
 
 /** De app liet de radio via UPnP spelen: de WiiM meldt dan mode 2 (zoals AirPlay/DLNA). */
-let upnpRadio = false;
+let upnpRadio = (() => {
+  try {
+    return localStorage.getItem('upnpRadio') === '1';
+  } catch {
+    return false;
+  }
+})();
+function setUpnpRadio(on: boolean) {
+  if (upnpRadio === on) return;
+  upnpRadio = on;
+  try {
+    localStorage.setItem('upnpRadio', on ? '1' : '0');
+  } catch {
+    /* niet erg */
+  }
+}
 
 function sourceFromMode(mode: string): Source {
   if (mode === '2' && upnpRadio) return 'radio';
-  if (mode && !['0', '2', '10', '11', '20', '36'].includes(mode)) upnpRadio = false;
+  if (mode && !['0', '2', '10', '11', '20', '36'].includes(mode)) setUpnpRadio(false);
   switch (mode) {
     case '31':
       return 'spotify';
@@ -244,11 +259,11 @@ export class Wiim {
     if (!isList && !/\.m3u8(\?|$)/i.test(url) && !DEMO && (await nativeApi()) >= 63) {
       wiimCommandAt = Date.now();
       if (await upnpPlay(this.host, url, title)) {
-        upnpRadio = true;
+        setUpnpRadio(true);
         return 'OK';
       }
     }
-    upnpRadio = false;
+    setUpnpRadio(false);
     return this.command(isList ? `setPlayerCmd:m3u:play:${safe}` : `setPlayerCmd:play:${safe}`);
   }
   lineIn() {
