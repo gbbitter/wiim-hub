@@ -3169,3 +3169,77 @@ body {
   height: 34px;
   width: auto;
 }
+
+/* ---------- Strakker: kleine hoeken in plaats van pilvormen ---------- */
+.app .sw,
+.app .eq-chip,
+.app .dock .mini,
+.app .vfdbox,
+.app .field,
+.app .resume,
+.app .empty-cta,
+.app .set-group {
+  border-radius: 6px;
+}
+
+.app .sw button,
+.app .btn,
+.app .icon-btn {
+  border-radius: 4px;
+}
+
+.app .sheet .transport button.play {
+  border-radius: 6px;
+}
+
+/* Zenderknoppen: staan iets op, zakken in bij aantikken en blijven ingedrukt zolang ze spelen */
+.app .key {
+  position: relative;
+  border-radius: 3px;
+  margin-bottom: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 3px 0 #0a0a0a,
+    0 4px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.app .key,
+.app .key-hit {
+  background: linear-gradient(180deg, #323232, #262626);
+}
+
+.app .key-hit {
+  border-radius: 3px;
+}
+
+.app .key:active,
+.app .key.on {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.5),
+    0 1px 0 #0a0a0a;
+}
+
+.app .key.on,
+.app .key.on .key-hit {
+  background: linear-gradient(180deg, #252525, #2c2c2c);
+}
+
+.app .key.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--green);
+  pointer-events: none;
+}
+
+.app .key.add,
+.app .key.add:active {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--groove);
+  transform: none;
+}
