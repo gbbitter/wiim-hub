@@ -85,7 +85,7 @@ function setUpnpRadio(on: boolean) {
 
 function sourceFromMode(mode: string): Source {
   if (mode === '2' && upnpRadio) return 'radio';
-  if (mode && !['0', '2', '10', '11', '20', '36'].includes(mode)) setUpnpRadio(false);
+  if (mode && !['0', '-1', '2', '10', '11', '20', '36'].includes(mode)) setUpnpRadio(false);
   switch (mode) {
     case '31':
       return 'spotify';

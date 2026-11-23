@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 64;
+    public static final int NATIVE_API = 65;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -181,6 +181,14 @@ public class WiimHttpPlugin extends Plugin {
         soap(control, "SetAVTransportURI", "<InstanceID>0</InstanceID><CurrentURI>" + xml(url) + "</CurrentURI><CurrentURIMetaData>" + xml(didl) + "</CurrentURIMetaData>");
         soap(control, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
         setUpnpRadio(true);
+        // Gijs 23 nov: via UPnP stopte de WiiM na een tijd vanzelf (de stream 'eindigde', bijv. na een netwerkdip).
+        // Daarom dezelfde stream als 'volgende nummer' klaarzetten: eindigt hij, dan gaat de WiiM zelf meteen verder,
+        // ook als de telefoon niet thuis is. Lukt dat niet, dan herstart de app hem na 15 s stilte (alleen thuis).
+        try {
+            soap(control, "SetNextAVTransportURI", "<InstanceID>0</InstanceID><NextURI>" + xml(url) + "</NextURI><NextURIMetaData>" + xml(didl) + "</NextURIMetaData>");
+        } catch (Exception e) {
+            WiimLog.add("UPnP: volgende klaarzetten lukte niet (" + e.getMessage() + ")");
+        }
     }
 
     private static void soap(String control, String action, String args) throws Exception {

@@ -550,7 +550,7 @@ public class WiimRemoteService extends MediaSessionService {
         private boolean radioMode(String m) {
             if ("2".equals(m)) return WiimHttpPlugin.upnpRadio;
             // Een andere bron gekozen (Spotify, lijn-in, ...): UPnP-radio is voorbij.
-            if (!m.isEmpty() && !"0".equals(m) && !"10".equals(m) && !"11".equals(m) && !"20".equals(m) && !"36".equals(m)) WiimHttpPlugin.setUpnpRadio(false);
+            if (!m.isEmpty() && !"0".equals(m) && !"-1".equals(m) && !"10".equals(m) && !"11".equals(m) && !"20".equals(m) && !"36".equals(m)) WiimHttpPlugin.setUpnpRadio(false);
             return "10".equals(m) || "11".equals(m) || "20".equals(m) || "36".equals(m);
         }
 
