@@ -1073,8 +1073,6 @@ export function App() {
     refreshSoon();
   };
   const spotifyFavs = stations.filter((s): s is Station & { kind: 'spotify' } => s.kind === 'spotify');
-  const hour = new Date().getHours();
-  const greeting = hour < 6 ? 'Goedenacht' : hour < 12 ? 'Goedemorgen' : hour < 18 ? 'Goedemiddag' : 'Goedenavond';
 
   return (
     <div className={`app ${showMini ? 'has-mini' : ''}`}>
@@ -1110,7 +1108,7 @@ export function App() {
             </div>
           </header>
           <div className="greeting-row">
-            <p className="greeting">{greeting}</p>
+            <p className="greeting">Draait door, ook als jij stopt</p>
             {isVriend() && (
               <button className="vondsten-link" onClick={() => setVondsten(true)} aria-label="Pinguin-vondsten openen">
                 🐧 Vondsten{vondstenNew && <i className="vondsten-dot" aria-label="nieuw" />}
