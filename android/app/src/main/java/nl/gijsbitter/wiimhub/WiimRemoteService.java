@@ -614,6 +614,9 @@ public class WiimRemoteService extends MediaSessionService {
                 String rawTitle = hex(p.optString("Title")).trim();
                 String rawUri = hex(p.optString("uri")).trim();
                 lastRawUri = rawUri;
+                // Ter vergelijking WiiM Home vs BitterFM (Gijs 23 nov): hoe de WiiM de stream speelt.
+                lastRaw = "mode " + p.optString("mode") + ", type " + p.optString("type") + ", vendor " + p.optString("vendor")
+                    + ", plicount " + p.optString("plicount") + ", loop " + p.optString("loop");
                 playingUrl = Relay.original(rawUri.startsWith("http") ? rawUri : rawTitle.startsWith("http") ? rawTitle : null);
                 title = clean(rawTitle);
                 artist = clean(hex(p.optString("Artist")));
@@ -740,7 +743,7 @@ public class WiimRemoteService extends MediaSessionService {
                 if (nowQ - lastCommandAt > 15_000) recoverRadio();
             }
             if (online && (!status.equals(wasStatus) || !mode.equals(wasMode))) {
-                WiimLog.add("WiiM: " + (status.isEmpty() ? "?" : status) + ", bron " + sourceLabel() + (radioNow ? ", " + (playingUrl != null ? playingUrl : "adres WiiM: " + (lastRawUri.isEmpty() ? "?" : lastRawUri)) : ""));
+                WiimLog.add("WiiM: " + (status.isEmpty() ? "?" : status) + ", bron " + sourceLabel() + " [" + lastRaw + "]" + (radioNow ? ", " + (playingUrl != null ? playingUrl : "adres WiiM: " + (lastRawUri.isEmpty() ? "?" : lastRawUri)) : ""));
                 lastLogStatus = status;
             }
             if (radioNow && playingUrl != null) lastRadioUrl = playingUrl;
@@ -847,6 +850,7 @@ public class WiimRemoteService extends MediaSessionService {
         private long silentSince = 0;
         private String lastLogStatus = "";
         private String lastRawUri = "";
+        private String lastRaw = "";
         private long pausedSince = 0;
 
         private void recoverRadio() {
