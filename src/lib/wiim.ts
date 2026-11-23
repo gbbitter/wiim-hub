@@ -245,7 +245,40 @@ export class Wiim {
     return this.command(`setPlayerCmd:mute:${on ? 1 : 0}`);
   }
   /** Laat de WiiM zelf een stream afspelen (radio): volle kwaliteit, telefoon niet nodig. */
+  private presetCache: { at: number; list: { number: number; name: string; source: string }[] } | null = null;
+
+  /** Voorkeuzes van de WiiM (WiiM Home > zender > ... > Preset). */
+  async presets(): Promise<{ number: number; name: string; source: string }[]> {
+    if (this.presetCache && Date.now() - this.presetCache.at < 60_000) return this.presetCache.list;
+    const r = await this.json<{ preset_list?: { number: number | string; name?: string; source?: string }[] }>('getPresetInfo');
+    const list = (r.preset_list ?? []).map((p) => ({ number: Number(p.number), name: decodeHex(p.name ?? ''), source: p.source ?? '' }));
+    this.presetCache = { at: Date.now(), list };
+    return list;
+  }
+
+  /**
+   * Gijs 23 nov: losse stream-adressen (ook via WiiM Home 'Open Network Stream') springen op de WiiM ~10 s terug;
+   * dezelfde zender via WiiM Radio (WiiM's eigen radiodienst, geen TuneIn) niet. Staat de zender als voorkeuze
+   * uit WiiM Radio op de WiiM, dan start de app die voorkeuze. Geen TuneIn-voorkeuzes (Gijs: niet via TuneIn).
+   */
+  async presetFor(title: string): Promise<number | null> {
+    const norm = (v: string) => v.toLowerCase().replace(/radio|[^a-z0-9]/g, '');
+    const t = norm(title);
+    if (t.length < 3) return null;
+    try {
+      const hit = (await this.presets()).find((p) => !/tunein/i.test(p.source) && norm(p.name) === t);
+      return hit ? hit.number : null;
+    } catch {
+      return null;
+    }
+  }
+
   async playUrl(url: string, title = 'Radio') {
+    const preset = DEMO ? null : await this.presetFor(title);
+    if (preset != null) {
+      setUpnpRadio(false);
+      return this.command(`MCUKeyShortClick:${preset}`);
+    }
     // Gijs 23 nov: dezelfde stream hapert als BitterFM hem start (WiiM: 'CustomPushUrl', https) en niet via
     // WiiM Home. Proef: de WiiM de onversleutelde variant geven bij zenders waarvan getest is dat die bestaat
     // (scheelt de WiiM het ontsleutelen). Getest 23 nov: Pinguin, KINK/streamtheworld, NPO, Radio BOB.
