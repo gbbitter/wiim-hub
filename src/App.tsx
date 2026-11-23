@@ -1,3 +1,4 @@
+import logo from './logo.png';
 import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Display } from './components/Display';
@@ -1081,7 +1082,7 @@ export function App() {
       <main className="page" hidden={tab !== 'home'}>
           <header className="page-head">
             <h1 className="brand">
-              Bitter<span>FM</span>
+              <img className="brand-logo" src={logo} alt="BitterFM" />
             </h1>
             <div className="head-right">
               <div className="sw" role="radiogroup" aria-label="Afspelen op">

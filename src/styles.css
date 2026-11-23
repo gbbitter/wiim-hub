@@ -2368,9 +2368,9 @@ button {
   --shine: transparent;
   --glass: #000;
   --glass-edge: #2a2a2a;
-  --green: #1ed760;
+  --green: #c8fa0a;
   --vfd: var(--green);
-  --vfd-dim: rgba(30, 215, 96, 0.35);
+  --vfd-dim: rgba(200, 250, 10, 0.35);
   --needle: var(--green);
   --led: var(--green);
   --tile: #2a2a2a;
@@ -2386,7 +2386,7 @@ body {
 }
 
 .app {
-  background: linear-gradient(180deg, #1f3a2a 0, #142219 160px, var(--plate) 360px);
+  background: linear-gradient(180deg, #26300a 0, #151a08 160px, var(--plate) 360px);
   color: var(--ink);
 }
 
@@ -3129,7 +3129,7 @@ body {
   flex: none;
   width: 22px;
   height: 22px;
-  accent-color: var(--green, #1ed760);
+  accent-color: var(--green, #c8fa0a);
 }
 
 /* Pinguin-vondsten: klein linkje naast de begroeting op Home. */
@@ -3154,11 +3154,18 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--green, #1ed760);
+  background: var(--green, #c8fa0a);
 }
 .app .greeting-row {
   margin-top: -14px;
 }
 .app .greeting-row .greeting {
   margin: 0;
+}
+
+/* Logo uit het app-icoon (BITTER + FM-blok + golfjes) */
+.brand-logo {
+  display: block;
+  height: 34px;
+  width: auto;
 }
