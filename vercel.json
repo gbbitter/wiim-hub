@@ -32,10 +32,6 @@
     {
       "source": "/BitterFM.apk",
       "destination": "/api/apk"
-    },
-    {
-      "source": "/r/:s.m3u",
-      "destination": "/api/m3u?s=:s"
     }
   ]
 }

@@ -256,31 +256,6 @@ export class Wiim {
     const isList = /\.(m3u|pls)(\?|$)/i.test(url);
     // Gijs 23 nov: via dit commando haperde de WiiM, via WiiM Home niet. Eerst UPnP (zoals muziekapps een
     // stream sturen; geen TuneIn). Niet voor afspeellijsten en HLS (.m3u8). Lukt het niet: het oude commando.
-    // Gijs 23 nov 21:15: ook via UPnP sprong Pinguin steeds ~10 s terug. Proef: als afspeellijst (m3u), zoals
-    // WiiM Home zenders speelt. Lukt dat commando niet, dan UPnP en daarna het oude commando.
-    if (!isList && !/\.m3u8(\?|$)/i.test(url) && !DEMO) {
-      const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(url))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      try {
-        // 21:24: vanuit de UPnP-stand (mode 2) negeerde de WiiM de afspeellijst. Daarom eerst stoppen, en na een
-        // paar seconden kijken of hij echt de afspeellijst speelt; anders meteen UPnP (hooguit even stilte).
-        const before = await this.json<Record<string, string>>('getPlayerStatus').catch(() => null);
-        if (before?.mode === '2') {
-          await this.command('setPlayerCmd:stop');
-          await new Promise((r) => setTimeout(r, 800));
-        }
-        setUpnpRadio(false);
-        const r = await this.command(`setPlayerCmd:m3u:play:https://radio.gijsbitter.nl/r/${b64}.m3u`);
-        if (!/fail/i.test(r)) {
-          for (let i = 0; i < 8; i++) {
-            await new Promise((res) => setTimeout(res, 1000));
-            const p = await this.json<Record<string, string>>('getPlayerStatus').catch(() => null);
-            if (p && p.mode !== '2' && p.mode !== '-1' && p.mode !== '0' && (p.status === 'play' || p.status === 'load')) return r;
-          }
-        }
-      } catch {
-        /* volgende manier */
-      }
-    }
     if (!isList && !/\.m3u8(\?|$)/i.test(url) && !DEMO && (await nativeApi()) >= 63) {
       wiimCommandAt = Date.now();
       if (await upnpPlay(this.host, url, title)) {
