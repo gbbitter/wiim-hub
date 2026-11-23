@@ -32,9 +32,27 @@ export function monogram(name: string) {
   );
 }
 
+/** Betere logo's voor zenders waarvan de radiodatabase geen (goed) logo heeft, op domein. */
+const LOGO_FIX: Record<string, string> = {
+  'zeilsteen.com': 'https://zeilsteen.com/assets/img/zeilsteen-splash.svg',
+};
+
+function fixedLogo(...urls: (string | undefined)[]) {
+  for (const u of urls) {
+    if (!u) continue;
+    try {
+      const host = new URL(u.startsWith('http') ? u : `https://${u}`).hostname.replace(/^(www|sslive)\./, '');
+      if (LOGO_FIX[host]) return LOGO_FIX[host];
+    } catch {
+      /* geen geldig adres */
+    }
+  }
+  return undefined;
+}
+
 /** De mogelijke logo-adressen voor een zender, beste eerst. */
-export function logoSources(s: { logo?: string; homepage?: string }): string[] {
-  return [https(s.logo), siteIcon(s.homepage)].filter((x): x is string => !!x);
+export function logoSources(s: { logo?: string; homepage?: string; url?: string }): string[] {
+  return [fixedLogo(s.homepage, s.logo, s.url), https(s.logo), siteIcon(s.homepage)].filter((x): x is string => !!x);
 }
 
 /** Toont de eerste afbeelding die laadt; anders de beginletters. */
