@@ -225,6 +225,10 @@ export class Wiim {
   }
   /** Laat de WiiM zelf een stream afspelen (radio): volle kwaliteit, telefoon niet nodig. */
   playUrl(url: string) {
+    // Gijs 23 nov: dezelfde stream hapert als BitterFM hem start (WiiM: 'CustomPushUrl', https) en niet via
+    // WiiM Home. Proef: de WiiM de onversleutelde variant geven bij zenders waarvan getest is dat die bestaat
+    // (scheelt de WiiM het ontsleutelen). Getest 23 nov: Pinguin, KINK/streamtheworld, NPO, Radio BOB.
+    url = url.replace(/^https:\/\/((?:[a-z0-9-]+\.)*(?:pinguinradio\.com|streamtheworld\.com|omroep\.nl|radiobob\.de)(?:[:/?]|$))/i, 'http://$1');
     // Tekens die het commando zelf zouden breken, coderen (bijv. & in een stream-adres).
     const safe = url.replace(/&/g, '%26').replace(/#/g, '%23').replace(/ /g, '%20');
     // Afspeellijsten (.m3u/.pls) via het m3u-commando; HLS (.m3u8, o.a. BBC) speelt de WiiM gewoon af.
