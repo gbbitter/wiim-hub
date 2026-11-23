@@ -12,6 +12,7 @@ interface WiimHttpPlugin {
   webGet(options: { url: string }): Promise<{ status: number; body: string }>;
   findWiim(): Promise<{ devices: { host: string; name: string }[] }>;
   wiimLog(): Promise<{ text: string }>;
+  upnpPlay(options: { host: string; url: string; title: string }): Promise<void>;
   getNowPlaying(): Promise<{ title: string; artist: string; station: string; synced?: boolean }>;
   titleLag(options: { url: string; viaApi: boolean }): Promise<{ ms: number }>;
   setVondstReminder(options: { on: boolean }): Promise<void>;
@@ -22,6 +23,17 @@ interface WiimHttpPlugin {
 const WiimHttp = registerPlugin<WiimHttpPlugin>('WiimHttp');
 
 export const isNative = Capacitor.isNativePlatform();
+
+/** Stream via UPnP naar de WiiM (vanaf NATIVE_API 63); false als dat niet lukte of kan. */
+export async function upnpPlay(host: string, url: string, title: string): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    await WiimHttp.upnpPlay({ host, url, title });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Logboek van de WiiM: haperingen, wat de app hem vroeg (vanaf NATIVE_API 55). */
 export async function wiimLog(): Promise<string> {

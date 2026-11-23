@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 62;
+    public static final int NATIVE_API = 63;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -101,6 +101,112 @@ public class WiimHttpPlugin extends Plugin {
         }
         VondstReminder.set(getContext(), on);
         call.resolve();
+    }
+
+    /**
+     * Radio op de WiiM via UPnP/DLNA (SetAVTransportURI + Play), zoals muziekapps een stream sturen.
+     * Gijs 23 nov: via 'setPlayerCmd:play' (WiiM: CustomPushUrl) haperde dezelfde stream wel, via WiiM Home niet.
+     * Geen TuneIn. Lukt UPnP niet, dan valt de app terug op het oude commando.
+     */
+    @PluginMethod
+    public void upnpPlay(PluginCall call) {
+        String host = call.getString("host", "");
+        String url = call.getString("url", "");
+        String title = call.getString("title", "Radio");
+        if (!isPrivateHost(host) || !url.matches("^https?://.+")) {
+            call.reject("Ongeldig adres");
+            return;
+        }
+        io.execute(() -> {
+            try {
+                upnpPlay(host, url, title);
+                call.resolve();
+            } catch (Exception e) {
+                WiimLog.add("UPnP mislukt: " + e.getMessage());
+                call.reject("UPnP mislukt: " + e.getMessage());
+            }
+        });
+    }
+
+    /** True zolang de app de radio via UPnP liet spelen (WiiM meldt dan mode 2, net als bij AirPlay/DLNA). */
+    static volatile boolean upnpRadio = false;
+    private static volatile String upnpControl = null;
+    private static volatile String upnpControlHost = null;
+
+    static void upnpPlay(String host, String url, String title) throws Exception {
+        WiimLog.add("app → WiiM (UPnP): " + url);
+        WiimRemoteService.lastCommandAt = System.currentTimeMillis();
+        WiimRemoteService.rememberRelay(url);
+        String control = host.equals(upnpControlHost) ? upnpControl : null;
+        if (control == null) {
+            control = "http://" + host + ":49152/upnp/control/rendertransport1";
+            try {
+                String desc = plainHttp("http://" + host + ":49152/description.xml", "GET", null, null);
+                Matcher m = Pattern.compile("<serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>.*?<controlURL>([^<]+)</controlURL>", Pattern.DOTALL).matcher(desc);
+                if (m.find()) {
+                    String c = m.group(1).trim();
+                    control = c.startsWith("http") ? c : "http://" + host + ":49152" + (c.startsWith("/") ? "" : "/") + c;
+                }
+            } catch (Exception ignored) {
+                // standaardadres van LinkPlay proberen
+            }
+            upnpControl = control;
+            upnpControlHost = host;
+        }
+        String mime = url.toLowerCase().matches(".*(\\.aac|aac[^/]*$|\\.m4a).*") ? "audio/aac" : "audio/mpeg";
+        String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
+            + " xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"1\" parentID=\"0\" restricted=\"1\">"
+            + "<dc:title>" + xml(title) + "</dc:title><upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
+            + "<res protocolInfo=\"http-get:*:" + mime + ":*\">" + xml(url) + "</res></item></DIDL-Lite>";
+        soap(control, "SetAVTransportURI", "<InstanceID>0</InstanceID><CurrentURI>" + xml(url) + "</CurrentURI><CurrentURIMetaData>" + xml(didl) + "</CurrentURIMetaData>");
+        soap(control, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
+        upnpRadio = true;
+    }
+
+    private static void soap(String control, String action, String args) throws Exception {
+        String body = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\""
+            + " s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + action
+            + " xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">" + args + "</u:" + action + "></s:Body></s:Envelope>";
+        plainHttp(control, "POST", body, "\"urn:schemas-upnp-org:service:AVTransport:1#" + action + "\"");
+    }
+
+    /** Eenvoudig http-verzoek naar de WiiM (UPnP draait zonder https); fout bij status >= 300. */
+    private static String plainHttp(String urlStr, String method, String body, String soapAction) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        try {
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(5000);
+            conn.setRequestMethod(method);
+            conn.setRequestProperty("Connection", "close");
+            if (body != null) {
+                byte[] b = body.getBytes(StandardCharsets.UTF_8);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
+                conn.setRequestProperty("SOAPACTION", soapAction);
+                conn.setFixedLengthStreamingMode(b.length);
+                conn.getOutputStream().write(b);
+                conn.getOutputStream().close();
+            }
+            int status = conn.getResponseCode();
+            InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String text = "";
+            if (in != null) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
+                in.close();
+                text = buf.toString(StandardCharsets.UTF_8.name());
+            }
+            if (status >= 300) throw new Exception("HTTP " + status);
+            return text;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static String xml(String v) {
+        return v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     @PluginMethod
@@ -416,6 +522,7 @@ public class WiimHttpPlugin extends Plugin {
         if (urlStr.contains("setPlayerCmd") || urlStr.contains("switchmode")) WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         int i = urlStr.indexOf(PLAY);
         if (i < 0) return urlStr;
+        upnpRadio = false;
         String orig = Relay.original(urlStr.substring(i + PLAY.length())
             .replace("%26", "&").replace("%23", "#").replace("%20", " "));
         String w = Relay.wrap(orig);

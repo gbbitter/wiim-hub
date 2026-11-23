@@ -741,7 +741,7 @@ export function App() {
           await phone.load(items, index);
         } else if (isNative) {
           if (phone.current.active) await phone.stop();
-          await wiim.playUrl(s.url);
+          await wiim.playUrl(s.url, s.name);
           // Na een paar seconden controleren of de WiiM de stream echt afspeelt. Alleen als je intussen niet
           // al iets anders koos (anders zette deze controle de vorige zender terug), en pas na twee metingen.
           const stillThis = () => store.lastStationId() === s.id && lastPlayed.current?.kind === 'radio' && lastPlayed.current.url === s.url;
