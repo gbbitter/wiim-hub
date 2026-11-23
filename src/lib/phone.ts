@@ -1,4 +1,5 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { checkOrder, isSwapped } from './order';
 import { isNative } from './native';
 
 /**
@@ -77,12 +78,16 @@ interface PhonePlayerPlugin {
 
 const Native = registerPlugin<PhonePlayerPlugin>('PhonePlayer');
 
-/** "Artiest - Titel" uit de stream splitsen; zendernaam zelf telt niet als nummer. */
+/** "Artiest - Titel" uit de stream splitsen (of omgekeerd, zie order.ts); zendernaam zelf telt niet als nummer. */
 export function splitStreamTitle(raw: string | null | undefined, station: string) {
   const t = (raw ?? '').trim();
   if (!t || t === station || /^https?:\/\//i.test(t)) return { title: '', artist: '' };
-  const m = t.match(/^(.+?)\s+[-–]\s+(.+)$/);
-  return m ? { artist: m[1].trim(), title: m[2].trim() } : { title: t, artist: '' };
+  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (!m) return { title: t, artist: '' };
+  const left = m[1].trim();
+  const right = m[2].trim();
+  checkOrder(left, right, station);
+  return isSwapped(left, right, station) ? { artist: right, title: left } : { artist: left, title: right };
 }
 
 type Listener = (s: PhoneState) => void;

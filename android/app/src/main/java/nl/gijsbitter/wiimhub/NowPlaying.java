@@ -96,6 +96,7 @@ final class NowPlaying {
         }
         android.content.SharedPreferences p =
             ctx.getApplicationContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        applyOrder(p.getString("order", ""));
         streamUrl = p.getString("url", "");
         apiType = p.getString("apiType", "");
         apiUrl = p.getString("apiUrl", "");
@@ -443,12 +444,51 @@ final class NowPlaying {
         return 0;
     }
 
-    /** 'Artiest - Titel' -> {titel, artiest} (zoals splitStreamTitle in de app). */
+    /** 'Artiest - Titel' -> {titel, artiest}, of omgedraaid als de app (via Spotify) weet dat deze zender 'Titel - Artiest' stuurt. Zoals splitStreamTitle in de app. */
     private static String[] split(String raw, String name) {
         String t = raw == null ? "" : raw.trim();
         if (t.isEmpty() || t.equals(name) || t.matches("(?i)^https?://.*")) return new String[] { "", "" };
-        Matcher m = Pattern.compile("^(.+?)\\s+[-\u2013]\\s+(.+)$").matcher(t);
-        return m.find() ? new String[] { m.group(2).trim(), m.group(1).trim() } : new String[] { t, "" };
+        Matcher m = Pattern.compile("^(.+?)\\s+[-\u2013\u2014]\\s+(.+)$").matcher(t);
+        if (!m.find()) return new String[] { t, "" };
+        String left = m.group(1).trim(), right = m.group(2).trim();
+        return swapped(left, right, name) ? new String[] { left, right } : new String[] { right, left };
+    }
+
+    /* ---------- Volgorde artiest/titel (bijgehouden door de app, zie order.ts) ---------- */
+
+    private static volatile JSONObject orderPairs = new JSONObject();
+    private static volatile java.util.Set<String> swapStations = new java.util.HashSet<>();
+
+    /** Zelfde als norm() in order.ts. */
+    static String norm(String s) {
+        return java.text.Normalizer.normalize(s.toLowerCase(), java.text.Normalizer.Form.NFD)
+            .replaceAll("[\\u0300-\\u036f]", "").replaceAll("[^a-z0-9]", "");
+    }
+
+    private static boolean swapped(String left, String right, String station) {
+        String k = norm(left) + "|" + norm(right);
+        if (orderPairs.has(k)) return orderPairs.optBoolean(k, false);
+        return station != null && swapStations.contains(station);
+    }
+
+    static void setOrder(android.content.Context ctx, String json) {
+        applyOrder(json);
+        if (ctx != null) ctx.getApplicationContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString("order", json).apply();
+    }
+
+    private static void applyOrder(String json) {
+        try {
+            JSONObject o = new JSONObject(json == null || json.isEmpty() ? "{}" : json);
+            JSONObject pairs = o.optJSONObject("pairs");
+            JSONArray st = o.optJSONArray("stations");
+            java.util.Set<String> set = new java.util.HashSet<>();
+            if (st != null) for (int i = 0; i < st.length(); i++) set.add(st.optString(i));
+            orderPairs = pairs == null ? new JSONObject() : pairs;
+            swapStations = set;
+        } catch (Exception ignored) {
+            // kapotte gegevens: oude stand houden
+        }
     }
 
     private static String compact(String s) {

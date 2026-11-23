@@ -15,6 +15,7 @@ interface WiimHttpPlugin {
   getNowPlaying(): Promise<{ title: string; artist: string; station: string; synced?: boolean }>;
   titleLag(options: { url: string; viaApi: boolean }): Promise<{ ms: number }>;
   setVondstReminder(options: { on: boolean }): Promise<void>;
+  setTitleOrder(options: { order: string }): Promise<void>;
   setNowPlaying(options: { title: string; artist: string; station: string; url?: string; apiType?: string; apiUrl?: string }): Promise<void>;
 }
 
@@ -119,6 +120,11 @@ export function setNativeNowPlaying(
       () => undefined,
     );
   }
+}
+
+/** Volgorde artiest/titel per nummer en zender doorgeven aan Android (vanaf NATIVE_API 61). */
+export function setNativeTitleOrder(order: string) {
+  if (isNative) void WiimHttp.setTitleOrder({ order }).catch(() => undefined);
 }
 
 /** Pinguin-vondsten: herinnering op werkdagen om 7:30 (alleen Android, NATIVE_API 55+). */

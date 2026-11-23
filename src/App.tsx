@@ -995,6 +995,7 @@ export function App() {
   let dMain: string;
   let dLeft: string;
   let dRight: string | undefined;
+  let dArtist: string | undefined;
   if (!status.online) {
     dMain = 'Geen WiiM';
     dLeft = `Zoeken op ${settings.wiimHost}`;
@@ -1002,7 +1003,8 @@ export function App() {
     dMain = active?.name ?? 'Radio';
     dLeft = 'Verbinden…';
   } else if (status.title) {
-    dMain = [status.artist, status.title].filter(Boolean).join(' – ');
+    dMain = status.title;
+    dArtist = status.artist;
     dLeft = sourceLabel;
     dRight = status.source === 'radio' ? 'LIVE' : status.quality;
   } else if (status.source === 'idle') {
@@ -1031,7 +1033,8 @@ export function App() {
 
   const nowInfo: NowInfo = {
     title: status.title || active?.name || (status.online ? SOURCE_LABEL[status.source] : 'WiiM niet bereikbaar'),
-    artist: status.artist,
+    // Overal dezelfde opbouw als de Android-melding: titel, daaronder 'Artiest · Zender'.
+    artist: status.source === 'radio' && status.title ? [status.artist, sourceLabel].filter(Boolean).join(' · ') : status.artist,
     album: status.album,
     art:
       status.source === 'spotify'
@@ -1116,7 +1119,7 @@ export function App() {
             )}
           </div>
 
-          <Display main={dMain} left={dLeft} right={dRight} online={status.online} />
+          <Display main={dMain} artist={dArtist} left={dLeft} right={dRight} online={status.online} />
 
           {heard && Date.now() - heard.at < 15 * 60_000 && (
             <div className="heard" role="status">

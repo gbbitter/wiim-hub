@@ -712,6 +712,29 @@ export async function findTrack(title: string, artist: string): Promise<Item | n
   return null;
 }
 
+/**
+ * Is 'left - right' eigenlijk 'Titel - Artiest'? true = omgedraaid, false = gewoon, null = Spotify weet het niet.
+ */
+export async function artistOrder(left: string, right: string): Promise<boolean | null> {
+  const n = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  // Titel zonder '(Remastered 2011)', '- Live' en dergelijke.
+  const name = (s: string) => n(s.replace(/\s*[([].*$/, '').replace(/\s+-\s+.*$/, ''));
+  const like = (a: string, b: string) => !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a))));
+  const L = n(left);
+  const R = n(right);
+  const r = await api<Raw>(`/search?type=track&limit=10&q=${encodeURIComponent(`${left} ${right}`)}`);
+  let normal = 0;
+  let swapped = 0;
+  for (const t of (r.tracks?.items ?? []) as Raw[]) {
+    const artists = ((t.artists ?? []) as Raw[]).map((a) => n(String(a.name ?? '')));
+    const title = name(String(t.name ?? ''));
+    const isArtist = (x: string) => artists.some((a) => like(a, x)) || like(artists.join(''), x);
+    if (isArtist(L) && like(title, name(right))) normal++;
+    else if (isArtist(R) && like(title, name(left))) swapped++;
+  }
+  return normal === swapped ? null : swapped > normal;
+}
+
 async function heardPlaylistId(): Promise<string> {
   const saved = store.settings().heardPlaylistId;
   if (saved) return saved;
