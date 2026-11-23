@@ -256,6 +256,18 @@ export class Wiim {
     const isList = /\.(m3u|pls)(\?|$)/i.test(url);
     // Gijs 23 nov: via dit commando haperde de WiiM, via WiiM Home niet. Eerst UPnP (zoals muziekapps een
     // stream sturen; geen TuneIn). Niet voor afspeellijsten en HLS (.m3u8). Lukt het niet: het oude commando.
+    // Gijs 23 nov 21:15: ook via UPnP sprong Pinguin steeds ~10 s terug. Proef: als afspeellijst (m3u), zoals
+    // WiiM Home zenders speelt. Lukt dat commando niet, dan UPnP en daarna het oude commando.
+    if (!isList && !/\.m3u8(\?|$)/i.test(url) && !DEMO) {
+      const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(url))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      try {
+        setUpnpRadio(false);
+        const r = await this.command(`setPlayerCmd:m3u:play:https://radio.gijsbitter.nl/r/${b64}.m3u`);
+        if (!/fail/i.test(r)) return r;
+      } catch {
+        /* volgende manier */
+      }
+    }
     if (!isList && !/\.m3u8(\?|$)/i.test(url) && !DEMO && (await nativeApi()) >= 63) {
       wiimCommandAt = Date.now();
       if (await upnpPlay(this.host, url, title)) {
