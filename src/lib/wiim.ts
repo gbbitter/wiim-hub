@@ -1,5 +1,4 @@
-import { lanGet, upnpPlay } from './native';
-import { nativeApi } from './update';
+import { lanGet } from './native';
 
 /** Laatste bediening van de WiiM vanuit de app (de app leest de WiiM dan even vaker uit). */
 export let wiimCommandAt = 0;
@@ -276,30 +275,14 @@ export class Wiim {
     }
   }
 
-  async playUrl(url: string, title = 'Radio') {
-    const preset = DEMO ? null : await this.presetFor(title);
-    if (preset != null) {
-      setUpnpRadio(false);
-      return this.command(`MCUKeyShortClick:${preset}`);
-    }
-    // Gijs 23 nov: dezelfde stream hapert als BitterFM hem start (WiiM: 'CustomPushUrl', https) en niet via
-    // WiiM Home. Proef: de WiiM de onversleutelde variant geven bij zenders waarvan getest is dat die bestaat
-    // (scheelt de WiiM het ontsleutelen). Getest 23 nov: Pinguin, KINK/streamtheworld, NPO, Radio BOB.
-    url = url.replace(/^https:\/\/((?:[a-z0-9-]+\.)*(?:pinguinradio\.com|streamtheworld\.com|omroep\.nl|radiobob\.de)(?:[:/?]|$))/i, 'http://$1');
+  // Gijs 24 nov: 'Ik wil dat het gewoon werkt zoals vorige week donderdag'. Afspelen weer precies zoals toen
+  // (setPlayerCmd:play met het opgeslagen adres). UPnP, http-variant en voorkeuzes staan hierdoor uit.
+  async playUrl(url: string, _title = 'Radio') {
+    setUpnpRadio(false);
     // Tekens die het commando zelf zouden breken, coderen (bijv. & in een stream-adres).
     const safe = url.replace(/&/g, '%26').replace(/#/g, '%23').replace(/ /g, '%20');
     // Afspeellijsten (.m3u/.pls) via het m3u-commando; HLS (.m3u8, o.a. BBC) speelt de WiiM gewoon af.
     const isList = /\.(m3u|pls)(\?|$)/i.test(url);
-    // Gijs 23 nov: via dit commando haperde de WiiM, via WiiM Home niet. Eerst UPnP (zoals muziekapps een
-    // stream sturen; geen TuneIn). Niet voor afspeellijsten en HLS (.m3u8). Lukt het niet: het oude commando.
-    if (!isList && !/\.m3u8(\?|$)/i.test(url) && !DEMO && (await nativeApi()) >= 63) {
-      wiimCommandAt = Date.now();
-      if (await upnpPlay(this.host, url, title)) {
-        setUpnpRadio(true);
-        return 'OK';
-      }
-    }
-    setUpnpRadio(false);
     return this.command(isList ? `setPlayerCmd:m3u:play:${safe}` : `setPlayerCmd:play:${safe}`);
   }
   lineIn() {
