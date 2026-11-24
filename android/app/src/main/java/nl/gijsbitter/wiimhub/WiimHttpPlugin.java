@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 65;
+    public static final int NATIVE_API = 66;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -157,22 +157,7 @@ public class WiimHttpPlugin extends Plugin {
         WiimLog.add("app → WiiM (UPnP): " + url);
         WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         WiimRemoteService.rememberRelay(url);
-        String control = host.equals(upnpControlHost) ? upnpControl : null;
-        if (control == null) {
-            control = "http://" + host + ":49152/upnp/control/rendertransport1";
-            try {
-                String desc = plainHttp("http://" + host + ":49152/description.xml", "GET", null, null);
-                Matcher m = Pattern.compile("<serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>.*?<controlURL>([^<]+)</controlURL>", Pattern.DOTALL).matcher(desc);
-                if (m.find()) {
-                    String c = m.group(1).trim();
-                    control = c.startsWith("http") ? c : "http://" + host + ":49152" + (c.startsWith("/") ? "" : "/") + c;
-                }
-            } catch (Exception ignored) {
-                // standaardadres van LinkPlay proberen
-            }
-            upnpControl = control;
-            upnpControlHost = host;
-        }
+        String control = controlUrl(host);
         String mime = url.toLowerCase().matches(".*(\\.aac|aac[^/]*$|\\.m4a).*") ? "audio/aac" : "audio/mpeg";
         String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
             + " xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"1\" parentID=\"0\" restricted=\"1\">"
@@ -191,11 +176,55 @@ public class WiimHttpPlugin extends Plugin {
         }
     }
 
-    private static void soap(String control, String action, String args) throws Exception {
+    private static String controlUrl(String host) {
+        String control = host.equals(upnpControlHost) ? upnpControl : null;
+        if (control == null) {
+            control = "http://" + host + ":49152/upnp/control/rendertransport1";
+            try {
+                String desc = plainHttp("http://" + host + ":49152/description.xml", "GET", null, null);
+                Matcher m = Pattern.compile("<serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>.*?<controlURL>([^<]+)</controlURL>", Pattern.DOTALL).matcher(desc);
+                if (m.find()) {
+                    String c = m.group(1).trim();
+                    control = c.startsWith("http") ? c : "http://" + host + ":49152" + (c.startsWith("/") ? "" : "/") + c;
+                }
+            } catch (Exception ignored) {
+                // standaardadres van LinkPlay proberen
+            }
+            upnpControl = control;
+            upnpControlHost = host;
+        }
+        return control;
+    }
+
+    /**
+     * Hoe speelt de WiiM nu (UPnP GetMediaInfo: adres + extra gegevens)? Gijs 24 nov: via WiiM Radio springt de WiiM
+     * niet terug, via een los adres wel. Dit laat zien hoe WiiM Home een WiiM Radio-zender start, zodat BitterFM
+     * dat kan nadoen.
+     */
+    static void logMediaInfo(String host, String vendor) {
+        try {
+            String r = soap(controlUrl(host), "GetMediaInfo", "<InstanceID>0</InstanceID>");
+            String uri = tag(r, "CurrentURI");
+            String meta = tag(r, "CurrentURIMetaData");
+            if (meta.length() > 2500) meta = meta.substring(0, 2500) + "...";
+            WiimLog.add("WiiM speelt (" + vendor + ") via UPnP-adres: " + (uri.isEmpty() ? "?" : uri));
+            if (!meta.isEmpty() && !"NOT_IMPLEMENTED".equals(meta)) WiimLog.add("gegevens: " + meta);
+        } catch (Exception e) {
+            WiimLog.add("WiiM-gegevens niet leesbaar: " + e.getMessage());
+        }
+    }
+
+    private static String tag(String xmlText, String name) {
+        Matcher m = Pattern.compile("<" + name + "[^>]*>(.*?)</" + name + ">", Pattern.DOTALL).matcher(xmlText);
+        if (!m.find()) return "";
+        return m.group(1).replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&").trim();
+    }
+
+    private static String soap(String control, String action, String args) throws Exception {
         String body = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\""
             + " s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + action
             + " xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">" + args + "</u:" + action + "></s:Body></s:Envelope>";
-        plainHttp(control, "POST", body, "\"urn:schemas-upnp-org:service:AVTransport:1#" + action + "\"");
+        return plainHttp(control, "POST", body, "\"urn:schemas-upnp-org:service:AVTransport:1#" + action + "\"");
     }
 
     /** Eenvoudig http-verzoek naar de WiiM (UPnP draait zonder https); fout bij status >= 300. */
