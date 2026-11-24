@@ -1,6 +1,6 @@
 #!/bin/bash
 # WiiM-meting (30 min): leest alleen, verandert niets aan de WiiM.
-D=~/Desktop/wiimtest; mkdir -p "$D"; cd "$D" || exit 1
+D=~/Desktop/wiimtest; mkdir -p "$D"; cd "$D" || exit 1; rm -f pinguin.txt wiim.txt ping-*.txt
 echo "Meting loopt 30 minuten. Laat dit venster open."
 ping -c 1800 -i 1 192.168.2.132 > ping-wiim.txt 2>&1 &
 ping -c 1800 -i 1 1.1.1.1 > ping-internet.txt 2>&1 &
