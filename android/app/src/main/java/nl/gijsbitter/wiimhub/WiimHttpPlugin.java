@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 66;
+    public static final int NATIVE_API = 67;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -159,10 +159,20 @@ public class WiimHttpPlugin extends Plugin {
         WiimRemoteService.rememberRelay(url);
         String control = controlUrl(host);
         String mime = url.toLowerCase().matches(".*(\\.aac|aac[^/]*$|\\.m4a).*") ? "audio/aac" : "audio/mpeg";
-        String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
-            + " xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"1\" parentID=\"0\" restricted=\"1\">"
-            + "<dc:title>" + xml(title) + "</dc:title><upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
-            + "<res protocolInfo=\"http-get:*:" + mime + ":*\">" + xml(url) + "</res></item></DIDL-Lite>";
+        // Gijs 24 nov: zelfde gegevens als WiiM Radio meestuurt (uitgelezen met GetMediaInfo): live radio, type radio,
+        // geen volgende/vorige/zoeken. Hopelijk speelt de WiiM het dan met zijn radiospeler (die niet terugsprong).
+        String pi = "audio/mpeg".equals(mime) ? "http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=01;" : "http-get:*:" + mime + ":*";
+        String gui = "{\"loop\": {\"enabled\": false},\"next\": {\"enabled\": false},\"prev\": {\"enabled\": false},"
+            + "\"queue\": {\"enabled\": false},\"seek\": {\"enabled\": false}}";
+        String didl = "<?xml version=\"1.0\"?><DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\""
+            + " xmlns:song=\"www.wiimu.com/song/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\">"
+            + "<upnp:class>object.item.audioItem.musicTrack</upnp:class>"
+            + "<item id=\"bitterfm\" type=\"radio\" name=\"" + xml(title) + "\">"
+            + "<song:id>bitterfm</song:id><song:description>live</song:description><song:isLive>1</song:isLive>"
+            + "<res protocolInfo=\"" + pi + "\" duration=\"0\">" + xml(url) + "</res>"
+            + "<dc:title>" + xml(title) + "</dc:title><upnp:artist></upnp:artist><upnp:album></upnp:album>"
+            + "<song:guibehavior>" + xml(gui) + "</song:guibehavior>"
+            + "</item></DIDL-Lite>";
         soap(control, "SetAVTransportURI", "<InstanceID>0</InstanceID><CurrentURI>" + xml(url) + "</CurrentURI><CurrentURIMetaData>" + xml(didl) + "</CurrentURIMetaData>");
         soap(control, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
         setUpnpRadio(true);
