@@ -263,10 +263,13 @@ export class Wiim {
    */
   async presetFor(title: string): Promise<number | null> {
     const norm = (v: string) => v.toLowerCase().replace(/radio|[^a-z0-9]/g, '');
-    const t = norm(title);
+    // Frequentie en wat erna komt weg ('KEXP 90.3 FM Seattle' = 'KEXP'); Pinguin Indie heet bij WiiM/TuneIn 'Pinguin Radio'.
+    let t = norm(title.replace(/\s\d+[.,]\d.*$/, ''));
+    if (t === 'pinguinindie') t = 'pinguin';
     if (t.length < 3) return null;
     try {
-      const hit = (await this.presets()).find((p) => !/tunein/i.test(p.source) && norm(p.name).includes(t));
+      const list = (await this.presets()).filter((p) => !/tunein/i.test(p.source));
+      const hit = list.find((p) => norm(p.name) === t) ?? list.find((p) => t.length >= 5 && t !== 'pinguin' && norm(p.name).includes(t));
       return hit ? hit.number : null;
     } catch {
       return null;
