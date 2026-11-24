@@ -85,8 +85,12 @@ export async function lanGet(url: string, timeoutMs = 4000): Promise<string> {
 }
 
 /** WiiM's in het thuisnetwerk zoeken (alleen in de Android-app, vanaf NATIVE_API 16). */
-export async function findWiims(): Promise<{ host: string; name: string }[]> {
+let lastSearch = 0;
+export async function findWiims(force = false): Promise<{ host: string; name: string }[]> {
   if (!isNative) return [];
+  // Gijs 24 nov: onderweg zocht de app 12x per minuut (logboek). Automatisch hooguit eens per 2 minuten.
+  if (!force && Date.now() - lastSearch < 120_000) return [];
+  lastSearch = Date.now();
   try {
     return (await WiimHttp.findWiim()).devices ?? [];
   } catch {

@@ -101,7 +101,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
 
   const findWiim = async () => {
     setTest('Zoeken in het thuisnetwerk…');
-    const found = await findWiims();
+    const found = await findWiims(true);
     if (!found.length) {
       setTest('Geen WiiM gevonden. Zit je telefoon op dezelfde wifi als de WiiM?');
       return;
