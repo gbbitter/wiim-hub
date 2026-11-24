@@ -266,7 +266,7 @@ export class Wiim {
     const t = norm(title);
     if (t.length < 3) return null;
     try {
-      const hit = (await this.presets()).find((p) => !/tunein/i.test(p.source) && norm(p.name) === t);
+      const hit = (await this.presets()).find((p) => !/tunein/i.test(p.source) && norm(p.name).includes(t));
       return hit ? hit.number : null;
     } catch {
       return null;
