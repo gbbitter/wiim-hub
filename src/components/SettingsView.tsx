@@ -331,6 +331,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
                   Zoeken
                 </button>
               </div>
+              {test && <p className="hint" role="status">{test}</p>}
               <details className="more" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && void wiimLog().then(setLog)}>
                 <summary>Logboek (haperingen)</summary>
                 <p className="hint">Hapert de WiiM? Kopieer dit en stuur het door: dan is te zien of het van de WiiM zelf komt of van de app.</p>
