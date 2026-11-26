@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 67;
+    public static final int NATIVE_API = 68;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -204,30 +204,6 @@ public class WiimHttpPlugin extends Plugin {
             upnpControlHost = host;
         }
         return control;
-    }
-
-    /**
-     * Hoe speelt de WiiM nu (UPnP GetMediaInfo: adres + extra gegevens)? Gijs 24 nov: via WiiM Radio springt de WiiM
-     * niet terug, via een los adres wel. Dit laat zien hoe WiiM Home een WiiM Radio-zender start, zodat BitterFM
-     * dat kan nadoen.
-     */
-    static void logMediaInfo(String host, String vendor) {
-        try {
-            String r = soap(controlUrl(host), "GetMediaInfo", "<InstanceID>0</InstanceID>");
-            String uri = tag(r, "CurrentURI");
-            String meta = tag(r, "CurrentURIMetaData");
-            if (meta.length() > 2500) meta = meta.substring(0, 2500) + "...";
-            WiimLog.add("WiiM speelt (" + vendor + ") via UPnP-adres: " + (uri.isEmpty() ? "?" : uri));
-            if (!meta.isEmpty() && !"NOT_IMPLEMENTED".equals(meta)) WiimLog.add("gegevens: " + meta);
-        } catch (Exception e) {
-            WiimLog.add("WiiM-gegevens niet leesbaar: " + e.getMessage());
-        }
-    }
-
-    private static String tag(String xmlText, String name) {
-        Matcher m = Pattern.compile("<" + name + "[^>]*>(.*?)</" + name + ">", Pattern.DOTALL).matcher(xmlText);
-        if (!m.find()) return "";
-        return m.group(1).replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&").trim();
     }
 
     private static String soap(String control, String action, String args) throws Exception {
