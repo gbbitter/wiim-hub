@@ -180,7 +180,6 @@ public class WiimRemoteService extends MediaSessionService {
             this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         sessionActivity = pi;
         running = this;
-        WiimHttpPlugin.initUpnp(this);
         quiet(); // sessie (en speler in de melding) pas als er thuis iets speelt, zie syncSession
         player.pollSoon(0);
         // Scherm aan of (weer) op wifi: meteen kijken, want met het scherm uit of buiten de deur meten we rustiger.
@@ -546,11 +545,8 @@ public class WiimRemoteService extends MediaSessionService {
             return online && !"0".equals(mode) && !mode.isEmpty() && PlaybackService.playingUri == null;
         }
 
-        /** Radio: de gewone radiomodi, of mode 2 als de app de stream via UPnP stuurde. */
+        /** Radio: de gewone radiomodi. */
         private boolean radioMode(String m) {
-            if ("2".equals(m)) return WiimHttpPlugin.upnpRadio;
-            // Een andere bron gekozen (Spotify, lijn-in, ...): UPnP-radio is voorbij.
-            if (!m.isEmpty() && !"0".equals(m) && !"-1".equals(m) && !"10".equals(m) && !"11".equals(m) && !"20".equals(m) && !"36".equals(m)) WiimHttpPlugin.setUpnpRadio(false);
             return "10".equals(m) || "11".equals(m) || "20".equals(m) || "36".equals(m);
         }
 
@@ -559,7 +555,7 @@ public class WiimRemoteService extends MediaSessionService {
                 case "31": return "Spotify";
                 case "32": return "Tidal";
                 case "1": return "AirPlay";
-                case "2": return WiimHttpPlugin.upnpRadio ? "Radio" : "AirPlay";
+                case "2": return "AirPlay";
                 case "10": case "11": case "20": case "36": return "Radio";
                 case "40": return "Lijn-in";
                 case "41": return "Bluetooth";
@@ -875,18 +871,6 @@ public class WiimRemoteService extends MediaSessionService {
             recoveryN++;
             String safe = u.replace("&", "%26").replace("#", "%23").replace(" ", "%20");
             boolean list = u.toLowerCase().matches(".*\\.(m3u|pls)(\\?.*)?$");
-            if (WiimHttpPlugin.upnpRadio && !list && host != null) {
-                final String h = host, url = u, name = NowPlaying.station.isEmpty() ? "Radio" : NowPlaying.station;
-                io.execute(() -> {
-                    try {
-                        WiimHttpPlugin.upnpPlay(h, url, name);
-                    } catch (Exception e) {
-                        WiimLog.add("UPnP mislukt: " + e.getMessage());
-                    }
-                });
-                pollSoon(1500);
-                return;
-            }
             send(list ? "setPlayerCmd:m3u:play:" + safe : "setPlayerCmd:play:" + safe);
         }
 

@@ -64,27 +64,7 @@ const DEMO_STATUS: WiimStatus =
         durationMs: 250_000,
       };
 
-/** De app liet de radio via UPnP spelen: de WiiM meldt dan mode 2 (zoals AirPlay/DLNA). */
-let upnpRadio = (() => {
-  try {
-    return localStorage.getItem('upnpRadio') === '1';
-  } catch {
-    return false;
-  }
-})();
-function setUpnpRadio(on: boolean) {
-  if (upnpRadio === on) return;
-  upnpRadio = on;
-  try {
-    localStorage.setItem('upnpRadio', on ? '1' : '0');
-  } catch {
-    /* niet erg */
-  }
-}
-
 function sourceFromMode(mode: string): Source {
-  if (mode === '2' && upnpRadio) return 'radio';
-  if (mode && !['0', '-1', '2', '10', '11', '20', '36'].includes(mode)) setUpnpRadio(false);
   switch (mode) {
     case '31':
       return 'spotify';
@@ -244,41 +224,9 @@ export class Wiim {
     return this.command(`setPlayerCmd:mute:${on ? 1 : 0}`);
   }
   /** Laat de WiiM zelf een stream afspelen (radio): volle kwaliteit, telefoon niet nodig. */
-  private presetCache: { at: number; list: { number: number; name: string; source: string }[] } | null = null;
-
-  /** Voorkeuzes van de WiiM (WiiM Home > zender > ... > Preset). */
-  async presets(): Promise<{ number: number; name: string; source: string }[]> {
-    if (this.presetCache && Date.now() - this.presetCache.at < 60_000) return this.presetCache.list;
-    const r = await this.json<{ preset_list?: { number: number | string; name?: string; source?: string }[] }>('getPresetInfo');
-    const list = (r.preset_list ?? []).map((p) => ({ number: Number(p.number), name: decodeHex(p.name ?? ''), source: p.source ?? '' }));
-    this.presetCache = { at: Date.now(), list };
-    return list;
-  }
-
-  /**
-   * Gijs 23 nov: losse stream-adressen (ook via WiiM Home 'Open Network Stream') springen op de WiiM ~10 s terug;
-   * dezelfde zender via WiiM Radio (WiiM's eigen radiodienst, geen TuneIn) niet. Staat de zender als voorkeuze
-   * uit WiiM Radio op de WiiM, dan start de app die voorkeuze. Geen TuneIn-voorkeuzes (Gijs: niet via TuneIn).
-   */
-  async presetFor(title: string): Promise<number | null> {
-    const norm = (v: string) => v.toLowerCase().replace(/radio|[^a-z0-9]/g, '');
-    // Frequentie en wat erna komt weg ('KEXP 90.3 FM Seattle' = 'KEXP'); Pinguin Indie heet bij WiiM/TuneIn 'Pinguin Radio'.
-    let t = norm(title.replace(/\s\d+[.,]\d.*$/, ''));
-    if (t === 'pinguinindie') t = 'pinguin';
-    if (t.length < 3) return null;
-    try {
-      const list = (await this.presets()).filter((p) => !/tunein/i.test(p.source));
-      const hit = list.find((p) => norm(p.name) === t) ?? list.find((p) => t.length >= 5 && t !== 'pinguin' && norm(p.name).includes(t));
-      return hit ? hit.number : null;
-    } catch {
-      return null;
-    }
-  }
-
   // Gijs 24 nov: 'Ik wil dat het gewoon werkt zoals vorige week donderdag'. Afspelen weer precies zoals toen
-  // (setPlayerCmd:play met het opgeslagen adres). UPnP, http-variant en voorkeuzes staan hierdoor uit.
+  // (setPlayerCmd:play met het opgeslagen adres). (UPnP en voorkeuzes zijn 26 nov opgeruimd.)
   async playUrl(url: string, _title = 'Radio') {
-    setUpnpRadio(false);
     // Tekens die het commando zelf zouden breken, coderen (bijv. & in een stream-adres).
     const safe = url.replace(/&/g, '%26').replace(/#/g, '%23').replace(/ /g, '%20');
     // Afspeellijsten (.m3u/.pls) via het m3u-commando; HLS (.m3u8, o.a. BBC) speelt de WiiM gewoon af.
