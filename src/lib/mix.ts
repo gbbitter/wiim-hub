@@ -377,7 +377,7 @@ async function takeNativePlayed() {
 const VOICES: Record<string, number> = {
   // Zelf ingesproken door Gijs (27 nov), elk met een eigen rockriff (scripts/jingles-maken.py).
   // Met echte gitaaropnames die Gijs aanleverde (Pixabay/Freesound), scripts/jingles-echte-gitaar.py.
-  gijs1: 10998, gijs2: 7419, gijs3: 6922,
+  gijs1: 10998, gijs2: 9378, gijs3: 7419,
   // Stem van gijs1 op een punkjingle die Gijs aanleverde (jonasblakewood, Pixabay).
   gijs4: 12826,
 };

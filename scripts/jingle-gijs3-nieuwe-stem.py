@@ -1,4 +1,4 @@
-# gijs2 (27 nov): nieuwe opname Gijs "BitterFM. Nieuwe muziek. Geen reclame, geen gezeur." Stem: zie VOICE-keten in commit; gitaar A (jinzosounds) met zacht vast bed.
+# gijs3 (27 nov): nieuwe opname Gijs "BitterFM. Nieuwe muziek. Geen reclame, geen gezeur." Stem: zie VOICE-keten in commit; gitaar A (jinzosounds) met zacht vast bed.
 import subprocess,sys
 H='/mnt/user-data/uploads/hearth/'
 A=H+'ac110ef1-2ca1-42eb-b939-8a8dc39d4336/ac110ef1-2ca1-42eb-b939-8a8dc39d4336.mp3'

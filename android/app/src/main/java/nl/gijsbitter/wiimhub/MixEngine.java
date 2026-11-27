@@ -332,13 +332,27 @@ final class MixEngine {
         }
         String path = "/me/player/play?device_id=" + Uri.encode(devId);
         boolean ok = false;
-        for (int i = 0; i < 2 && !ok; i++) {
+        String why = "";
+        // Spotify zegt soms 'ok' terwijl de WiiM toch niets doet (Gijs 27 nov 17:30): daarom nakijken en zo nodig opnieuw.
+        for (int i = 0; i < 4 && !ok && alive; i++) {
             try {
                 String[] r = SpotifyNative.api(ctx, "PUT", path, body);
-                ok = Integer.parseInt(r[0]) < 300;
-            } catch (Exception ignored) {}
+                why = "code " + r[0];
+                if (Integer.parseInt(r[0]) < 300) {
+                    WiimRemoteService.lastCommandAt = System.currentTimeMillis();
+                    Thread.sleep(5000);
+                    String[] p = SpotifyNative.api(ctx, "GET", "/me/player", null);
+                    JSONObject st = "200".equals(p[0]) && !p[1].isEmpty() ? new JSONObject(p[1]) : null;
+                    JSONObject dev = st == null ? null : st.optJSONObject("device");
+                    ok = st != null && st.optBoolean("is_playing") && dev != null && devId.equals(dev.optString("id"));
+                    if (!ok) why = "speelt niet na 5 s";
+                }
+            } catch (Exception e) {
+                why = String.valueOf(e.getMessage());
+            }
             if (!ok) try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
         }
+        WiimLog.add("BitterFM-mix: Spotify verder " + (ok ? "gelukt" : "MISLUKT (" + why + ")"));
         // De WiiM-dienst niet laten denken dat de radio stilviel (die zet anders na 15 s een zender aan).
         WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         graceUntil = System.currentTimeMillis() + 10_000;
