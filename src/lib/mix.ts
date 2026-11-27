@@ -248,7 +248,6 @@ export async function playMix(dest: sp.Dest) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
   await sp.play({ uris }, dest);
-  voiceReset();
   return uris.length;
 }
 
@@ -262,10 +261,6 @@ const VOICES: Record<string, number> = {
 const VOICE = 'bitterfm.mix.voice';
 type VoiceState = { last: number; hour: string };
 
-/** Bij het starten van de mix: het eerste stemmetje pas na een half uur (of rond het hele uur). */
-export function voiceReset() {
-  write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
-}
 
 /** Een onderbreking tussen twee nummers: een jingle of het nieuws. */
 export interface Break {
@@ -291,20 +286,27 @@ export function newsBreak(endsAt: number): Break | null {
   return { url: NEWS_URL, ms: 4.5 * 60_000 - inHour, news: true };
 }
 
-/** Elk half uur een jingle. Staat het nieuws aan, dan vanaf kwart voor het uur geen jingle meer (vlak voor het nieuws). */
-export function nextBreak(jingleBase: string): Break | null {
-  if (store.settings().mixNews && new Date().getMinutes() >= 45) return null;
-  const st = read<VoiceState>(VOICE, { last: 0, hour: '' });
-  if (Date.now() - st.last < 30 * 60_000) return null;
+/** Het halfuur-vak van een tijdstip ('... 13 :30'), zodat er per halfuur hooguit één jingle komt. */
+const slotKey = (t: number) => `${hourKey(t)} ${t % 3600_000 >= 1800_000 ? 30 : 0}`;
+
+/**
+ * Een jingle zoals op de radio: op de klok, na het eerste nummer dat na :00 of :30 afloopt (binnen een kwartier).
+ * Staat het nieuws aan, dan is het hele uur voor het nieuws en komt de jingle alleen rond :30.
+ */
+export function nextBreak(jingleBase: string, endsAt: number): Break | null {
+  const inSlot = endsAt % 1800_000;
+  const half = endsAt % 3600_000 >= 1800_000;
+  if (inSlot > 15 * 60_000 || (store.settings().mixNews && !half)) return null;
+  if (read<VoiceState>(VOICE, { last: 0, hour: '' }).hour === slotKey(endsAt)) return null;
   const ids = Object.keys(VOICES);
   const id = ids[Math.floor(Math.random() * ids.length)];
   return { url: `${jingleBase.replace(/\/$/, '')}/jingles/${id}.mp3`, ms: VOICES[id] };
 }
 
-/** Onthoud dat er net een jingle of het nieuws was: de volgende jingle pas over een half uur. */
+/** Onthoud dat er net een jingle of het nieuws was (per halfuur hooguit één). */
 export function breakDone(b: Break) {
-  write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
-  if (b.news) write(NEWS, hourKey(Date.now()));
+  write(VOICE, { last: Date.now(), hour: slotKey(Date.now() - 60_000) });
+  if (b.news) write(NEWS, hourKey(Date.now() - 5 * 60_000));
 }
 
 /** De nummers van de mix vanaf deze titel (of na deze titel). */

@@ -870,7 +870,7 @@ export function App() {
     const left = status.durationMs - status.positionMs - (Date.now() - (status.fetchedAt || Date.now()));
     if (left > 20_000 || left < 1000) return;
     // Nieuws (als het aan staat): het eerste nummer dat na het hele uur afloopt, daarna NOS live via Radio 1.
-    const brk = (settings.mixNews ? mix.newsBreak(Date.now() + left) : null) ?? mix.nextBreak(settings.updateUrl);
+    const brk = (settings.mixNews ? mix.newsBreak(Date.now() + left) : null) ?? mix.nextBreak(settings.updateUrl, Date.now() + left);
     const last = mix.mixFrom(status.title, true).length === 0;
     if (!brk && !last) return;
     const title = status.title;
