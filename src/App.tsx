@@ -1248,7 +1248,7 @@ export function App() {
                     {loggedIn && (
                       <div className="quick">
                         <button className={`quick-item ${mixOn ? 'on' : ''}`} onClick={() => void playMix()} disabled={mixBusy}>
-                          <img src={logo} alt="" className="mix-logo" />
+                          <img src="/icon-192.png" alt="" className="mix-logo" />
                           <span>{mixBusy ? 'Even kiezen…' : 'BitterFM-mix'}</span>
                         </button>
                       </div>

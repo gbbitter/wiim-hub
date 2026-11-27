@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Station } from '../lib/store';
 import { StationLogo } from './Logo';
 
@@ -21,6 +21,20 @@ interface Props {
 
 export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, onRemove, mix }: Props) {
   const [edit, setEdit] = useState(false);
+  const mixKey = mix && !edit ? (
+          <div className={`key ${mix.on ? 'on' : ''}`}>
+            <button className="key-hit" onClick={mix.play} disabled={mix.busy} aria-pressed={mix.on} aria-label="BitterFM-mix afspelen">
+              <span className="key-n">
+                {Math.min(2, stations.length) + 1}
+                <i aria-hidden />
+              </span>
+              <span className="key-body">
+                <img className="key-logo mix-key" src="/icon-192.png" alt="" />
+                <span className="key-t">{mix.busy ? 'Even kiezen…' : 'BitterFM-mix'}</span>
+              </span>
+            </button>
+          </div>
+  ) : null;
   return (
     <section className="presets">
       <div className="lbl">
@@ -37,11 +51,15 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
       <div className={`keys ${edit ? 'editing' : ''}`}>
         {stations.map((s, i) => {
           const on = s.id === activeId && playing;
+          // De BitterFM-mix staat op plek 3; de zenders daarna schuiven een nummer op.
+          const n = mix && !edit && i >= 2 ? i + 2 : i + 1;
           return (
-            <div key={s.id} className={`key ${on ? 'on' : ''} ${edit ? 'editing' : ''}`}>
+            <Fragment key={s.id}>
+            {i === 2 && mixKey}
+            <div className={`key ${on ? 'on' : ''} ${edit ? 'editing' : ''}`}>
               <button className="key-hit" onClick={() => !edit && onPlay(s)} aria-pressed={on} aria-label={`${s.name} afspelen`}>
                 <span className="key-n">
-                  {i + 1}
+                  {n}
                   <i aria-hidden />
                 </span>
                 <span className="key-body">
@@ -63,22 +81,10 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
                 </span>
               )}
             </div>
+            </Fragment>
           );
         })}
-        {mix && !edit && (
-          <div className={`key ${mix.on ? 'on' : ''}`}>
-            <button className="key-hit" onClick={mix.play} disabled={mix.busy} aria-pressed={mix.on} aria-label="BitterFM-mix afspelen">
-              <span className="key-n">
-                ★
-                <i aria-hidden />
-              </span>
-              <span className="key-body">
-                <span className="key-logo mono mix-key">FM</span>
-                <span className="key-t">{mix.busy ? 'Even kiezen…' : 'BitterFM-mix'}</span>
-              </span>
-            </button>
-          </div>
-        )}
+        {stations.length < 3 && mixKey}
         {!edit && <button className="key add" onClick={onAdd}>
           ＋ Zender
         </button>}

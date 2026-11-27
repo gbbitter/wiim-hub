@@ -3256,12 +3256,11 @@ body {
 }
 
 /* BitterFM-mix: eigen zender via Spotify */
-.app .key-logo.mono.mix-key {
-  color: var(--green);
+.app .key-logo.mix-key {
+  object-fit: cover;
+  background: #000;
 }
 .quick-item img.mix-logo {
-  object-fit: contain;
+  object-fit: cover;
   background: #000;
-  padding: 4px;
-  box-sizing: border-box;
 }
