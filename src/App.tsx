@@ -822,7 +822,7 @@ export function App() {
   }, [status.source, status.title, status.positionMs, status.durationMs]);
   const mixOn = status.source === 'spotify' && !!status.title && !!mix.inMix(status.title);
 
-  // Als een echte zender: tussen twee nummers een stemmetje (elk half uur, rond het hele uur de tijd),
+  // Als een echte zender: tussen twee nummers elk half uur een jingle,
   // en na het laatste nummer zelf doordraaien. Alleen thuis op de WiiM vanuit de Android-app.
   const transitionBusy = useRef(false);
   const transition = async (title: string, voice: { id: string; ms: number } | null) => {
@@ -839,7 +839,7 @@ export function App() {
       if (voice) {
         await wiim.playUrl(`${settings.updateUrl.replace(/\/$/, '')}/jingles/${voice.id}.mp3`, 'BitterFM');
         await new Promise((r) => window.setTimeout(r, voice.ms + 400));
-        mix.voiceDone(voice.id);
+        mix.voiceDone();
       }
       try {
         await sp.play({ uris }, dest);

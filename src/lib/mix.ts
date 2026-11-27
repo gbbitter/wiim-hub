@@ -225,10 +225,8 @@ export async function playMix(dest: sp.Dest) {
 
 /** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
 const VOICES: Record<string, number> = {
-  // Zelf ingesproken door Gijs (27 nov), met vervormde rockgitaar en drums.
-  gijs1: 10632,
-  uur1: 5982, uur2: 6008, uur3: 6008, uur4: 6087, uur5: 6113, uur6: 6008,
-  uur7: 6113, uur8: 5982, uur9: 6113, uur10: 5982, uur11: 5982, uur12: 6113,
+  // Zelf ingesproken door Gijs (27 nov), elk met een eigen rockriff (scripts/jingles-maken.py).
+  gijs1: 10214, gijs2: 7706, gijs3: 7131, gijs4: 14994,
 };
 const VOICE = 'bitterfm.mix.voice';
 type VoiceState = { last: number; hour: string };
@@ -238,35 +236,17 @@ export function voiceReset() {
   write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
 }
 
-/** Moet er na dit nummer een stemmetje? Rond het hele uur de tijd, anders elk half uur 'Je luistert naar BitterFM'. */
-export function voiceDue(now = new Date()): { id: string; ms: number } | null {
+/** Moet er na dit nummer een stemmetje? Elk half uur een van de jingles. */
+export function voiceDue(): { id: string; ms: number } | null {
   const st = read<VoiceState>(VOICE, { last: 0, hour: '' });
-  const m = now.getMinutes();
-  if (m >= 55 || m <= 8) {
-    const h = new Date(now.getTime() + (m >= 55 ? 3600_000 : 0));
-    const key = `${h.toDateString()} ${h.getHours()}`;
-    if (st.hour !== key) {
-      const n = h.getHours() % 12 || 12;
-      return { id: `uur${n}`, ms: VOICES[`uur${n}`] };
-    }
-  }
-  if (Date.now() - st.last >= 30 * 60_000) {
-    const ids = Object.keys(VOICES).filter((k) => !k.startsWith('uur'));
-    const id = ids[Math.floor(Math.random() * ids.length)];
-    return { id, ms: VOICES[id] };
-  }
-  return null;
+  if (Date.now() - st.last < 30 * 60_000) return null;
+  const ids = Object.keys(VOICES);
+  const id = ids[Math.floor(Math.random() * ids.length)];
+  return { id, ms: VOICES[id] };
 }
 
-export function voiceDone(id: string, now = new Date()) {
-  const st = read<VoiceState>(VOICE, { last: 0, hour: '' });
-  st.last = now.getTime();
-  if (id.startsWith('uur')) {
-    const m = now.getMinutes();
-    const h = new Date(now.getTime() + (m >= 55 ? 3600_000 : 0));
-    st.hour = `${h.toDateString()} ${h.getHours()}`;
-  }
-  write(VOICE, st);
+export function voiceDone() {
+  write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
 }
 
 /** De nummers van de mix vanaf deze titel (of na deze titel). */
