@@ -126,6 +126,8 @@ interface SheetProps {
   info: NowInfo;
   volume: number;
   heart: null | { filled: boolean; label: string; onClick: () => void };
+  /** BitterFM-mix: deze artiest nooit meer laten horen. */
+  ban?: { label: string; onClick: () => void };
   upNext: Item[] | null;
   /** Eerder gedraaid op deze favoriete zender (nieuwste eerst, huidige bovenaan). */
   played?: { title: string; artist: string; at: number }[] | null;
@@ -167,6 +169,11 @@ export function PlayerSheet(p: SheetProps) {
           <h1 className="sheet-title">{info.title || 'Niets aan het spelen'}</h1>
           <p className="sheet-artist">{info.artist}</p>
           {info.album && <p className="sheet-album">{info.album}</p>}
+          {p.ban && (
+            <button className="link-btn sheet-ban" onClick={p.ban.onClick}>
+              ⊘ {p.ban.label}
+            </button>
+          )}
         </div>
         {p.heart && (
           <button

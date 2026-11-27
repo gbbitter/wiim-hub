@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { findWiims, isNative, nativeTitleLag, wiimLog } from '../lib/native';
 import * as sp from '../lib/spotify';
+import * as mix from '../lib/mix';
 import * as upd from '../lib/update';
 import { levels } from '../lib/levels';
 import { nowPlaying } from '../lib/nowplaying';
@@ -22,6 +23,7 @@ interface Props {
 
 export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, dest }: Props) {
   const [quiz, setQuiz] = useState(false);
+  const [banned, setBanned] = useState(() => mix.blockedNames());
   const [log, setLog] = useState('');
   const [vriend, setVriendState] = useState(() => isVriend());
   const [reminder, setReminder] = useState('');
@@ -269,6 +271,20 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
             </span>
             <input className="set-switch" type="checkbox" checked={!!settings.mixNews} onChange={(e) => onSettings({ mixNews: e.target.checked })} />
           </label>
+        )}
+        {banned.length > 0 && (
+          <div className="set-line">
+            <span className="set-text">
+              <span className="set-title">Nooit in de BitterFM-mix</span>
+              <span className="set-sub">
+                {banned.map((b) => (
+                  <button key={b} className="link-btn" onClick={() => { mix.unblockArtist(b); setBanned(mix.blockedNames()); }} aria-label={`${b} weer toestaan`}>
+                    {b} ×{' '}
+                  </button>
+                ))}
+              </span>
+            </span>
+          </div>
         )}
         {np.available && !np.granted && (
           <div className="set-line">

@@ -104,7 +104,7 @@ export async function buildMix(): Promise<string[]> {
   const cache = read<Record<string, Found>>(CACHE, {});
   const cands = new Map<string, Cand>();
   const add = (t: { uri: string; name: string; subtitle: string; released?: string }, pts: number) => {
-    if (!t.uri?.startsWith('spotify:track:')) return;
+    if (!t.uri?.startsWith('spotify:track:') || isBlocked(t.subtitle)) return;
     const c = cands.get(t.uri);
     if (c) c.score += pts;
     else {
@@ -313,5 +313,22 @@ export function breakDone(b: Break) {
 export function mixFrom(title: string, after: boolean): string[] {
   const list = read<[string, string, string][]>(NOW, []);
   const i = list.findIndex(([t]) => t === norm(title));
-  return i < 0 ? [] : list.slice(i + (after ? 1 : 0)).map(([, u]) => u);
+  return i < 0 ? [] : list.slice(i + (after ? 1 : 0)).filter(([, , a]) => !blocked().has(a)).map(([, u]) => u);
+}
+
+/* ---------- Nooit meer deze artiest ---------- */
+
+const BLOCK = 'bitterfm.mix.block';
+/** Artiesten die nooit in de mix mogen (Gijs, 27 nov: Kuijpie). Namen zoals je ze ziet. */
+export const blockedNames = (): string[] => read<string[]>(BLOCK, ['Kuijpie']);
+const blocked = () => new Set(blockedNames().map(norm));
+/** Staat een van de artiesten van dit nummer op de lijst? */
+export const isBlocked = (artists: string) => artists.split(/,|&| feat\.? | ft\.? | x /i).some((a) => blocked().has(norm(a)));
+
+export function blockArtist(name: string) {
+  const n = name.trim();
+  if (n && !blocked().has(norm(n))) write(BLOCK, [...blockedNames(), n]);
+}
+export function unblockArtist(name: string) {
+  write(BLOCK, blockedNames().filter((x) => norm(x) !== norm(name)));
 }

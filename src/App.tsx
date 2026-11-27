@@ -1189,6 +1189,20 @@ export function App() {
           onClick: heart,
         }
       : null;
+  // BitterFM-mix: 'nooit meer deze artiest', meteen door naar het volgende nummer zonder die artiest.
+  const banProps =
+    mixOn && status.artist
+      ? {
+          label: `${status.artist.split(',')[0].trim()} nooit meer`,
+          onClick: async () => {
+            const a = status.artist.split(',')[0].trim();
+            mix.blockArtist(a);
+            say(`${a} komt nooit meer in BitterFM`);
+            const rest = mix.mixFrom(status.title, true);
+            await resumeMix({ uris: rest.length ? rest : await mix.buildMix() });
+          },
+        }
+      : undefined;
   const showMini = status.online && status.source !== 'idle';
   const spotifyPlayingNow = status.source === 'spotify' && status.playing;
 
@@ -1441,6 +1455,7 @@ export function App() {
           info={nowInfo}
           volume={volume}
           heart={heartProps}
+          ban={banProps}
           upNext={upNext}
           played={favId ? played : null}
           device={deviceName}

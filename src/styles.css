@@ -3264,3 +3264,8 @@ body {
   object-fit: cover;
   background: #000;
 }
+.sheet-ban {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.75;
+}
