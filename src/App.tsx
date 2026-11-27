@@ -813,6 +813,7 @@ export function App() {
     }
     const hit = mixTrack.current ?? mix.inMix(status.title);
     if (hit) {
+      if (!mixTrack.current) mix.markPlayed(hit.uri, hit.a);
       const c = mixTrack.current ?? { ...hit, title: status.title, max: 0, dur: 0, seen: now };
       c.max = Math.max(c.max, status.positionMs ?? 0);
       c.dur = status.durationMs || c.dur;

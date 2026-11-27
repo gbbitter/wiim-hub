@@ -407,6 +407,14 @@ export async function recentlyPlayed(): Promise<Item[]> {
     .filter((t): t is Item => !!t && !seen.has(t.uri) && !!seen.add(t.uri));
 }
 
+/** Laatst gespeelde nummers (max 50) met tijdstip, ook wat via de WiiM speelde. */
+export async function recentPlays(): Promise<{ uri: string; artist: string; at: number }[]> {
+  const r = await api<Raw>('/me/player/recently-played?limit=50');
+  return compact<Raw>(r.items)
+    .filter((x) => x.track?.uri)
+    .map((x) => ({ uri: x.track.uri, artist: names(x.track.artists), at: Date.parse(x.played_at) || Date.now() }));
+}
+
 export async function likedTracks(offset = 0): Promise<{ items: Item[]; total: number }> {
   const r = await api<Raw>(`/me/tracks?limit=50&offset=${offset}`);
   return { items: compact<Raw>(r.items).map((x) => x.track && toTrack(x.track)).filter(Boolean) as Item[], total: r.total ?? 0 };
