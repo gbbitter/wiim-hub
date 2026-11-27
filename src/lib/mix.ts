@@ -250,10 +250,9 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     // Toeval, zodat elke keer anders klinkt.
     const cand = { ...c, score: s + Math.random() * 3 };
     const p = played[c.uri];
-    // Vandaag al gehoord: helemaal niet (Gijs: herhalingen na opnieuw starten). Deze week: alleen als aanvulling.
+    // Vandaag al gehoord: alleen als er echt niets anders is (Gijs: herhalingen na opnieuw starten). Deze week: alleen als aanvulling.
     if (p && Date.now() - p.at < 16 * 3600_000) today.push({ ...cand, score: -p.at });
-    else if
-(p && Date.now() - p.at < 7 * DAY) spare.push({ ...cand, score: -p.at });
+    else if (p && Date.now() - p.at < 7 * DAY) spare.push({ ...cand, score: -p.at });
     else list.push(cand);
   }
   list.sort((a, b) => b.score - a.score);
