@@ -236,16 +236,31 @@ export function voiceReset() {
   write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
 }
 
-/** Moet er na dit nummer een stemmetje? Elk half uur een van de jingles. */
-export function voiceDue(): { id: string; ms: number } | null {
+/** Een onderbreking tussen twee nummers: een jingle. */
+export interface Break {
+  url: string;
+  ms: number;
+}
+
+/**
+ * Het nieuws: NOS live op NPO Radio 1, op het hele uur (de NOS biedt geen los uurbulletin aan).
+ * Een vaste lengte, want het einde van het bulletin is in de stream niet te zien.
+ */
+export const NEWS_URL = 'https://icecast.omroep.nl/radio1-bb-mp3';
+export const NEWS_MS = 4 * 60_000;
+
+/** Elk half uur een jingle. Staat het nieuws aan, dan vanaf kwart voor het uur geen jingle meer (vlak voor het nieuws). */
+export function nextBreak(jingleBase: string): Break | null {
+  if (store.settings().mixNews && new Date().getMinutes() >= 45) return null;
   const st = read<VoiceState>(VOICE, { last: 0, hour: '' });
   if (Date.now() - st.last < 30 * 60_000) return null;
   const ids = Object.keys(VOICES);
   const id = ids[Math.floor(Math.random() * ids.length)];
-  return { id, ms: VOICES[id] };
+  return { url: `${jingleBase.replace(/\/$/, '')}/jingles/${id}.mp3`, ms: VOICES[id] };
 }
 
-export function voiceDone() {
+/** Onthoud dat er net een jingle of het nieuws was: de volgende jingle pas over een half uur. */
+export function breakDone() {
   write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
 }
 

@@ -62,6 +62,8 @@ export interface Settings {
   spotifyClientId: string;
   spotifyDeviceId?: string;
   heardPlaylistId?: string;
+  /** BitterFM-mix: elk heel uur het nieuws tussen twee nummers. */
+  mixNews?: boolean;
 }
 
 const DEFAULT_SETTINGS: Settings = {

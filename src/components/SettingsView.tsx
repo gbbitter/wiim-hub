@@ -261,6 +261,15 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
           <input className="set-switch" type="checkbox" checked={vriend} onChange={(e) => void toggleVriend(e.target.checked)} />
         </label>
         {reminder && <p className="hint">{reminder}</p>}
+        {isNative && (
+          <label className="set-line">
+            <span className="set-text">
+              <span className="set-title">Nieuws in de BitterFM-mix</span>
+              <span className="set-sub">Elk heel uur 4 minuten NOS-nieuws live via NPO Radio 1, daarna verder met je nummer</span>
+            </span>
+            <input className="set-switch" type="checkbox" checked={!!settings.mixNews} onChange={(e) => onSettings({ mixNews: e.target.checked })} />
+          </label>
+        )}
         {np.available && !np.granted && (
           <div className="set-line">
             <span className="set-text">
