@@ -16,6 +16,7 @@ import { phone, splitStreamTitle, type PhoneState } from './lib/phone';
 import { betterStream, searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
 import * as sp from './lib/spotify';
+import * as mix from './lib/mix';
 import * as upd from './lib/update';
 import { hardwareVolume } from './lib/volume';
 import { levels } from './lib/levels';
@@ -776,6 +777,50 @@ export function App() {
     }
   };
 
+  /* ---------- BitterFM-zender: eigen reeks hele nummers via Spotify ---------- */
+
+  const [mixBusy, setMixBusy] = useState(false);
+  const playMix = async () => {
+    if (!loggedIn) return say('Koppel eerst Spotify (Instellingen), dan kan BitterFM nummers kiezen.', 'err');
+    if (mixBusy) return;
+    setMixBusy(true);
+    say('BitterFM kiest je nummers…');
+    try {
+      if (phone.current.active) await phone.stop();
+      await mix.playMix(dest);
+      levels.switchTo('spotify', volume);
+      refreshSoon();
+    } catch (e) {
+      say((e as Error).message, 'err');
+    } finally {
+      setMixBusy(false);
+    }
+  };
+
+  // Leren: werd een BitterFM-nummer uitgeluisterd of overgeslagen? Alleen als de app het zag gebeuren.
+  const mixTrack = useRef<{ uri: string; a: string; title: string; max: number; dur: number; seen: number } | null>(null);
+  useEffect(() => {
+    if (status.source !== 'spotify' || !status.title) return;
+    const now = Date.now();
+    const cur = mixTrack.current;
+    if (cur && cur.title !== status.title) {
+      if (now - cur.seen < 15000 && cur.dur > 0) {
+        if (cur.max >= cur.dur * 0.7 || cur.dur - cur.max < 25000) mix.learn(cur.uri, cur.a, false);
+        else if (cur.max < cur.dur * 0.5) mix.learn(cur.uri, cur.a, true);
+      }
+      mixTrack.current = null;
+    }
+    const hit = mixTrack.current ?? mix.inMix(status.title);
+    if (hit) {
+      const c = mixTrack.current ?? { ...hit, title: status.title, max: 0, dur: 0, seen: now };
+      c.max = Math.max(c.max, status.positionMs ?? 0);
+      c.dur = status.durationMs || c.dur;
+      c.seen = now;
+      mixTrack.current = c;
+    }
+  }, [status.source, status.title, status.positionMs, status.durationMs]);
+  const mixOn = status.source === 'spotify' && !!status.title && !!mix.inMix(status.title);
+
   const resumeSpotify = async () => {
     const last = lastSpotify;
     if (!last) return;
@@ -1157,6 +1202,7 @@ export function App() {
               onAdd={() => openSearch('radio')}
               onMove={moveStation}
               onRemove={(id) => updateStations(stations.filter((s) => s.id !== id))}
+              mix={loggedIn ? { on: mixOn && status.playing, busy: mixBusy, play: () => void playMix() } : undefined}
             />
           )}
 
@@ -1199,6 +1245,14 @@ export function App() {
                       <i className="lamp g" aria-hidden />
                       Spotify-favorieten
                     </h2>
+                    {loggedIn && (
+                      <div className="quick">
+                        <button className={`quick-item ${mixOn ? 'on' : ''}`} onClick={() => void playMix()} disabled={mixBusy}>
+                          <img src={logo} alt="" className="mix-logo" />
+                          <span>{mixBusy ? 'Even kiezen…' : 'BitterFM-mix'}</span>
+                        </button>
+                      </div>
+                    )}
                     {spotifyFavs.length > 0 ? (
                       <div className="quick">
                         {spotifyFavs.map((f) => (

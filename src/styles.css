@@ -3254,3 +3254,14 @@ body {
 .app .vfd-artist {
   color: #ddd;
 }
+
+/* BitterFM-mix: eigen zender via Spotify */
+.app .key-logo.mono.mix-key {
+  color: var(--green);
+}
+.quick-item img.mix-logo {
+  object-fit: contain;
+  background: #000;
+  padding: 4px;
+  box-sizing: border-box;
+}

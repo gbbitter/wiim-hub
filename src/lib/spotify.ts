@@ -821,3 +821,6 @@ export async function saveHeard(title: string, artist: string): Promise<Item> {
 export async function unsaveHeard(uri: string) {
   await removeFromPlaylist(await heardPlaylistId(), uri);
 }
+
+/** Alle nummers in de radioplaylist (voor de BitterFM-zender). */
+export const heardTracks = async () => (await playlist(await heardPlaylistId())).tracks;
