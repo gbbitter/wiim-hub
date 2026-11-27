@@ -301,7 +301,7 @@ const VOICES: Record<string, number> = {
   // Zelf ingesproken door Gijs (27 nov), elk met een eigen rockriff (scripts/jingles-maken.py).
   gijs1: 9718, gijs2: 7210, gijs3: 6635,
   // Stem van gijs1 op een punkjingle die Gijs aanleverde (jonasblakewood, Pixabay).
-  gijs4: 12330,
+  gijs4: 12826,
 };
 const VOICE = 'bitterfm.mix.voice';
 type VoiceState = { last: number; hour: string };
