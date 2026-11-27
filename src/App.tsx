@@ -925,9 +925,13 @@ export function App() {
     const station = stations.find((s) => s.id === activeId);
     updateSettings({ output: next });
     say(next === 'phone' ? 'Speelt nu op deze telefoon' : 'Speelt nu thuis op de WiiM');
-    if (!wasPlaying) return;
+    if (!wasPlaying && !(source === 'spotify' && mix.inMix(status.title))) return;
     try {
-      if (source === 'spotify') {
+      if (source === 'spotify' && mix.inMix(status.title)) {
+        // BitterFM-mix: verder vanaf hetzelfde nummer op het andere apparaat, met jingles daar.
+        const pos = (status.positionMs ?? 0) + (Date.now() - (status.fetchedAt || Date.now()));
+        if (!(await mix.moveMix(status.title, pos, { output: next, wiimName }))) await sp.transfer({ output: next, wiimName });
+      } else if (source === 'spotify') {
         await sp.transfer({ output: next, wiimName });
       } else if (source === 'radio' && station?.kind === 'radio') {
         if (output === 'phone') await phone.stop();

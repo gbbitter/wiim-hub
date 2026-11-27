@@ -144,8 +144,10 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const y = new Date().getFullYear();
   // Alle genres, elke keer een andere bladzijde: zo veel mogelijk verschillende nummers.
   const genres = shuffle(GENRES);
+  // Drie verschillende bladzijden per genre: genoeg keus, ook nu onbekende genres niet meer meetellen.
+  const pages = () => shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
   const genreQ = genres.map((g) =>
-    safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, Math.floor(Math.random() * 10) * 10), []),
+    Promise.all(pages().map((pg) => safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, pg * 10), []))).then((l) => l.flat()),
   );
   const [heard, liked, top, recent, ...genre] = await Promise.all([
     safe(sp.heardTracks(), []),
@@ -239,6 +241,8 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     // Toeval, zodat elke keer anders klinkt.
     const cand = { ...c, score: s + Math.random() * 3 };
     const p = played[c.uri];
+    // Vandaag al gehoord: helemaal niet (Gijs: herhalingen na opnieuw starten). Deze week: alleen als aanvulling.
+    if (p && Date.now() - p.at < 16 * 3600_000) continue;
     if (p && Date.now() - p.at < 7 * DAY) spare.push({ ...cand, score: -p.at });
     else list.push(cand);
   }
@@ -300,6 +304,25 @@ export async function playMix(dest: sp.Dest) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
   await sp.play({ uris }, dest);
+  await startEngine(uris, dest);
+  return uris.length;
+}
+
+/** De mix verder laten spelen op een ander apparaat (thuis <-> telefoon), vanaf hetzelfde nummer en dezelfde plek. */
+export async function moveMix(title: string, positionMs: number, dest: sp.Dest): Promise<boolean> {
+  const uris = mixFrom(title, false);
+  if (!uris.length) return false;
+  // De WiiM duikt soms pas na een paar tellen op in Spotify: dan één keer opnieuw proberen.
+  await sp.play({ uris, positionMs }, dest).catch(async () => {
+    await new Promise((r) => setTimeout(r, 3000));
+    await sp.play({ uris, positionMs: positionMs + 3000 }, dest);
+  });
+  await startEngine(uris, dest);
+  return true;
+}
+
+async function startEngine(uris: string[], dest: sp.Dest) {
+  const onPhone = isNative && dest.output === 'phone';
   // Het Android-deel regelt de jingles en het nieuws, ook met het scherm uit (telefoon: NATIVE_API 70, WiiM: 71).
   if (isNative) {
     try {
@@ -315,7 +338,6 @@ export async function playMix(dest: sp.Dest) {
       /* oudere APK: de mix speelt gewoon */
     }
   }
-  return uris.length;
 }
 
 /** Regelt het Android-deel de overgangen? Dan doet de app het niet ook nog eens. */
@@ -389,10 +411,12 @@ const slotKey = (t: number) => `${hourKey(t)} ${t % 3600_000 >= 1800_000 ? 30 : 
  * Staat het nieuws aan, dan is het hele uur voor het nieuws en komt de jingle alleen rond :30.
  */
 export function nextBreak(jingleBase: string, endsAt: number): Break | null {
-  const inSlot = endsAt % 1800_000;
-  const half = endsAt % 3600_000 >= 1800_000;
-  if (inSlot > 15 * 60_000 || (store.settings().mixNews && !half)) return null;
-  if (read<VoiceState>(VOICE, { last: 0, hour: '' }).hour === slotKey(endsAt)) return null;
+  // Ook een nummer dat net voor :00/:30 afloopt (2 min) telt al: dan hoor je de jingle 'om 16 uur' (Gijs).
+  const t = endsAt + 120_000;
+  const inSlot = t % 1800_000;
+  const half = t % 3600_000 >= 1800_000;
+  if (inSlot > 17 * 60_000 || (store.settings().mixNews && !half)) return null;
+  if (read<VoiceState>(VOICE, { last: 0, hour: '' }).hour === slotKey(t)) return null;
   const ids = Object.keys(VOICES);
   const id = ids[Math.floor(Math.random() * ids.length)];
   return { url: `${jingleBase.replace(/\/$/, '')}/jingles/${id}.mp3`, ms: VOICES[id] };
@@ -400,7 +424,7 @@ export function nextBreak(jingleBase: string, endsAt: number): Break | null {
 
 /** Onthoud dat er net een jingle of het nieuws was (per halfuur hooguit één). */
 export function breakDone(b: Break) {
-  write(VOICE, { last: Date.now(), hour: slotKey(Date.now() - 60_000) });
+  write(VOICE, { last: Date.now(), hour: slotKey(Date.now() + 60_000) });
   if (b.news) write(NEWS, hourKey(Date.now() - 5 * 60_000));
 }
 

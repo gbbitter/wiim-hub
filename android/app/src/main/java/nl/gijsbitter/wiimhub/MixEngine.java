@@ -38,6 +38,7 @@ final class MixEngine {
     static synchronized void start(Context c, List<String> uris, List<String[]> jingles, boolean news, String deviceId, String wiimHost) {
         stop();
         engine = new MixEngine(c.getApplicationContext(), uris, jingles, news, deviceId, wiimHost);
+        WiimLog.add("BitterFM-mix gestart (" + (wiimHost == null || wiimHost.isEmpty() ? "telefoon" : "WiiM") + ", " + uris.size() + " nummers)");
     }
 
     static synchronized void stop() {
@@ -99,6 +100,7 @@ final class MixEngine {
     }
 
     private void end() {
+        WiimLog.add("BitterFM-mix: gestopt (iets anders gekozen of lang stil)");
         synchronized (MixEngine.class) {
             if (engine == this) engine = null;
         }
@@ -150,6 +152,7 @@ final class MixEngine {
                         String[] brk = news ? newsBreak(endsAt) : null;
                         if (brk == null) brk = jingleBreak(endsAt);
                         boolean last = idx == uris.size() - 1;
+                        WiimLog.add("BitterFM-mix: nummer eindigt over " + left / 1000 + " s, " + (brk == null ? "geen jingle" : "news".equals(brk[2]) ? "nieuws" : "jingle") + (last ? ", lijst op" : ""));
                         if (brk != null || last) {
                             final String[] b = brk;
                             h.postDelayed(() -> transition(uri, b), Math.max(0, left - (b != null ? 1500 : 800)));
@@ -221,17 +224,19 @@ final class MixEngine {
 
     private String[] jingleBreak(long endsAt) {
         if (jingles.isEmpty()) return null;
-        long in = inHour(endsAt);
+        // Ook een nummer dat net voor :00/:30 afloopt (2 min) telt al (Gijs: 'om 16 uur geen jingle').
+        long t = endsAt + 120_000;
+        long in = inHour(t);
         boolean half = in >= 30 * 60_000;
-        if (in % (30 * 60_000) > 15 * 60_000 || (news && !half)) return null;
-        if (slotKey(endsAt).equals(prefs().getString("slot", ""))) return null;
+        if (in % (30 * 60_000) > 17 * 60_000 || (news && !half)) return null;
+        if (slotKey(t).equals(prefs().getString("slot", ""))) return null;
         String[] j = jingles.get((int) (Math.random() * jingles.size()));
         return new String[] { j[0], j[1], "" };
     }
 
     private void breakDone(String[] b) {
         long now = System.currentTimeMillis();
-        SharedPreferences.Editor e = prefs().edit().putString("slot", slotKey(now - 60_000));
+        SharedPreferences.Editor e = prefs().edit().putString("slot", slotKey(now + 60_000));
         if ("news".equals(b[2])) e.putString("news", hourKey(now - 5 * 60_000));
         e.apply();
     }
@@ -349,6 +354,7 @@ final class MixEngine {
             if (now - t0 > ms + 20_000) break;
         }
         if (!alive) return;
+        WiimLog.add("BitterFM-mix: jingle/nieuws op WiiM " + (started == 0 ? "NIET gestart" : "klaar") + ", verder met Spotify");
         breakDone(brk);
         // Tijdens het nieuws zelf iets anders gekozen? Dan niet terugschakelen.
         if (isNews && !radio) return;
