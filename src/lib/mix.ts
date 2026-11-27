@@ -236,18 +236,29 @@ export function voiceReset() {
   write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
 }
 
-/** Een onderbreking tussen twee nummers: een jingle. */
+/** Een onderbreking tussen twee nummers: een jingle of het nieuws. */
 export interface Break {
   url: string;
   ms: number;
+  news?: boolean;
 }
 
 /**
- * Het nieuws: NOS live op NPO Radio 1, op het hele uur (de NOS biedt geen los uurbulletin aan).
- * Een vaste lengte, want het einde van het bulletin is in de stream niet te zien.
+ * Het nieuws: NOS live op NPO Radio 1 (de NOS biedt geen los uurbulletin aan). Na het eerste nummer dat na het
+ * hele uur afloopt (nooit middenin een nummer), tot ongeveer 4,5 minuut na het uur. Loopt het nummer langer dan
+ * 3 minuten over het uur door, dan dit uur geen nieuws (anders hoor je alleen het staartje).
  */
-export const NEWS_URL = 'https://icecast.omroep.nl/radio1-bb-mp3';
-export const NEWS_MS = 4 * 60_000;
+const NEWS_URL = 'https://icecast.omroep.nl/radio1-bb-mp3';
+const NEWS = 'bitterfm.mix.news';
+const hourKey = (t: number) => {
+  const d = new Date(t);
+  return `${d.toDateString()} ${d.getHours()}`;
+};
+export function newsBreak(endsAt: number): Break | null {
+  const inHour = endsAt % 3600_000;
+  if (inHour > 3 * 60_000 || read<string>(NEWS, '') === hourKey(endsAt)) return null;
+  return { url: NEWS_URL, ms: 4.5 * 60_000 - inHour, news: true };
+}
 
 /** Elk half uur een jingle. Staat het nieuws aan, dan vanaf kwart voor het uur geen jingle meer (vlak voor het nieuws). */
 export function nextBreak(jingleBase: string): Break | null {
@@ -260,8 +271,9 @@ export function nextBreak(jingleBase: string): Break | null {
 }
 
 /** Onthoud dat er net een jingle of het nieuws was: de volgende jingle pas over een half uur. */
-export function breakDone() {
+export function breakDone(b: Break) {
   write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
+  if (b.news) write(NEWS, hourKey(Date.now()));
 }
 
 /** De nummers van de mix vanaf deze titel (of na deze titel). */

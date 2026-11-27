@@ -265,7 +265,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
           <label className="set-line">
             <span className="set-text">
               <span className="set-title">Nieuws in de BitterFM-mix</span>
-              <span className="set-sub">Elk heel uur 4 minuten NOS-nieuws live via NPO Radio 1, daarna verder met je nummer</span>
+              <span className="set-sub">Na het hele uur, zodra een nummer klaar is: NOS-nieuws live via NPO Radio 1 (je mist soms het begin)</span>
             </span>
             <input className="set-switch" type="checkbox" checked={!!settings.mixNews} onChange={(e) => onSettings({ mixNews: e.target.checked })} />
           </label>

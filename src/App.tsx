@@ -822,7 +822,7 @@ export function App() {
   }, [status.source, status.title, status.positionMs, status.durationMs]);
   const mixOn = status.source === 'spotify' && !!status.title && !!mix.inMix(status.title);
 
-  // Als een echte zender: tussen twee nummers elk half uur een jingle, op het hele uur (als het aan staat)
+  // Als een echte zender: tussen twee nummers elk half uur een jingle, na het hele uur (als het aan staat)
   // het NOS-nieuws live van Radio 1, en na het laatste nummer zelf doordraaien. Alleen thuis op de WiiM (Android-app).
   const transitionBusy = useRef(false);
   const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
@@ -851,9 +851,11 @@ export function App() {
       let uris = mix.mixFrom(same ? title : st.title, same);
       if (!uris.length) uris = await mix.buildMix();
       if (brk) {
-        await wiim.playUrl(brk.url, 'BitterFM');
+        await wiim.playUrl(brk.url, brk.news ? 'NOS nieuws' : 'BitterFM');
         await wait(brk.ms + 400);
-        mix.breakDone();
+        mix.breakDone(brk);
+        // Tijdens het nieuws zelf iets anders gekozen? Dan niet terugschakelen.
+        if (brk.news && (await wiim.status()).source !== 'radio') return;
       }
       await resumeMix({ uris });
     } catch {
@@ -866,9 +868,8 @@ export function App() {
     if (!lanMode || !mixOn || !status.playing || !status.durationMs || transitionBusy.current) return;
     const left = status.durationMs - status.positionMs - (Date.now() - (status.fetchedAt || Date.now()));
     if (left > 20_000 || left < 1000) return;
-    // Vlak voor het hele uur met nieuws aan: geen jingle, het nieuws komt zo.
-    const toHour = 3600_000 - (Date.now() % 3600_000);
-    const brk = settings.mixNews && toHour < left + 5000 ? null : mix.nextBreak(settings.updateUrl);
+    // Nieuws (als het aan staat): het eerste nummer dat na het hele uur afloopt, daarna NOS live via Radio 1.
+    const brk = (settings.mixNews ? mix.newsBreak(Date.now() + left) : null) ?? mix.nextBreak(settings.updateUrl);
     const last = mix.mixFrom(status.title, true).length === 0;
     if (!brk && !last) return;
     const title = status.title;
@@ -876,45 +877,6 @@ export function App() {
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lanMode, mixOn, status.playing, status.title, status.positionMs, status.durationMs]);
-
-  // Het nieuws: op het hele uur het nummer onderbreken (zoals op de radio), NOS live via Radio 1,
-  // en daarna verder met hetzelfde nummer waar het was.
-  const newsAt = useRef(0);
-  useEffect(() => {
-    if (!lanMode || !mixOn || !status.playing || !settings.mixNews) return;
-    // Een paar seconden voor het uur: de stream loopt een stukje achter op de klok.
-    const next = Math.ceil((Date.now() + 1) / 3600_000) * 3600_000 - 3000;
-    if (newsAt.current === next) return;
-    newsAt.current = next;
-    const t = window.setTimeout(async () => {
-      // Te laat afgegaan (telefoon sliep): dan dit uur geen nieuws.
-      if (Date.now() - next > 60_000 || transitionBusy.current) return;
-      transitionBusy.current = true;
-      try {
-        const st = await wiim.status();
-        const hit = st.source === 'spotify' && st.playing ? mix.inMix(st.title) : null;
-        if (!hit) return;
-        const uris = mix.mixFrom(st.title, false);
-        await wiim.playUrl(mix.NEWS_URL, 'NOS nieuws');
-        await wait(mix.NEWS_MS);
-        mix.breakDone();
-        // Intussen zelf iets anders gekozen? Dan niet terugschakelen.
-        const now = await wiim.status();
-        if (now.source !== 'radio' || !now.playing) return;
-        await resumeMix({ uris, positionMs: st.positionMs });
-      } catch {
-        /* niet gelukt: dan dit uur geen nieuws */
-      } finally {
-        transitionBusy.current = false;
-        newsAt.current = 0;
-      }
-    }, next - Date.now());
-    return () => {
-      window.clearTimeout(t);
-      newsAt.current = 0;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lanMode, mixOn, status.playing, settings.mixNews]);
 
   const resumeSpotify = async () => {
     const last = lastSpotify;
