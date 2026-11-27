@@ -63,7 +63,19 @@ interface Cand {
   score: number;
   /** Releasedatum, als bekend. */
   d?: string;
+  /** Waar het nummer vandaan komt (zichtbaar in de speler). */
+  src: string;
+  /** Eerste artiest (Spotify-id), om de genres te controleren. */
+  aid?: string;
+  /** Uit een bron die Gijs zelf vertrouwt (Gehoord, Pinguin): geen genrecontrole. */
+  trusted: boolean;
 }
+
+/* Alleen muziek die past: genres van de artiest volgens Spotify. */
+const GENRE_CACHE = 'bitterfm.mix.genres';
+const GOOD = /indie|garage|alt|punk|americana|country|folk|rock|grunge|shoegaze|emo|new wave|post-|psych|lo-fi|singer-songwriter|britpop|surf|stoner|noise|slowcore|jangle/i;
+const BAD = /hip hop|rap|trap|drill|dutch|nederpop|levenslied|schlager|edm|dance|house|techno|k-pop|reggaeton|latin|r&b|eurovision|pop dance|teen pop/i;
+const fits = (g: string[]) => g.some((x) => GOOD.test(x)) && !g.some((x) => BAD.test(x));
 
 /** Genres waar BitterFM nieuwe muziek in zoekt (Gijs, 27 nov). */
 const GENRES = ['indie', 'indie rock', 'garage rock', 'alternative', 'alt-country', 'punk', 'post-punk', 'americana'];
@@ -81,7 +93,7 @@ const fresh = (d?: string) => {
   return m <= 3 ? 4 : m <= 6 ? 3 : m <= 12 ? 1.5 : 0;
 };
 
-type Found = { u: string; d?: string } | string | null;
+type Found = { u: string; d?: string; a?: string } | string | null;
 const foundUri = (f: Found | undefined) => (typeof f === 'string' ? f : f?.u ?? null);
 const foundDate = (f: Found | undefined) => (typeof f === 'string' ? undefined : f?.d);
 
@@ -103,14 +115,21 @@ export async function buildMix(): Promise<string[]> {
   const fb = read<Record<string, Fb>>(FB, {});
   const cache = read<Record<string, Found>>(CACHE, {});
   const cands = new Map<string, Cand>();
-  const add = (t: { uri: string; name: string; subtitle: string; released?: string }, pts: number) => {
+  const add = (
+    t: { uri: string; name: string; subtitle: string; released?: string; artistId?: string },
+    pts: number,
+    src: string,
+    trusted = false,
+  ) => {
     if (!t.uri?.startsWith('spotify:track:') || isBlocked(t.subtitle)) return;
     const c = cands.get(t.uri);
-    if (c) c.score += pts;
-    else {
+    if (c) {
+      c.score += pts;
+      if (trusted && !c.trusted) Object.assign(c, { trusted, src });
+    } else {
       // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
       const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
-      cands.set(t.uri, { uri: t.uri, title: t.name, artist: t.subtitle, score: pts + fresh(d), d });
+      cands.set(t.uri, { uri: t.uri, title: t.name, artist: t.subtitle, score: pts + fresh(d), d, src, aid: t.artistId, trusted });
     }
   };
 
@@ -118,7 +137,8 @@ export async function buildMix(): Promise<string[]> {
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
   const y = new Date().getFullYear();
   // Alle genres, elke keer een andere bladzijde: zo veel mogelijk verschillende nummers.
-  const genreQ = shuffle(GENRES).map((g) =>
+  const genres = shuffle(GENRES);
+  const genreQ = genres.map((g) =>
     safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, Math.floor(Math.random() * 10) * 10), []),
   );
   const [heard, liked, top, recent, ...genre] = await Promise.all([
@@ -129,18 +149,22 @@ export async function buildMix(): Promise<string[]> {
     ...genreQ,
   ]);
   // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
-  heard.forEach((t) => add(t, 3));
-  liked.items.forEach((t) => add(t, 0.5));
-  top.forEach((t) => add(t, 0.5));
+  heard.forEach((t) => add(t, 3, 'Gehoord op de radio', true));
+  liked.items.forEach((t) => add(t, 0.5, 'Je likes'));
+  top.forEach((t) => add(t, 0.5, 'Je toptracks'));
   // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
-  genre.flat().forEach((t) => isNew(t.released) && add(t, 1.5));
+  genre.forEach((list, i) => list.forEach((t) => isNew(t.released) && add(t, 1.5, `Nieuw in ${genres[i]}`)));
 
-  // 2. Radio: wat je zenders draaiden terwijl je luisterde. Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
-  const pinguin = new Set(store.stations().filter((s) => /pinguin/i.test(s.name)).map((s) => s.id));
+  // 2. Radio: alleen Pinguin (vertrouwd) en KINK (genres gecontroleerd); andere zenders niet (Gijs: te veel meuk).
+  // Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
+  const ids = (re: RegExp) => new Set(store.stations().filter((s) => re.test(s.name) || re.test(s.id)).map((s) => s.id));
+  const pinguin = ids(/pinguin/i);
+  const kink = ids(/kink/i);
   const byKey = new Map<string, { p: Played; n: number; pin: boolean }>();
   for (const p of radioPlays()) {
     const k = `${norm(p.title)}|${firstArtist(p.artist)}`;
     const pin = !!p.station && (pinguin.has(p.station) || /pinguin/i.test(p.station));
+    if (!pin && !(p.station && (kink.has(p.station) || /kink/i.test(p.station)))) continue;
     const e = byKey.get(k);
     if (e) {
       e.n++;
@@ -149,14 +173,14 @@ export async function buildMix(): Promise<string[]> {
   }
   // Nog niet opgezochte nummers (of van voor de releasedatum): Pinguin en de vaakst gehoorde eerst.
   const todo = [...byKey.entries()]
-    .filter(([k]) => !(k in cache) || typeof cache[k] === 'string')
+    .filter(([k]) => !(k in cache) || typeof cache[k] === 'string' || (cache[k] && !(cache[k] as { a?: string }).a))
     .sort((a, b) => Number(b[1].pin) - Number(a[1].pin) || b[1].n - a[1].n)
     .slice(0, LOOKUPS);
   for (let i = 0; i < todo.length; i += 4) {
     await Promise.all(
       todo.slice(i, i + 4).map(async ([k, { p }]) => {
         const t = await sp.findTrack(p.title, p.artist).catch(() => undefined);
-        if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? { u: t.uri, d: t.released } : null;
+        if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? { u: t.uri, d: t.released, a: t.artistId } : null;
       }),
     );
   }
@@ -164,9 +188,22 @@ export async function buildMix(): Promise<string[]> {
   for (const [k, { p, n, pin }] of byKey) {
     const uri = foundUri(cache[k]);
     const d = foundDate(cache[k]);
+    const aid = typeof cache[k] === 'object' ? (cache[k] as { a?: string } | null)?.a : undefined;
     // Pinguin draait veel nieuwe releases: die krijgen de meeste voorrang.
     // Andere zenders (bijv. KINK DNA) draaien veel klassiekers: daarvan alleen de nieuwe nummers.
-    if (uri && (pin || isNew(d))) add({ uri, name: p.title, subtitle: p.artist, released: d }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0));
+    if (uri && (pin || isNew(d)))
+      add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0), pin ? 'Pinguin' : 'KINK', pin);
+  }
+
+  // 2b. Genres controleren voor alles wat niet uit Gehoord of Pinguin komt. Onbekende genres: alleen bij de genre-zoekopdracht.
+  const gcache = read<Record<string, string[]>>(GENRE_CACHE, {});
+  const need = [...new Set([...cands.values()].filter((c) => !c.trusted && c.aid && !(c.aid in gcache)).map((c) => c.aid!))];
+  if (need.length) Object.assign(gcache, await sp.artistGenres(need).catch(() => ({})));
+  write(GENRE_CACHE, gcache);
+  for (const [uri, c] of cands) {
+    if (c.trusted) continue;
+    const g = c.aid ? gcache[c.aid] : undefined;
+    if (g?.length ? !fits(g) : !c.src.startsWith('Nieuw in')) cands.delete(uri);
   }
 
   // 3. Wat al gespeeld is (in eerdere mixen en volgens Spotify): een week niet terug. Artiesten even niet.
@@ -218,9 +255,15 @@ export async function buildMix(): Promise<string[]> {
   }
   write(
     NOW,
-    out.map((c) => [norm(c.title), c.uri, firstArtist(c.artist)]),
+    out.map((c) => [norm(c.title), c.uri, firstArtist(c.artist), c.src]),
   );
   return out.map((c) => c.uri);
+}
+
+/** Waar dit nummer van de mix vandaan komt ('Pinguin', 'Nieuw in punk', ...). */
+export function sourceOf(title: string): string | null {
+  const k = norm(title);
+  return read<string[][]>(NOW, []).find(([t]) => t === k)?.[3] ?? null;
 }
 
 /** Hoort deze titel bij de BitterFM-zender die nu loopt? Geeft uri + artiest terug. */

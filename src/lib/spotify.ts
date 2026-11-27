@@ -415,6 +415,27 @@ export async function recentPlays(): Promise<{ uri: string; artist: string; at: 
     .map((x) => ({ uri: x.track.uri, artist: names(x.track.artists), at: Date.parse(x.played_at) || Date.now() }));
 }
 
+/** Genres per artiest (voor de BitterFM-mix). Eerst in één keer; lukt dat niet, dan los (max 30). */
+export async function artistGenres(ids: string[]): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  try {
+    for (let i = 0; i < ids.length; i += 50) {
+      const r = await api<Raw>(`/artists?ids=${ids.slice(i, i + 50).join(',')}`);
+      for (const a of compact<Raw>(r.artists)) out[a.id] = a.genres ?? [];
+    }
+  } catch {
+    for (let i = 0; i < Math.min(ids.length, 30); i += 5) {
+      await Promise.all(
+        ids.slice(i, i + 5).map(async (id) => {
+          const a = await api<Raw>(`/artists/${id}`).catch(() => null);
+          if (a) out[id] = a.genres ?? [];
+        }),
+      );
+    }
+  }
+  return out;
+}
+
 export async function likedTracks(offset = 0): Promise<{ items: Item[]; total: number }> {
   const r = await api<Raw>(`/me/tracks?limit=50&offset=${offset}`);
   return { items: compact<Raw>(r.items).map((x) => x.track && toTrack(x.track)).filter(Boolean) as Item[], total: r.total ?? 0 };

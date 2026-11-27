@@ -1196,6 +1196,7 @@ export function App() {
     mixOn && status.artist
       ? {
           label: `${status.artist.split(',')[0].trim()} nooit meer`,
+          src: mix.sourceOf(status.title) ?? undefined,
           onClick: async () => {
             const a = status.artist.split(',')[0].trim();
             mix.blockArtist(a);
