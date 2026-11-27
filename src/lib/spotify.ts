@@ -826,6 +826,19 @@ export async function saveHeard(title: string, artist: string): Promise<Item> {
   return track;
 }
 
+/** Staat dit Spotify-nummer in de radioplaylist? */
+export async function heardHas(uri: string): Promise<boolean> {
+  return (await loadHeard()).uris.has(uri);
+}
+
+/** Een Spotify-nummer (bijv. uit de BitterFM-mix) in de radioplaylist zetten. */
+export async function addHeardUri(uri: string) {
+  const id = await heardPlaylistId();
+  await api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: [uri], position: 0 }) });
+  heard?.uris.add(uri);
+  heardChanged();
+}
+
 /** Nummer weer uit de radioplaylist halen (nogmaals op het hartje). */
 export async function unsaveHeard(uri: string) {
   await removeFromPlaylist(await heardPlaylistId(), uri);

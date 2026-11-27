@@ -689,7 +689,8 @@ export function App() {
         const ps = spState?.item ? spState : await sp.playerState();
         const item = ps?.item;
         if (!item || !alive) return;
-        const saved = item.kind === 'track' ? (await sp.savedState([item.uri]))[item.uri] : false;
+        // BitterFM-mix: het hartje gaat over de radioplaylist ('Gehoord'), niet over je likes.
+        const saved = item.kind !== 'track' ? false : mix.inMix(item.name) ? await sp.heardHas(item.uri) : (await sp.savedState([item.uri]))[item.uri];
         if (alive) setSpotifyNow({ item, saved, contextUri: ps?.contextUri ?? null });
       } catch {
         /* geen extra info: dan geen hartje */
@@ -952,6 +953,11 @@ export function App() {
       const { item, saved } = spotifyNow;
       setSpotifyNow({ ...spotifyNow, saved: !saved });
       try {
+        if (mix.inMix(item.name)) {
+          if (saved) await sp.unsaveHeard(item.uri);
+          else await sp.addHeardUri(item.uri);
+          return say(saved ? `“${item.name}” uit ${sp.heardName()} gehaald` : `“${item.name}” staat in ${sp.heardName()}`);
+        }
         await sp.setSaved(item.uri, !saved);
         say(saved ? `“${item.name}” verwijderd uit je opgeslagen nummers` : `“${item.name}” opgeslagen`);
       } catch (e) {
