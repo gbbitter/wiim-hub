@@ -136,11 +136,14 @@ final class MixEngine {
                     if (idle(now)) return;
                 } else {
                     idleSince = 0;
-                    wake.acquire(20 * 60_000L);
+                    // Telefoon wakker houden alleen als hij niet zelf al speelt (WiiM-stand); op de telefoon
+                    // houdt Spotify hem al wakker.
+                    if (wiimHost != null) wake.acquire(3 * 60_000L);
                     if (!uri.equals(lastUri)) { lastUri = uri; markPlayed(uri); }
                     long left = item.optLong("duration_ms") - s.optLong("progress_ms");
                     if (left > 16_000) {
-                        next = Math.min(15_000, left - 14_000);
+                        // Zuinig: niet elke 15 s vragen, maar hooguit eens per minuut en net voor het einde (Gijs 27 nov).
+                        next = Math.min(60_000, left - 14_000);
                     } else if (!uri.equals(plannedFor)) {
                         plannedFor = uri;
                         long endsAt = now + left;

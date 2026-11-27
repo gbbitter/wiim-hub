@@ -377,8 +377,8 @@ export function App() {
         if (key !== shown) show(n, key);
         return;
       }
-      // Zelf ophalen hooguit eens per 9 s.
-      if (Date.now() - lastFetch < 9_000) return;
+      // Zelf ophalen hooguit eens per 9 s; met de app op de achtergrond eens per minuut (batterij, Gijs 27 nov).
+      if (Date.now() - lastFetch < (document.hidden ? 60_000 : 9_000)) return;
       lastFetch = Date.now();
       // Omroep met eigen API (VRT, Radio BOB!, BBC) eerst; anders/daarna de stream zelf (ICY).
       let now = hasOnAirApi(name, radioUrl) ? await stationOnAir(name, radioUrl) : null;
