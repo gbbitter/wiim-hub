@@ -217,5 +217,59 @@ export async function playMix(dest: sp.Dest) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
   await sp.play({ uris }, dest);
+  voiceReset();
   return uris.length;
+}
+
+/* ---------- Stemmetjes tussen de nummers (zoals een echte zender) ---------- */
+
+/** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
+const VOICES: Record<string, number> = {
+  ident1: 7340, ident2: 7236, ident3: 7863,
+  uur1: 5982, uur2: 6008, uur3: 6008, uur4: 6087, uur5: 6113, uur6: 6008,
+  uur7: 6113, uur8: 5982, uur9: 6113, uur10: 5982, uur11: 5982, uur12: 6113,
+};
+const VOICE = 'bitterfm.mix.voice';
+type VoiceState = { last: number; hour: string };
+
+/** Bij het starten van de mix: het eerste stemmetje pas na een half uur (of rond het hele uur). */
+export function voiceReset() {
+  write(VOICE, { ...read<VoiceState>(VOICE, { last: 0, hour: '' }), last: Date.now() });
+}
+
+/** Moet er na dit nummer een stemmetje? Rond het hele uur de tijd, anders elk half uur 'Je luistert naar BitterFM'. */
+export function voiceDue(now = new Date()): { id: string; ms: number } | null {
+  const st = read<VoiceState>(VOICE, { last: 0, hour: '' });
+  const m = now.getMinutes();
+  if (m >= 55 || m <= 8) {
+    const h = new Date(now.getTime() + (m >= 55 ? 3600_000 : 0));
+    const key = `${h.toDateString()} ${h.getHours()}`;
+    if (st.hour !== key) {
+      const n = h.getHours() % 12 || 12;
+      return { id: `uur${n}`, ms: VOICES[`uur${n}`] };
+    }
+  }
+  if (Date.now() - st.last >= 30 * 60_000) {
+    const id = `ident${1 + Math.floor(Math.random() * 3)}`;
+    return { id, ms: VOICES[id] };
+  }
+  return null;
+}
+
+export function voiceDone(id: string, now = new Date()) {
+  const st = read<VoiceState>(VOICE, { last: 0, hour: '' });
+  st.last = now.getTime();
+  if (id.startsWith('uur')) {
+    const m = now.getMinutes();
+    const h = new Date(now.getTime() + (m >= 55 ? 3600_000 : 0));
+    st.hour = `${h.toDateString()} ${h.getHours()}`;
+  }
+  write(VOICE, st);
+}
+
+/** De nummers van de mix vanaf deze titel (of na deze titel). */
+export function mixFrom(title: string, after: boolean): string[] {
+  const list = read<[string, string, string][]>(NOW, []);
+  const i = list.findIndex(([t]) => t === norm(title));
+  return i < 0 ? [] : list.slice(i + (after ? 1 : 0)).map(([, u]) => u);
 }

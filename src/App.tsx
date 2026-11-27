@@ -822,6 +822,55 @@ export function App() {
   }, [status.source, status.title, status.positionMs, status.durationMs]);
   const mixOn = status.source === 'spotify' && !!status.title && !!mix.inMix(status.title);
 
+  // Als een echte zender: tussen twee nummers een stemmetje (elk half uur, rond het hele uur de tijd),
+  // en na het laatste nummer zelf doordraaien. Alleen thuis op de WiiM vanuit de Android-app.
+  const transitionBusy = useRef(false);
+  const transition = async (title: string, voice: { id: string; ms: number } | null) => {
+    if (transitionBusy.current) return;
+    transitionBusy.current = true;
+    try {
+      const st = await wiim.status();
+      if (st.source !== 'spotify') return;
+      const same = st.title === title;
+      // Te laat (het volgende nummer loopt al een tijdje): deze keer overslaan.
+      if (!same && st.positionMs > 4000) return;
+      let uris = mix.mixFrom(same ? title : st.title, same);
+      if (!uris.length) uris = await mix.buildMix();
+      if (voice) {
+        await wiim.playUrl(`${settings.updateUrl.replace(/\/$/, '')}/jingles/${voice.id}.mp3`, 'BitterFM');
+        await new Promise((r) => window.setTimeout(r, voice.ms + 400));
+        mix.voiceDone(voice.id);
+      }
+      try {
+        await sp.play({ uris }, dest);
+      } catch {
+        await new Promise((r) => window.setTimeout(r, 2000));
+        await sp.play({ uris }, dest).catch(async (e) => {
+          // Lukt het niet, dan stil op pauze (en niet een radiozender die vanzelf aangaat).
+          await wiim.pause().catch(() => undefined);
+          say((e as Error).message, 'err');
+        });
+      }
+      refreshSoon();
+    } catch {
+      /* niet gelukt: de mix speelt gewoon door zonder stemmetje */
+    } finally {
+      transitionBusy.current = false;
+    }
+  };
+  useEffect(() => {
+    if (!lanMode || !mixOn || !status.playing || !status.durationMs || transitionBusy.current) return;
+    const left = status.durationMs - status.positionMs - (Date.now() - (status.fetchedAt || Date.now()));
+    if (left > 20_000 || left < 1000) return;
+    const voice = mix.voiceDue();
+    const last = mix.mixFrom(status.title, true).length === 0;
+    if (!voice && !last) return;
+    const title = status.title;
+    const t = window.setTimeout(() => void transition(title, voice), Math.max(0, left - 600));
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lanMode, mixOn, status.playing, status.title, status.positionMs, status.durationMs]);
+
   const resumeSpotify = async () => {
     const last = lastSpotify;
     if (!last) return;

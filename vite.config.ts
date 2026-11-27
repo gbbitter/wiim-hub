@@ -37,7 +37,8 @@ function updateManifest(): Plugin {
         }
       };
       walk(outDir);
-      const list = files.filter((f) => f !== 'update.json').sort();
+      // Stemmetjes van de mix haalt de WiiM van de website; de app hoeft ze niet te downloaden.
+      const list = files.filter((f) => f !== 'update.json' && !f.startsWith('jingles/')).sort();
       writeFileSync(join(outDir, 'update.json'), JSON.stringify({ version, builtAt, minNative: MIN_NATIVE, latestNative: LATEST_NATIVE, files: list }, null, 2));
     },
   };
