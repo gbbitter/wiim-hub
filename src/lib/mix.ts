@@ -321,6 +321,13 @@ export async function moveMix(title: string, positionMs: number, dest: sp.Dest):
   return true;
 }
 
+/** Speelt de mix, maar draait het Android-deel niet (bijv. na een update)? Dan weer aanzetten vanaf dit nummer. */
+export async function ensureEngine(title: string, dest: sp.Dest) {
+  if (!isNative || (await nativeRuns())) return;
+  const uris = mixFrom(title, false);
+  if (uris.length) await startEngine(uris, dest);
+}
+
 async function startEngine(uris: string[], dest: sp.Dest) {
   const onPhone = isNative && dest.output === 'phone';
   // Het Android-deel regelt de jingles en het nieuws, ook met het scherm uit (telefoon: NATIVE_API 70, WiiM: 71).

@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         // Melding voor de WiiM klaarzetten, ook als thuis nog niets speelt.
         WiimRemoteService.ensure(this);
         VondstReminder.ensure(this);
+        MixEngine.restore(this);
     }
 
     @Override

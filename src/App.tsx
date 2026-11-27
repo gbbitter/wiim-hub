@@ -822,6 +822,11 @@ export function App() {
     }
   }, [status.source, status.title, status.positionMs, status.durationMs]);
   const mixOn = status.source === 'spotify' && !!status.title && !!mix.inMix(status.title);
+  // Jingles komen van het Android-deel; draait dat niet meer (na een update of herstart), dan weer aanzetten.
+  useEffect(() => {
+    if (mixOn && status.playing) void mix.ensureEngine(status.title, dest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mixOn, status.playing, status.title, output]);
 
   // Als een echte zender: tussen twee nummers elk half uur een jingle, na het hele uur (als het aan staat)
   // het NOS-nieuws live van Radio 1, en na het laatste nummer zelf doordraaien. Alleen thuis op de WiiM (Android-app).

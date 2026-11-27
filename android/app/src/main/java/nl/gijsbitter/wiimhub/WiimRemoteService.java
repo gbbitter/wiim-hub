@@ -161,6 +161,7 @@ public class WiimRemoteService extends MediaSessionService {
         super.onCreate();
         if (host == null) host = savedHost(this);
         NowPlaying.restore(this);
+        MixEngine.restore(this);
         // Doorgifte via de telefoon (Relay): bekende streams terugzetten, server starten.
         try {
             for (java.util.Map.Entry<String, ?> e : getSharedPreferences("relay", MODE_PRIVATE).getAll().entrySet()) {

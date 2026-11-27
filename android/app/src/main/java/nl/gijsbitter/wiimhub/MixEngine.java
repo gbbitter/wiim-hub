@@ -38,12 +38,42 @@ final class MixEngine {
     static synchronized void start(Context c, List<String> uris, List<String[]> jingles, boolean news, String deviceId, String wiimHost) {
         stop();
         engine = new MixEngine(c.getApplicationContext(), uris, jingles, news, deviceId, wiimHost);
+        // Bewaren: stopt Android de app (of na een update), dan pakt restore() het weer op.
+        try {
+            JSONArray u = new JSONArray();
+            for (String x : uris) u.put(x);
+            JSONArray j = new JSONArray();
+            for (String[] x : jingles) j.put(new JSONArray().put(x[0]).put(x[1]));
+            JSONObject st = new JSONObject().put("uris", u).put("jingles", j).put("news", news)
+                .put("deviceId", deviceId == null ? "" : deviceId).put("wiimHost", wiimHost == null ? "" : wiimHost)
+                .put("at", System.currentTimeMillis());
+            c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("state", st.toString()).apply();
+        } catch (Exception ignored) {}
         WiimLog.add("BitterFM-mix gestart (" + (wiimHost == null || wiimHost.isEmpty() ? "telefoon" : "WiiM") + ", " + uris.size() + " nummers)");
     }
 
     static synchronized void stop() {
         if (engine != null) engine.quit();
         engine = null;
+    }
+
+    /** Liep er een mix toen de app werd gestopt? Dan weer meekijken (stopt vanzelf als hij niet meer speelt). */
+    static synchronized void restore(Context c) {
+        if (engine != null) return;
+        try {
+            String raw = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("state", null);
+            if (raw == null) return;
+            JSONObject st = new JSONObject(raw);
+            if (System.currentTimeMillis() - st.optLong("at") > 12 * 3600_000L) return;
+            List<String> uris = new ArrayList<>();
+            JSONArray u = st.getJSONArray("uris");
+            for (int i = 0; i < u.length(); i++) uris.add(u.getString(i));
+            List<String[]> jingles = new ArrayList<>();
+            JSONArray j = st.getJSONArray("jingles");
+            for (int i = 0; i < j.length(); i++) jingles.add(new String[] { j.getJSONArray(i).getString(0), j.getJSONArray(i).getString(1) });
+            engine = new MixEngine(c.getApplicationContext(), uris, jingles, st.optBoolean("news"), st.optString("deviceId"), st.optString("wiimHost"));
+            WiimLog.add("BitterFM-mix: weer opgepakt na herstart van de app");
+        } catch (Exception ignored) {}
     }
 
     static synchronized boolean running() {
@@ -101,6 +131,7 @@ final class MixEngine {
 
     private void end() {
         WiimLog.add("BitterFM-mix: gestopt (iets anders gekozen of lang stil)");
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("state").apply();
         synchronized (MixEngine.class) {
             if (engine == this) engine = null;
         }
