@@ -146,16 +146,22 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const genres = shuffle(GENRES);
   // Drie verschillende bladzijden per genre: genoeg keus, ook nu onbekende genres niet meer meetellen.
   const pages = () => shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
-  const genreQ = genres.map((g) =>
-    Promise.all(pages().map((pg) => safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, pg * 10), []))).then((l) => l.flat()),
-  );
-  const [heard, liked, top, recent, ...genre] = await Promise.all([
+  const [heard, liked, top, recent] = await Promise.all([
     safe(sp.heardTracks(), []),
     safe(sp.likedTracks(0), { items: [], total: 0 }),
     safe(sp.topTracks(), []),
     safe(sp.recentPlays(), []),
-    ...genreQ,
   ]);
+  // Zoeken per genre in kleine groepjes: alles tegelijk gaf 'te veel verzoeken' bij Spotify (27 nov: lege mix).
+  const genre: sp.Item[][] = [];
+  for (let i = 0; i < genres.length; i += 2) {
+    const part = await Promise.all(
+      genres.slice(i, i + 2).map((g) =>
+        Promise.all(pages().map((pg) => safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, pg * 10), []))).then((l) => l.flat()),
+      ),
+    );
+    genre.push(...part);
+  }
   // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
   heard.forEach((t) => add(t, 3, 'Gehoord op de radio', true));
   liked.items.forEach((t) => add(t, 0.5, 'Je likes'));
@@ -211,7 +217,9 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   write(GENRE_CACHE, gcache);
   for (const [uri, c] of cands) {
     const g = c.aid ? gcache[c.aid] : undefined;
-    if (c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length || !fits(g)) cands.delete(uri);
+    // Genres niet op te vragen (Spotify even onbereikbaar): dan alleen wat uit de genre-zoekopdracht kwam.
+    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : g === undefined ? !c.src.startsWith('Nieuw in') : !g.length || !fits(g);
+    if (bad) cands.delete(uri);
   }
 
   // 3. Wat al gespeeld is (in eerdere mixen en volgens Spotify): een week niet terug. Artiesten even niet.
@@ -230,6 +238,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   for (const f of Object.values(fb)) art.set(f.a, (art.get(f.a) ?? 0) + f.f * 0.3 - f.s * 0.6);
   const list: Cand[] = [];
   const spare: Cand[] = [];
+  const today: Cand[] = [];
   for (const c of cands.values()) {
     const f = fb[c.uri];
     if (f && f.s >= 3 && f.f === 0) continue;
@@ -242,13 +251,16 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     const cand = { ...c, score: s + Math.random() * 3 };
     const p = played[c.uri];
     // Vandaag al gehoord: helemaal niet (Gijs: herhalingen na opnieuw starten). Deze week: alleen als aanvulling.
-    if (p && Date.now() - p.at < 16 * 3600_000) continue;
-    if (p && Date.now() - p.at < 7 * DAY) spare.push({ ...cand, score: -p.at });
+    if (p && Date.now() - p.at < 16 * 3600_000) today.push({ ...cand, score: -p.at });
+    else if
+(p && Date.now() - p.at < 7 * DAY) spare.push({ ...cand, score: -p.at });
     else list.push(cand);
   }
   list.sort((a, b) => b.score - a.score);
   // Te weinig nieuwe keus? Dan aanvullen met wat het langst geleden speelde.
   if (list.length < size) list.push(...spare.sort((a, b) => b.score - a.score).slice(0, size - list.length));
+  // Nog steeds bijna niets (bijv. Spotify gaf even geen antwoord)? Liever iets van vandaag dan helemaal niets.
+  if (list.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length));
 
   // 5. Zo'n drie kwart nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
   const out: Cand[] = [];
