@@ -16,7 +16,7 @@ out={}
 for k,(g,(i0,i1),(e0,e1),gain) in PLAN.items():
     src,a,b=VOX[k]; vl=b-a; il=i1-i0
     vstart=il-0.15; estart=vstart+vl+0.05; total=estart+(e1-e0)
-    f=(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=44100,{VOICE},volume=1.5,adelay={int(vstart*1000)}|{int(vstart*1000)},apad=pad_dur=6[v];"
+    f=(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=44100,asetrate=44100*1.12246,aresample=44100,atempo=0.8909,{VOICE},volume=1.5,adelay={int(vstart*1000)}|{int(vstart*1000)},apad=pad_dur=6[v];"
        f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume={gain}dB,asplit[g1][g2];"
        f"[g1]atrim={i0}:{i1},asetpts=PTS-STARTPTS,volume=2dB,afade=t=out:st={il-0.12}:d=0.12[in];"
        f"[g2]atrim={e0}:{e1},asetpts=PTS-STARTPTS,volume=4dB,adelay={int(estart*1000)}|{int(estart*1000)}[end];"
