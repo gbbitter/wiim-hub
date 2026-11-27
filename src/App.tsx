@@ -858,7 +858,7 @@ export function App() {
         const t0 = Date.now();
         let started = 0;
         for (;;) {
-          await wait(500);
+          await wait(300);
           const st2 = await wiim.status().catch(() => null);
           const now = Date.now();
           if (!started && st2?.state === 'play' && st2.source === 'radio') started = now;
@@ -867,7 +867,8 @@ export function App() {
             break;
           }
           if (started && brk.news && now - started >= brk.ms) break;
-          if (started && !brk.news && (st2?.state === 'stop' || (st2?.positionMs ?? 0) >= brk.ms - 400 || now - started > brk.ms + 3000)) break;
+          // Spotify alvast starten tijdens het uitklinken van het slotakkoord: opstarten duurt zelf ook even.
+          if (started && !brk.news && (st2?.state === 'stop' || (st2?.positionMs ?? 0) >= brk.ms - 1800 || now - started > brk.ms)) break;
           if (now - t0 > brk.ms + 20_000) break;
         }
         mix.breakDone(brk);
@@ -890,7 +891,8 @@ export function App() {
     const last = mix.mixFrom(status.title, true).length === 0;
     if (!brk && !last) return;
     const title = status.title;
-    const t = window.setTimeout(() => void transition(title, brk), Math.max(0, left - 600));
+    // Iets voor het einde al wisselen: de WiiM heeft een paar seconden nodig om de jingle te laden.
+    const t = window.setTimeout(() => void transition(title, brk), Math.max(0, left - (brk ? 1500 : 600)));
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lanMode, mixOn, status.playing, status.title, status.positionMs, status.durationMs]);

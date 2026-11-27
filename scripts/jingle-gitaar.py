@@ -32,7 +32,7 @@ def amp(x,gain=40):
     y=np.tanh(gain*x+0.2)-np.tanh(0.2)   # asymmetrisch clippen
     y=np.tanh(3*y)
     # 4x12-kast: 80 Hz - 5 kHz, bult rond 120 Hz en 2,5 kHz, gat bij 500 Hz
-    y=filt(y,hp=80,lp=4800)
+    y=filt(y,hp=80,lp=7000)
     y=biquad_peak(y,120,5,1.2); y=biquad_peak(y,500,-5,1.5); y=biquad_peak(y,2500,4,1.5)
     return y
 def place(b,x,at):

@@ -256,7 +256,7 @@ export async function playMix(dest: sp.Dest) {
 /** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
 const VOICES: Record<string, number> = {
   // Zelf ingesproken door Gijs (27 nov), elk met een eigen rockriff (scripts/jingles-maken.py).
-  gijs1: 10214, gijs2: 7706, gijs3: 7131,
+  gijs1: 9718, gijs2: 7210, gijs3: 6635,
 };
 const VOICE = 'bitterfm.mix.voice';
 type VoiceState = { last: number; hour: string };
