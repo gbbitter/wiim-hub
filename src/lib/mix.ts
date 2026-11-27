@@ -1,6 +1,7 @@
 import * as sp from './spotify';
 import { radioLog, type Played } from './history';
 import { store } from './store';
+import { isNative } from './native';
 
 /**
  * De BitterFM-zender: een eigen 'radio' van hele nummers via Spotify.
@@ -111,7 +112,8 @@ function radioPlays(): Played[] {
 const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
 
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
-export async function buildMix(): Promise<string[]> {
+export async function buildMix(size = SIZE): Promise<string[]> {
+  await takeNativePlayed();
   const fb = read<Record<string, Fb>>(FB, {});
   const cache = read<Record<string, Found>>(CACHE, {});
   const cands = new Map<string, Cand>();
@@ -238,12 +240,12 @@ export async function buildMix(): Promise<string[]> {
   }
   list.sort((a, b) => b.score - a.score);
   // Te weinig nieuwe keus? Dan aanvullen met wat het langst geleden speelde.
-  if (list.length < SIZE) list.push(...spare.sort((a, b) => b.score - a.score).slice(0, SIZE - list.length));
+  if (list.length < size) list.push(...spare.sort((a, b) => b.score - a.score).slice(0, size - list.length));
 
   // 5. Zo'n drie kwart nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
   const out: Cand[] = [];
   const pools = [list.filter((c) => isNew(c.d)), list.filter((c) => !isNew(c.d))];
-  while (out.length < SIZE && (pools[0].length || pools[1].length)) {
+  while (out.length < size && (pools[0].length || pools[1].length)) {
     const newCount = out.filter((c) => isNew(c.d)).length;
     let pool = newCount < (out.length + 1) * 0.75 ? pools[0] : pools[1];
     if (!pool.length) pool = pools[0].length ? pools[0] : pools[1];
@@ -286,12 +288,44 @@ export function learn(uri: string, a: string, skipped: boolean) {
 
 /** De zender starten op de WiiM (of telefoon). */
 export async function playMix(dest: sp.Dest) {
-  const uris = await buildMix();
+  // Op de telefoon (Android) regelt het Android-deel de jingles en het nieuws, ook met het scherm uit.
+  // Dan een langere lijst: ~120 nummers is zo'n 7 uur; daarna husselt hij de lijst opnieuw.
+  const onPhone = isNative && dest.output === 'phone';
+  const uris = await buildMix(onPhone ? 120 : SIZE);
   if (uris.length < 5) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
   await sp.play({ uris }, dest);
+  if (isNative) {
+    try {
+      if (onPhone) {
+        await sp.syncTokens();
+        const base = store.settings().updateUrl.replace(/\/$/, '');
+        const jingles = Object.entries(VOICES).map(([id, ms]) => ({ url: `${base}/jingles/${id}.mp3`, ms }));
+        await sp.BitterMix.start({ uris, jingles, news: !!store.settings().mixNews });
+      } else {
+        await sp.BitterMix.stop();
+      }
+    } catch {
+      /* oudere APK: de mix speelt gewoon, zonder jingles op de telefoon */
+    }
+  }
   return uris.length;
+}
+
+/** Wat de telefoon-mix speelde terwijl de app dicht was, meetellen tegen herhalingen. */
+async function takeNativePlayed() {
+  if (!isNative) return;
+  try {
+    const { played } = await sp.BitterMix.state();
+    if (!played?.length) return;
+    const artist = new Map(read<[string, string, string][]>(NOW, []).map((r) => [r[1], r[2]]));
+    const m = read<PlayedMap>(PLAYED, {});
+    for (const [uri, at] of played) m[uri] = { at, a: artist.get(uri) ?? m[uri]?.a ?? '' };
+    write(PLAYED, m);
+  } catch {
+    /* oudere APK */
+  }
 }
 
 /* ---------- Stemmetjes tussen de nummers (zoals een echte zender) ---------- */

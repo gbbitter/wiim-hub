@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WiimHttpPlugin.class);
         registerPlugin(PhonePlayerPlugin.class);
         registerPlugin(WiimVolumePlugin.class);
+        registerPlugin(BitterMixPlugin.class);
         super.onCreate(savedInstanceState);
         // Pinguin-vriendenpagina draait in een iframe (andere site): login en reCAPTCHA hebben cookies nodig.
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(getBridge().getWebView(), true);

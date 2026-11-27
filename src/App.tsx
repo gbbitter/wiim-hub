@@ -1009,6 +1009,8 @@ export function App() {
   const [radioTrack, setRadioTrack] = useState<{ key: string; uri?: string }>({ key: '' });
   const [, setHeardTick] = useState(0);
   useEffect(() => sp.onHeardChange(() => setHeardTick((n) => n + 1)), []);
+  // Spotify-sleutels gelijk houden met het Android-deel (BitterFM-mix op de telefoon, NATIVE_API 70).
+  useEffect(() => void sp.syncTokens(), []);
   useEffect(() => {
     if (!loggedIn || status.source !== 'radio' || !status.title) return;
     let alive = true;

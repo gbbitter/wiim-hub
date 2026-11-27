@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app';
+import { registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { isNative } from './native';
 import { store } from './store';
@@ -54,13 +55,55 @@ function tokens(): Tokens | null {
   }
 }
 
-function saveTokens(t: Tokens | null) {
+function saveTokens(t: Tokens | null, mirror = true) {
   try {
     if (t) localStorage.setItem('spotifyTokens', JSON.stringify(t));
     else localStorage.removeItem('spotifyTokens');
   } catch {
     /* negeren */
   }
+  if (mirror) toNative(t);
+}
+
+/**
+ * BitterFM-mix op de telefoon (Android, NATIVE_API 70): het Android-deel praat zelf met Spotify, ook met het
+ * scherm uit. App en Android-deel delen één set sleutels; wie ververst, geeft de nieuwe door, zodat niemand
+ * uitlogt omdat de ander de verversingssleutel al gebruikt had. Oudere APK: de aanroepen falen stil.
+ */
+export interface BitterMixPlugin {
+  setTokens(o: { json: string | null }): Promise<void>;
+  getTokens(): Promise<{ json: string | null }>;
+  start(o: { uris: string[]; jingles: { url: string; ms: number }[]; news: boolean }): Promise<void>;
+  stop(): Promise<void>;
+  state(): Promise<{ running: boolean; played: [string, number][] }>;
+}
+export const BitterMix = registerPlugin<BitterMixPlugin>('BitterMix');
+
+function toNative(t: Tokens | null) {
+  if (!isNative) return;
+  const json = t ? JSON.stringify({ ...t, clientId: store.settings().spotifyClientId.trim() }) : null;
+  BitterMix.setTokens({ json }).catch(() => undefined);
+}
+
+async function fromNative(): Promise<Tokens | null> {
+  if (!isNative) return null;
+  try {
+    const { json } = await BitterMix.getTokens();
+    if (!json) return null;
+    const n = JSON.parse(json) as Tokens & { clientId?: string };
+    return { access: n.access, refresh: n.refresh, expires: n.expires, scope: n.scope };
+  } catch {
+    return null;
+  }
+}
+
+/** Heeft het Android-deel nieuwere sleutels? Dan die overnemen; anders de onze doorgeven. */
+export async function syncTokens(): Promise<void> {
+  if (!isNative) return;
+  const t = tokens();
+  const n = await fromNative();
+  if (t && n && n.expires > t.expires) saveTokens(n, false);
+  else if (t) toNative(t);
 }
 
 export function isLoggedIn() {
@@ -172,6 +215,11 @@ async function accessToken(): Promise<string> {
   const t = tokens();
   if (!t) throw new Error('Niet ingelogd bij Spotify');
   if (Date.now() < t.expires - 60_000) return t.access;
+  const n = await fromNative();
+  if (n && n.expires > t.expires && Date.now() < n.expires - 60_000) {
+    saveTokens(n, false);
+    return n.access;
+  }
   const res = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -182,6 +230,13 @@ async function accessToken(): Promise<string> {
     }),
   });
   if (!res.ok) {
+    // Net ververst door het Android-deel (BitterFM-mix met scherm uit)? Dan die sleutels, niet uitloggen.
+    await new Promise((r) => setTimeout(r, 1500));
+    const n2 = await fromNative();
+    if (n2 && n2.refresh !== t.refresh) {
+      saveTokens(n2, false);
+      return accessToken();
+    }
     saveTokens(null);
     throw new Error('Spotify-sessie verlopen, log opnieuw in.');
   }

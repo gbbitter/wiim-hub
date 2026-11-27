@@ -1,0 +1,355 @@
+package nl.gijsbitter.wiimhub;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.PowerManager;
+
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * BitterFM-mix op de telefoon (bluetooth/auto), ook met het scherm uit. Volledig los van de radiospeler
+ * (PlaybackService): Spotify speelt de nummers, dit stuk kijkt mee via de Web API en speelt tussen twee
+ * nummers op de klok een jingle of het NOS-nieuws met een eigen, tijdelijke speler. Daarna gaat de mix verder.
+ * Stopt vanzelf zodra Spotify iets anders speelt of op een ander apparaat (bv. de WiiM).
+ */
+final class MixEngine {
+    private static final String NEWS_URL = "https://icecast.omroep.nl/radio1-bb-mp3";
+    private static final String PREFS = "bitterfm.mix";
+
+    private static MixEngine engine;
+
+    static synchronized void start(Context c, List<String> uris, List<String[]> jingles, boolean news) {
+        stop();
+        engine = new MixEngine(c.getApplicationContext(), uris, jingles, news);
+    }
+
+    static synchronized void stop() {
+        if (engine != null) engine.quit();
+        engine = null;
+    }
+
+    static synchronized boolean running() {
+        return engine != null;
+    }
+
+    /** Nummers die de telefoon-mix speelde (uri, tijdstip), zodat de app ze niet snel herhaalt. Leegt de lijst. */
+    static synchronized String takePlayed(Context c) {
+        SharedPreferences p = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String s = p.getString("played", "[]");
+        p.edit().remove("played").apply();
+        return s;
+    }
+
+    private final Context ctx;
+    private final List<String> uris;
+    private final List<String[]> jingles; // {url, ms}
+    private final boolean news;
+    private final HandlerThread thread = new HandlerThread("BitterMix");
+    private final Handler h;
+    private final PowerManager.WakeLock wake;
+    private volatile boolean alive = true;
+    private long graceUntil;
+    private long idleSince = 0;
+    private String lastUri = null;
+    private String plannedFor = null;
+    private ExoPlayer player;
+
+    private MixEngine(Context ctx, List<String> uris, List<String[]> jingles, boolean news) {
+        this.ctx = ctx;
+        this.uris = new ArrayList<>(uris);
+        this.jingles = jingles;
+        this.news = news;
+        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BitterFM:mix");
+        wake.setReferenceCounted(false);
+        thread.start();
+        h = new Handler(thread.getLooper());
+        graceUntil = System.currentTimeMillis() + 20_000;
+        h.postDelayed(this::poll, 4000);
+    }
+
+    private void quit() {
+        alive = false;
+        h.post(() -> {
+            releasePlayer();
+            if (wake.isHeld()) wake.release();
+            thread.quitSafely();
+        });
+    }
+
+    private void end() {
+        synchronized (MixEngine.class) {
+            if (engine == this) engine = null;
+        }
+        quit();
+    }
+
+    private SharedPreferences prefs() {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /* ---------- Meekijken ---------- */
+
+    private void poll() {
+        if (!alive) return;
+        long next = 10_000;
+        try {
+            String[] r = SpotifyNative.api(ctx, "GET", "/me/player", null);
+            JSONObject s = "200".equals(r[0]) && !r[1].isEmpty() ? new JSONObject(r[1]) : null;
+            JSONObject dev = s == null ? null : s.optJSONObject("device");
+            JSONObject item = s == null ? null : s.optJSONObject("item");
+            long now = System.currentTimeMillis();
+            boolean inGrace = now < graceUntil;
+            if (dev == null || item == null) {
+                if (!inGrace && idle(now)) return;
+            } else if (!"smartphone".equalsIgnoreCase(dev.optString("type"))) {
+                // De mix speelt nu ergens anders (WiiM, computer): dan is dit niet meer nodig.
+                if (!inGrace) { end(); return; }
+            } else {
+                String uri = item.optString("uri");
+                int idx = uris.indexOf(uri);
+                if (idx < 0) {
+                    // Iets anders gekozen in Spotify: de mix is klaar.
+                    if (!inGrace) { end(); return; }
+                } else if (!s.optBoolean("is_playing")) {
+                    if (idle(now)) return;
+                } else {
+                    idleSince = 0;
+                    wake.acquire(20 * 60_000L);
+                    if (!uri.equals(lastUri)) { lastUri = uri; markPlayed(uri); }
+                    long left = item.optLong("duration_ms") - s.optLong("progress_ms");
+                    if (left > 16_000) {
+                        next = Math.min(15_000, left - 14_000);
+                    } else if (!uri.equals(plannedFor)) {
+                        plannedFor = uri;
+                        long endsAt = now + left;
+                        String[] brk = news ? newsBreak(endsAt) : null;
+                        if (brk == null) brk = jingleBreak(endsAt);
+                        boolean last = idx == uris.size() - 1;
+                        if (brk != null || last) {
+                            final String[] b = brk;
+                            h.postDelayed(() -> transition(uri, b), Math.max(0, left - (b != null ? 1500 : 800)));
+                            next = left + 30_000;
+                        } else {
+                            next = left + 3000;
+                        }
+                    } else {
+                        next = left + 3000;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Geen netwerk of niet meer ingelogd: even wachten, na een half uur opgeven.
+            if (idle(System.currentTimeMillis())) return;
+            next = 15_000;
+        }
+        if (alive) h.postDelayed(this::poll, Math.max(1000, next));
+    }
+
+    /** Lang niets aan het spelen: dan stoppen. */
+    private boolean idle(long now) {
+        if (idleSince == 0) idleSince = now;
+        if (now - idleSince > 30 * 60_000L) { end(); return true; }
+        if (wake.isHeld()) wake.release();
+        return false;
+    }
+
+    private void markPlayed(String uri) {
+        try {
+            JSONArray a = new JSONArray(prefs().getString("played", "[]"));
+            a.put(new JSONArray().put(uri).put(System.currentTimeMillis()));
+            while (a.length() > 300) a.remove(0);
+            prefs().edit().putString("played", a.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /* ---------- Klok: jingle elk half uur, nieuws na het hele uur (zoals in de app, mix.ts) ---------- */
+
+    private static String hourKey(long t) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(t);
+        return c.get(Calendar.DAY_OF_YEAR) + " " + c.get(Calendar.HOUR_OF_DAY);
+    }
+
+    private static String slotKey(long t) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(t);
+        return hourKey(t) + " " + (c.get(Calendar.MINUTE) >= 30 ? 30 : 0);
+    }
+
+    private static long inHour(long t) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(t);
+        return (c.get(Calendar.MINUTE) * 60L + c.get(Calendar.SECOND)) * 1000L;
+    }
+
+    private String[] newsBreak(long endsAt) {
+        long in = inHour(endsAt);
+        if (in > 3 * 60_000 || hourKey(endsAt).equals(prefs().getString("news", ""))) return null;
+        return new String[] { NEWS_URL, String.valueOf(4 * 60_000 + 30_000 - in), "news" };
+    }
+
+    private String[] jingleBreak(long endsAt) {
+        if (jingles.isEmpty()) return null;
+        long in = inHour(endsAt);
+        boolean half = in >= 30 * 60_000;
+        if (in % (30 * 60_000) > 15 * 60_000 || (news && !half)) return null;
+        if (slotKey(endsAt).equals(prefs().getString("slot", ""))) return null;
+        String[] j = jingles.get((int) (Math.random() * jingles.size()));
+        return new String[] { j[0], j[1], "" };
+    }
+
+    private void breakDone(String[] b) {
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor e = prefs().edit().putString("slot", slotKey(now - 60_000));
+        if ("news".equals(b[2])) e.putString("news", hourKey(now - 5 * 60_000));
+        e.apply();
+    }
+
+    /* ---------- Overgang ---------- */
+
+    private void transition(String uri, String[] brk) {
+        if (!alive) return;
+        try {
+            String[] r = SpotifyNative.api(ctx, "GET", "/me/player", null);
+            if (!"200".equals(r[0]) || r[1].isEmpty()) return;
+            JSONObject s = new JSONObject(r[1]);
+            JSONObject dev = s.optJSONObject("device");
+            JSONObject item = s.optJSONObject("item");
+            if (dev == null || item == null || !"smartphone".equalsIgnoreCase(dev.optString("type"))) return;
+            String cur = item.optString("uri");
+            boolean same = cur.equals(uri);
+            // Te laat (het volgende nummer loopt al even) of iets anders gekozen: overslaan.
+            if (!same && s.optLong("progress_ms") > 4000) return;
+            int idx = uris.indexOf(cur);
+            if (idx < 0) return;
+            List<String> rest = new ArrayList<>(uris.subList(same ? idx + 1 : idx, uris.size()));
+            if (rest.isEmpty()) rest = again();
+            String devId = dev.optString("id");
+            if (brk != null) {
+                SpotifyNative.api(ctx, "PUT", "/me/player/pause?device_id=" + Uri.encode(devId), null);
+                playBreak(brk, rest, devId);
+            } else {
+                resume(rest, devId);
+            }
+        } catch (Exception ignored) {
+            /* niet gelukt: de mix speelt gewoon door zonder jingle */
+        }
+    }
+
+    /** Lijst op: opnieuw door elkaar, het langst geleden gespeelde eerst. */
+    private List<String> again() {
+        List<String> l = new ArrayList<>(uris);
+        int keep = Math.min(l.size() / 2, 40);
+        List<String> recent = new ArrayList<>(l.subList(l.size() - keep, l.size()));
+        l.removeAll(recent);
+        Collections.shuffle(l);
+        Collections.shuffle(recent);
+        l.addAll(recent);
+        uris.clear();
+        uris.addAll(l);
+        return l;
+    }
+
+    private void resume(List<String> rest, String devId) {
+        String body;
+        try {
+            JSONArray a = new JSONArray();
+            for (String u : rest) a.put(u);
+            body = new JSONObject().put("uris", a).toString();
+        } catch (Exception e) {
+            return;
+        }
+        String path = "/me/player/play?device_id=" + Uri.encode(devId);
+        for (int i = 0; i < 2; i++) {
+            try {
+                String[] r = SpotifyNative.api(ctx, "PUT", path, body);
+                int code = Integer.parseInt(r[0]);
+                if (code < 300) break;
+            } catch (Exception ignored) {}
+            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+        }
+        graceUntil = System.currentTimeMillis() + 10_000;
+        plannedFor = null;
+    }
+
+    private void playBreak(String[] brk, List<String> rest, String devId) {
+        final boolean isNews = "news".equals(brk[2]);
+        final long ms = Long.parseLong(brk[1]);
+        final long t0 = System.currentTimeMillis();
+        final long[] started = { 0 };
+        final boolean[] done = { false };
+        releasePlayer();
+        player = new ExoPlayer.Builder(ctx).setLooper(thread.getLooper()).build();
+        player.setAudioAttributes(new AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA).setContentType(isNews ? C.AUDIO_CONTENT_TYPE_SPEECH : C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
+        player.setWakeMode(C.WAKE_MODE_NETWORK);
+        Runnable finish = new Runnable() {
+            @Override public void run() {
+                if (done[0]) return;
+                done[0] = true;
+                breakDone(brk);
+                releasePlayer();
+                if (alive) resume(rest, devId);
+            }
+        };
+        Runnable abort = () -> {
+            // Zelf iets anders aangezet tijdens de jingle/het nieuws: niet terugschakelen.
+            if (done[0]) return;
+            done[0] = true;
+            breakDone(brk);
+            releasePlayer();
+        };
+        player.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean playing) {
+                if (playing && started[0] == 0) started[0] = System.currentTimeMillis();
+            }
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_ENDED) finish.run();
+            }
+            @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) {
+                if (!pwr && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) abort.run();
+            }
+            @Override public void onPlayerError(PlaybackException e) { finish.run(); }
+        });
+        Runnable watch = new Runnable() {
+            @Override public void run() {
+                if (done[0] || player == null) return;
+                long now = System.currentTimeMillis();
+                if (started[0] == 0 && now - t0 > 12_000) { finish.run(); return; }
+                if (started[0] != 0 && isNews && now - started[0] >= ms) { finish.run(); return; }
+                // Spotify alvast starten tijdens het uitklinken van het slotakkoord: opstarten kost ook even.
+                if (started[0] != 0 && !isNews && player.getCurrentPosition() >= ms - 1200) { finish.run(); return; }
+                if (now - t0 > ms + 20_000) { finish.run(); return; }
+                h.postDelayed(this, 250);
+            }
+        };
+        player.setMediaItem(MediaItem.fromUri(brk[0]));
+        player.prepare();
+        player.play();
+        h.postDelayed(watch, 250);
+    }
+
+    private void releasePlayer() {
+        if (player != null) {
+            try { player.release(); } catch (Exception ignored) {}
+            player = null;
+        }
+    }
+}
