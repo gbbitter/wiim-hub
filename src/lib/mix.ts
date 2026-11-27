@@ -225,7 +225,8 @@ export async function playMix(dest: sp.Dest) {
 
 /** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
 const VOICES: Record<string, number> = {
-  ident1: 7340, ident2: 7236, ident3: 7863,
+  // Zelf ingesproken door Gijs (27 nov), met gitaarakkoord.
+  gijs1: 9927,
   uur1: 5982, uur2: 6008, uur3: 6008, uur4: 6087, uur5: 6113, uur6: 6008,
   uur7: 6113, uur8: 5982, uur9: 6113, uur10: 5982, uur11: 5982, uur12: 6113,
 };
@@ -250,7 +251,8 @@ export function voiceDue(now = new Date()): { id: string; ms: number } | null {
     }
   }
   if (Date.now() - st.last >= 30 * 60_000) {
-    const id = `ident${1 + Math.floor(Math.random() * 3)}`;
+    const ids = Object.keys(VOICES).filter((k) => !k.startsWith('uur'));
+    const id = ids[Math.floor(Math.random() * ids.length)];
     return { id, ms: VOICES[id] };
   }
   return null;
