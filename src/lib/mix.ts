@@ -117,23 +117,17 @@ export async function buildMix(): Promise<string[]> {
   // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
   genre.flat().forEach((t) => isNew(t.released) && add(t, 1.5));
 
-  // 2. Radio: wat je zenders draaiden terwijl je luisterde. Pinguin telt extra, vaker gehoord en rond dit uur ook.
+  // 2. Radio: wat je zenders draaiden terwijl je luisterde. Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
   const pinguin = new Set(store.stations().filter((s) => /pinguin/i.test(s.name)).map((s) => s.id));
-  const hour = new Date().getHours();
-  const near = (at: number) => {
-    const d = Math.abs(new Date(at).getHours() - hour);
-    return Math.min(d, 24 - d) <= 2;
-  };
-  const byKey = new Map<string, { p: Played; n: number; near: boolean; pin: boolean }>();
+  const byKey = new Map<string, { p: Played; n: number; pin: boolean }>();
   for (const p of radioPlays()) {
     const k = `${norm(p.title)}|${firstArtist(p.artist)}`;
     const pin = !!p.station && (pinguin.has(p.station) || /pinguin/i.test(p.station));
     const e = byKey.get(k);
     if (e) {
       e.n++;
-      e.near ||= near(p.at);
       e.pin ||= pin;
-    } else byKey.set(k, { p, n: 1, near: near(p.at), pin });
+    } else byKey.set(k, { p, n: 1, pin });
   }
   // Nog niet opgezochte nummers (of van voor de releasedatum): Pinguin en de vaakst gehoorde eerst.
   const todo = [...byKey.entries()]
@@ -149,11 +143,11 @@ export async function buildMix(): Promise<string[]> {
     );
   }
   write(CACHE, cache);
-  for (const [k, { p, n, near: isNear, pin }] of byKey) {
+  for (const [k, { p, n, pin }] of byKey) {
     const uri = foundUri(cache[k]);
     const d = foundDate(cache[k]);
     // Pinguin draait veel nieuwe releases: die krijgen de meeste voorrang.
-    if (uri) add({ uri, name: p.title, subtitle: p.artist, released: d }, 1.5 + Math.min(n - 1, 4) * 0.5 + (isNear ? 1 : 0) + (pin ? (isNew(d) ? 3 : 1) : 0));
+    if (uri) add({ uri, name: p.title, subtitle: p.artist, released: d }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0));
   }
 
   // 3. Wat je net op Spotify hoorde: even niet.
