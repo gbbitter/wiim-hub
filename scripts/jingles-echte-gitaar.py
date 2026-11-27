@@ -9,14 +9,14 @@ C=H+'11a7a311-0702-422c-8717-952695b09ee9/11a7a311-0702-422c-8717-952695b09ee9.m
 # (gitaar, intro start-eind, slot start-eind, gain dB) ; stem begint net voor het einde van de intro
 PLAN={'gijs1':(A,(0.2,2.1),(5.45,7.7),0),'gijs2':(B,(0.0,1.25),(1.5,5.35),4),'gijs3':(C,(0.0,1.55),(1.95,3.96),4)}
 VOICE=("highpass=f=100,afftdn=nf=-28,agate=threshold=0.015:ratio=3:attack=5:release=120,"
- "equalizer=f=160:t=q:w=1:g=3,equalizer=f=400:t=q:w=1.5:g=-4,equalizer=f=2800:t=q:w=1:g=5,treble=g=5:f=6000,"
+ "equalizer=f=160:t=q:w=1:g=0,equalizer=f=400:t=q:w=1.5:g=-4,equalizer=f=2800:t=q:w=1:g=5,treble=g=5:f=6000,"
  "acompressor=threshold=-30dB:ratio=10:attack=2:release=50:makeup=14,asplit[d][w];"
  "[w]volume=3,asoftclip=type=tanh,volume=0.3,lowpass=f=6000[sat];[d][sat]amix=inputs=2:normalize=0,alimiter=limit=0.9,aformat=channel_layouts=stereo")
 out={}
 for k,(g,(i0,i1),(e0,e1),gain) in PLAN.items():
     src,a,b=VOX[k]; vl=b-a; il=i1-i0
     vstart=il-0.15; estart=vstart+vl+0.05; total=estart+(e1-e0)
-    f=(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=44100,{VOICE},volume=1.1,adelay={int(vstart*1000)}|{int(vstart*1000)},apad=pad_dur=6[v];"
+    f=(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=44100,{VOICE},volume=1.5,adelay={int(vstart*1000)}|{int(vstart*1000)},apad=pad_dur=6[v];"
        f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume={gain}dB,asplit[g1][g2];"
        f"[g1]atrim={i0}:{i1},asetpts=PTS-STARTPTS,volume=2dB,afade=t=out:st={il-0.12}:d=0.12[in];"
        f"[g2]atrim={e0}:{e1},asetpts=PTS-STARTPTS,volume=4dB,adelay={int(estart*1000)}|{int(estart*1000)}[end];"
