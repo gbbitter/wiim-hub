@@ -75,8 +75,12 @@ interface Cand {
 /* Alleen muziek die past: genres van de artiest volgens Spotify. */
 const GENRE_CACHE = 'bitterfm.mix.genres';
 const GOOD = /indie|garage|alt|punk|americana|country|folk|rock|grunge|shoegaze|emo|new wave|post-|psych|lo-fi|singer-songwriter|britpop|surf|stoner|noise|slowcore|jangle/i;
-const BAD = /hip hop|rap|trap|drill|dutch|nederpop|levenslied|schlager|edm|dance|house|techno|k-pop|reggaeton|latin|r&b|eurovision|pop dance|teen pop/i;
+const BAD = /hip hop|rap|trap|drill|dutch|nederpop|levenslied|schlager|edm|dance|house|techno|k-pop|reggaeton|latin|r&b|eurovision|pop dance|teen pop|hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|happy hardcore|speedcore|terrorcore|jumpstyle|hands up|big room|dubstep|drum and bass|dnb|trance|hyperpop|phonk|bubblegum bass|nightcore/i;
 const fits = (g: string[]) => g.some((x) => GOOD.test(x)) && !g.some((x) => BAD.test(x));
+/** Voor Gehoord/Pinguin: alleen de harde dance eruit (Nederlandse indie e.d. mag daar wel). */
+const HARD = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|happy hardcore|hardcore techno|speedcore|terrorcore|jumpstyle|hands up|big room|edm|hard dance|nightcore/i;
+/** Hardstyle/gabber en aanverwanten herken je vaak ook aan de titel (remix-versies van gewone nummers). */
+const BAD_TITLE = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|hardcore (remix|edit|mix)|nightcore|sped up|hypertechno|techno (remix|edit|mix)|bootleg/i;
 
 /** Genres waar BitterFM nieuwe muziek in zoekt (Gijs, 27 nov). */
 const GENRES = ['indie', 'indie rock', 'garage rock', 'alternative', 'alt-country', 'punk', 'post-punk', 'americana'];
@@ -123,7 +127,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     src: string,
     trusted = false,
   ) => {
-    if (!t.uri?.startsWith('spotify:track:') || isBlocked(t.subtitle)) return;
+    if (!t.uri?.startsWith('spotify:track:') || isBlocked(t.subtitle) || BAD_TITLE.test(t.name)) return;
     const c = cands.get(t.uri);
     if (c) {
       c.score += pts;
@@ -197,15 +201,15 @@ export async function buildMix(size = SIZE): Promise<string[]> {
       add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0), pin ? 'Pinguin' : 'KINK', pin);
   }
 
-  // 2b. Genres controleren voor alles wat niet uit Gehoord of Pinguin komt. Onbekende genres: alleen bij de genre-zoekopdracht.
+  // 2b. Genres controleren. Alles buiten Gehoord/Pinguin moet bekende, passende genres hebben (Gijs: geen meuk,
+  // geen hardstyle/gabber). Ook Gehoord/Pinguin gaat eruit bij een duidelijk verkeerd genre.
   const gcache = read<Record<string, string[]>>(GENRE_CACHE, {});
-  const need = [...new Set([...cands.values()].filter((c) => !c.trusted && c.aid && !(c.aid in gcache)).map((c) => c.aid!))];
+  const need = [...new Set([...cands.values()].filter((c) => c.aid && !(c.aid in gcache)).map((c) => c.aid!))];
   if (need.length) Object.assign(gcache, await sp.artistGenres(need).catch(() => ({})));
   write(GENRE_CACHE, gcache);
   for (const [uri, c] of cands) {
-    if (c.trusted) continue;
     const g = c.aid ? gcache[c.aid] : undefined;
-    if (g?.length ? !fits(g) : !c.src.startsWith('Nieuw in')) cands.delete(uri);
+    if (c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length || !fits(g)) cands.delete(uri);
   }
 
   // 3. Wat al gespeeld is (in eerdere mixen en volgens Spotify): een week niet terug. Artiesten even niet.
