@@ -94,7 +94,11 @@ export async function buildMix(): Promise<string[]> {
     if (!t.uri?.startsWith('spotify:track:')) return;
     const c = cands.get(t.uri);
     if (c) c.score += pts;
-    else cands.set(t.uri, { uri: t.uri, title: t.name, artist: t.subtitle, score: pts + fresh(t.released), d: t.released });
+    else {
+      // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
+      const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
+      cands.set(t.uri, { uri: t.uri, title: t.name, artist: t.subtitle, score: pts + fresh(d), d });
+    }
   };
 
   // 1. Spotify. Wat mislukt, slaan we over.
@@ -147,7 +151,8 @@ export async function buildMix(): Promise<string[]> {
     const uri = foundUri(cache[k]);
     const d = foundDate(cache[k]);
     // Pinguin draait veel nieuwe releases: die krijgen de meeste voorrang.
-    if (uri) add({ uri, name: p.title, subtitle: p.artist, released: d }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0));
+    // Andere zenders (bijv. KINK DNA) draaien veel klassiekers: daarvan alleen de nieuwe nummers.
+    if (uri && (pin || isNew(d))) add({ uri, name: p.title, subtitle: p.artist, released: d }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0));
   }
 
   // 3. Wat je net op Spotify hoorde: even niet.
@@ -169,12 +174,12 @@ export async function buildMix(): Promise<string[]> {
   }
   list.sort((a, b) => b.score - a.score);
 
-  // 5. Zo'n twee derde nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
+  // 5. Zo'n drie kwart nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
   const out: Cand[] = [];
   const pools = [list.filter((c) => isNew(c.d)), list.filter((c) => !isNew(c.d))];
   while (out.length < SIZE && (pools[0].length || pools[1].length)) {
     const newCount = out.filter((c) => isNew(c.d)).length;
-    let pool = newCount < (out.length + 1) * 0.65 ? pools[0] : pools[1];
+    let pool = newCount < (out.length + 1) * 0.75 ? pools[0] : pools[1];
     if (!pool.length) pool = pools[0].length ? pools[0] : pools[1];
     const recentArtists = out.slice(-4).map((c) => firstArtist(c.artist));
     const i = pool.findIndex((c) => !recentArtists.includes(firstArtist(c.artist)));
