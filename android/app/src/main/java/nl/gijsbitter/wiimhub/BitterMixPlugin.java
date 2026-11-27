@@ -42,7 +42,8 @@ public class BitterMixPlugin extends Plugin {
                 JSONObject o = j.getJSONObject(i);
                 jingles.add(new String[] { o.getString("url"), String.valueOf(o.getLong("ms")) });
             }
-            MixEngine.start(getContext(), uris, jingles, Boolean.TRUE.equals(call.getBoolean("news", false)));
+            MixEngine.start(getContext(), uris, jingles, Boolean.TRUE.equals(call.getBoolean("news", false)),
+                call.getString("deviceId", ""), call.getString("wiimHost", ""));
             call.resolve();
         } catch (Exception e) {
             call.reject(e.getMessage());
@@ -53,6 +54,13 @@ public class BitterMixPlugin extends Plugin {
     public void stop(PluginCall call) {
         MixEngine.stop();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void running(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("running", MixEngine.running());
+        call.resolve(r);
     }
 
     /** Draait de telefoon-mix, en welke nummers speelde hij sinds de vorige keer vragen. */

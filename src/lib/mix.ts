@@ -300,21 +300,32 @@ export async function playMix(dest: sp.Dest) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
   await sp.play({ uris }, dest);
+  // Het Android-deel regelt de jingles en het nieuws, ook met het scherm uit (telefoon: NATIVE_API 70, WiiM: 71).
   if (isNative) {
     try {
-      if (onPhone) {
-        await sp.syncTokens();
-        const base = store.settings().updateUrl.replace(/\/$/, '');
-        const jingles = Object.entries(VOICES).map(([id, ms]) => ({ url: `${base}/jingles/${id}.mp3`, ms }));
-        await sp.BitterMix.start({ uris, jingles, news: !!store.settings().mixNews });
-      } else {
-        await sp.BitterMix.stop();
-      }
+      const s = store.settings();
+      const deviceId = onPhone ? (await sp.findPhone())?.id : s.spotifyDeviceId;
+      const base = s.updateUrl.replace(/\/$/, '');
+      const jingles = Object.entries(VOICES).map(([id, ms]) => ({ url: `${base}/jingles/${id}.mp3`, ms }));
+      await sp.syncTokens();
+      // Oudere APK (70) kent de WiiM nog niet: dan doet de app het daar zelf, zoals voorheen.
+      if (!onPhone) await sp.BitterMix.running();
+      await sp.BitterMix.start({ uris, jingles, news: !!s.mixNews, deviceId: deviceId ?? '', wiimHost: onPhone ? '' : s.wiimHost });
     } catch {
-      /* oudere APK: de mix speelt gewoon, zonder jingles op de telefoon */
+      /* oudere APK: de mix speelt gewoon */
     }
   }
   return uris.length;
+}
+
+/** Regelt het Android-deel de overgangen? Dan doet de app het niet ook nog eens. */
+export async function nativeRuns(): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    return (await sp.BitterMix.running()).running;
+  } catch {
+    return false;
+  }
 }
 
 /** Wat de telefoon-mix speelde terwijl de app dicht was, meetellen tegen herhalingen. */

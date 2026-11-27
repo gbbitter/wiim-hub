@@ -34,9 +34,10 @@ final class MixEngine {
 
     private static MixEngine engine;
 
-    static synchronized void start(Context c, List<String> uris, List<String[]> jingles, boolean news) {
+    /** deviceId: het Spotify-apparaat (telefoon of WiiM). wiimHost: alleen bij de WiiM, dan speelt die de jingles. */
+    static synchronized void start(Context c, List<String> uris, List<String[]> jingles, boolean news, String deviceId, String wiimHost) {
         stop();
-        engine = new MixEngine(c.getApplicationContext(), uris, jingles, news);
+        engine = new MixEngine(c.getApplicationContext(), uris, jingles, news, deviceId, wiimHost);
     }
 
     static synchronized void stop() {
@@ -60,6 +61,8 @@ final class MixEngine {
     private final List<String> uris;
     private final List<String[]> jingles; // {url, ms}
     private final boolean news;
+    private final String deviceId;
+    private final String wiimHost;
     private final HandlerThread thread = new HandlerThread("BitterMix");
     private final Handler h;
     private final PowerManager.WakeLock wake;
@@ -70,8 +73,10 @@ final class MixEngine {
     private String plannedFor = null;
     private ExoPlayer player;
 
-    private MixEngine(Context ctx, List<String> uris, List<String[]> jingles, boolean news) {
+    private MixEngine(Context ctx, List<String> uris, List<String[]> jingles, boolean news, String deviceId, String wiimHost) {
         this.ctx = ctx;
+        this.deviceId = deviceId == null ? "" : deviceId;
+        this.wiimHost = wiimHost == null || wiimHost.isEmpty() ? null : wiimHost;
         this.uris = new ArrayList<>(uris);
         this.jingles = jingles;
         this.news = news;
@@ -118,7 +123,7 @@ final class MixEngine {
             boolean inGrace = now < graceUntil;
             if (dev == null || item == null) {
                 if (!inGrace && idle(now)) return;
-            } else if (!"smartphone".equalsIgnoreCase(dev.optString("type"))) {
+            } else if (!ours(dev)) {
                 // De mix speelt nu ergens anders (WiiM, computer): dan is dit niet meer nodig.
                 if (!inGrace) { end(); return; }
             } else {
@@ -160,6 +165,12 @@ final class MixEngine {
             next = 15_000;
         }
         if (alive) h.postDelayed(this::poll, Math.max(1000, next));
+    }
+
+    /** Speelt Spotify op het apparaat van deze mix? */
+    private boolean ours(JSONObject dev) {
+        if (!deviceId.isEmpty()) return deviceId.equals(dev.optString("id"));
+        return wiimHost == null && "smartphone".equalsIgnoreCase(dev.optString("type"));
     }
 
     /** Lang niets aan het spelen: dan stoppen. */
@@ -232,7 +243,7 @@ final class MixEngine {
             JSONObject s = new JSONObject(r[1]);
             JSONObject dev = s.optJSONObject("device");
             JSONObject item = s.optJSONObject("item");
-            if (dev == null || item == null || !"smartphone".equalsIgnoreCase(dev.optString("type"))) return;
+            if (dev == null || item == null || !ours(dev)) return;
             String cur = item.optString("uri");
             boolean same = cur.equals(uri);
             // Te laat (het volgende nummer loopt al even) of iets anders gekozen: overslaan.
@@ -243,8 +254,12 @@ final class MixEngine {
             if (rest.isEmpty()) rest = again();
             String devId = dev.optString("id");
             if (brk != null) {
-                SpotifyNative.api(ctx, "PUT", "/me/player/pause?device_id=" + Uri.encode(devId), null);
-                playBreak(brk, rest, devId);
+                if (wiimHost != null) {
+                    wiimBreak(brk, rest, devId);
+                } else {
+                    SpotifyNative.api(ctx, "PUT", "/me/player/pause?device_id=" + Uri.encode(devId), null);
+                    playBreak(brk, rest, devId);
+                }
             } else {
                 resume(rest, devId);
             }
@@ -267,26 +282,77 @@ final class MixEngine {
         return l;
     }
 
-    private void resume(List<String> rest, String devId) {
+    private boolean resume(List<String> rest, String devId) {
         String body;
         try {
             JSONArray a = new JSONArray();
             for (String u : rest) a.put(u);
             body = new JSONObject().put("uris", a).toString();
         } catch (Exception e) {
-            return;
+            return false;
         }
         String path = "/me/player/play?device_id=" + Uri.encode(devId);
-        for (int i = 0; i < 2; i++) {
+        boolean ok = false;
+        for (int i = 0; i < 2 && !ok; i++) {
             try {
                 String[] r = SpotifyNative.api(ctx, "PUT", path, body);
-                int code = Integer.parseInt(r[0]);
-                if (code < 300) break;
+                ok = Integer.parseInt(r[0]) < 300;
             } catch (Exception ignored) {}
-            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+            if (!ok) try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
         }
+        // De WiiM-dienst niet laten denken dat de radio stilviel (die zet anders na 15 s een zender aan).
+        WiimRemoteService.lastCommandAt = System.currentTimeMillis();
         graceUntil = System.currentTimeMillis() + 10_000;
         plannedFor = null;
+        return ok;
+    }
+
+    /* ---------- Jingle/nieuws op de WiiM (zoals de app dat deed, maar nu ook met het scherm uit) ---------- */
+
+    private String wiim(String command) throws Exception {
+        String h = WiimRemoteService.host != null ? WiimRemoteService.host : wiimHost;
+        return WiimHttpPlugin.lanFetch("https://" + h + "/httpapi.asp?command=" + command, 3000);
+    }
+
+    private void wiimBreak(String[] brk, List<String> rest, String devId) {
+        boolean isNews = "news".equals(brk[2]);
+        long ms = Long.parseLong(brk[1]);
+        try {
+            wiim("setPlayerCmd:play:" + brk[0].replace("&", "%26").replace("#", "%23").replace(" ", "%20"));
+        } catch (Exception e) {
+            resume(rest, devId);
+            return;
+        }
+        long t0 = System.currentTimeMillis();
+        long started = 0;
+        boolean radio = true;
+        while (alive) {
+            try { Thread.sleep(300); } catch (InterruptedException e) { return; }
+            long now = System.currentTimeMillis();
+            String st = "";
+            long pos = 0;
+            radio = true;
+            try {
+                JSONObject p = new JSONObject(wiim("getPlayerStatus"));
+                st = p.optString("status");
+                pos = p.optLong("curpos");
+                // 31 = Spotify Connect: dan is de jingle (nog) niet begonnen of heeft iemand Spotify weer aangezet.
+                radio = !"31".equals(p.optString("mode"));
+            } catch (Exception ignored) {}
+            if (started == 0 && "play".equals(st) && radio) started = now;
+            if (started == 0 && now - t0 > 12_000) break;
+            if (started != 0 && isNews && now - started >= ms) break;
+            if (started != 0 && !isNews && ("stop".equals(st) || pos >= ms - 1800 || now - started > ms)) break;
+            if (now - t0 > ms + 20_000) break;
+        }
+        if (!alive) return;
+        breakDone(brk);
+        // Tijdens het nieuws zelf iets anders gekozen? Dan niet terugschakelen.
+        if (isNews && !radio) return;
+        if (!resume(rest, devId)) {
+            // Lukt het niet, dan stil op pauze (en niet een radiozender die vanzelf aangaat).
+            try { wiim("setPlayerCmd:pause"); } catch (Exception ignored) {}
+        }
     }
 
     private void playBreak(String[] brk, List<String> rest, String devId) {

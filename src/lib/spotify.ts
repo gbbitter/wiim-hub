@@ -73,7 +73,9 @@ function saveTokens(t: Tokens | null, mirror = true) {
 export interface BitterMixPlugin {
   setTokens(o: { json: string | null }): Promise<void>;
   getTokens(): Promise<{ json: string | null }>;
-  start(o: { uris: string[]; jingles: { url: string; ms: number }[]; news: boolean }): Promise<void>;
+  start(o: { uris: string[]; jingles: { url: string; ms: number }[]; news: boolean; deviceId?: string; wiimHost?: string }): Promise<void>;
+  /** Vanaf NATIVE_API 71. */
+  running(): Promise<{ running: boolean }>;
   stop(): Promise<void>;
   state(): Promise<{ running: boolean; played: [string, number][] }>;
 }

@@ -844,6 +844,7 @@ export function App() {
     if (transitionBusy.current) return;
     transitionBusy.current = true;
     try {
+      if (await mix.nativeRuns()) return;
       const st = await wiim.status();
       if (st.source !== 'spotify') return;
       const same = st.title === title;
