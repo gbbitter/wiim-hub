@@ -297,9 +297,8 @@ export function learn(uri: string, a: string, skipped: boolean) {
 /** De zender starten op de WiiM (of telefoon). */
 export async function playMix(dest: sp.Dest) {
   // Op de telefoon (Android) regelt het Android-deel de jingles en het nieuws, ook met het scherm uit.
-  // Dan een langere lijst: ~120 nummers is zo'n 7 uur; daarna husselt hij de lijst opnieuw.
-  const onPhone = isNative && dest.output === 'phone';
-  const uris = await buildMix(onPhone ? 120 : SIZE);
+  // In de Android-app (telefoon én WiiM) een lange lijst: ~150 nummers is zo'n 9 uur; daarna husselt hij de lijst opnieuw.
+  const uris = await buildMix(isNative ? 150 : SIZE);
   if (uris.length < 5) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
