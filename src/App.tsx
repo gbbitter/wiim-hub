@@ -853,7 +853,23 @@ export function App() {
       if (!uris.length) uris = await mix.buildMix();
       if (brk) {
         await wiim.playUrl(brk.url, brk.news ? 'NOS nieuws' : 'BitterFM');
-        await wait(brk.ms + 400);
+        // Wachten tot de WiiM echt speelt (omschakelen van Spotify kost een paar seconden),
+        // en dan tot de jingle klaar is. Niet op een vaste tijd: dan viel de jingle soms weg.
+        const t0 = Date.now();
+        let started = 0;
+        for (;;) {
+          await wait(500);
+          const st2 = await wiim.status().catch(() => null);
+          const now = Date.now();
+          if (!started && st2?.state === 'play' && st2.source === 'radio') started = now;
+          if (!started && now - t0 > 12_000) {
+            say('De WiiM kon de jingle niet starten', 'err');
+            break;
+          }
+          if (started && brk.news && now - started >= brk.ms) break;
+          if (started && !brk.news && (st2?.state === 'stop' || (st2?.positionMs ?? 0) >= brk.ms - 400 || now - started > brk.ms + 3000)) break;
+          if (now - t0 > brk.ms + 20_000) break;
+        }
         mix.breakDone(brk);
         // Tijdens het nieuws zelf iets anders gekozen? Dan niet terugschakelen.
         if (brk.news && (await wiim.status()).source !== 'radio') return;
