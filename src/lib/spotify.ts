@@ -248,6 +248,8 @@ export interface Item {
   albumId?: string;
   artistId?: string;
   explicit?: boolean;
+  /** Voor nummers: releasedatum van het album ('2026-10-03', soms alleen '2026'). */
+  released?: string;
   /** Voor albums: 'album', 'single' of 'compilation'. */
   group?: string;
 }
@@ -278,6 +280,7 @@ export function toTrack(t: Raw): Item {
     albumId: t.album?.id,
     artistId: t.artists?.[0]?.id,
     explicit: t.explicit,
+    released: t.album?.release_date,
   };
 }
 
@@ -353,6 +356,12 @@ export async function search(q: string): Promise<SearchResults> {
     shows: compact<Raw>(r.shows?.items).map(toShow),
     episodes: compact<Raw>(r.episodes?.items).map((e) => toEpisode(e)),
   };
+}
+
+/** Losse nummers zoeken (max 10 per keer), bijv. 'genre:punk year:2026'. */
+export async function searchTracks(q: string, offset = 0): Promise<Item[]> {
+  const r = await api<Raw>(`/search?type=track&limit=10&offset=${offset}&q=${encodeURIComponent(q)}`);
+  return compact<Raw>(r.tracks?.items).map(toTrack);
 }
 
 /* ---------- Je bibliotheek ---------- */

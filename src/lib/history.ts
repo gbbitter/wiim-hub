@@ -7,6 +7,8 @@ export interface Played {
   title: string;
   artist: string;
   at: number;
+  /** Alleen in de lange lijst: van welke zender. */
+  station?: string;
 }
 
 const KEY = 'bitterfm.played';
@@ -47,7 +49,7 @@ export function recordPlayed(stationId: string, title: string, artist: string): 
     localStorage.setItem(KEY, JSON.stringify(all));
     // Lange lijst over alle zenders samen, voor de BitterFM-zender (los van 'Eerder gedraaid').
     const log: Played[] = JSON.parse(localStorage.getItem(LOG) ?? '[]');
-    localStorage.setItem(LOG, JSON.stringify([{ title, artist, at: Date.now() }, ...log].slice(0, LOG_MAX)));
+    localStorage.setItem(LOG, JSON.stringify([{ title, artist, at: Date.now(), station: stationId }, ...log].slice(0, LOG_MAX)));
   } catch {
     /* vol of geblokkeerd: dan alleen deze sessie */
   }

@@ -1,5 +1,6 @@
 import * as sp from './spotify';
 import { radioLog, type Played } from './history';
+import { store } from './store';
 
 /**
  * De BitterFM-zender: een eigen 'radio' van hele nummers via Spotify.
@@ -47,72 +48,112 @@ interface Cand {
   title: string;
   artist: string;
   score: number;
+  /** Releasedatum, als bekend. */
+  d?: string;
 }
+
+/** Genres waar BitterFM nieuwe muziek in zoekt (Gijs, 27 nov). */
+const GENRES = ['indie', 'indie rock', 'garage rock', 'alternative', 'alt-country', 'punk', 'post-punk', 'americana'];
+
+/** Hoe nieuw: maanden sinds de release (onbekend = oud). */
+function months(d?: string): number {
+  if (!d) return 999;
+  const t = Date.parse(d.length === 4 ? `${d}-07-01` : d.length === 7 ? `${d}-15` : d);
+  return Number.isNaN(t) ? 999 : (Date.now() - t) / (30 * 24 * 3600_000);
+}
+const isNew = (d?: string) => months(d) <= 12;
+/** Extra punten voor nieuwe releases: hoe verser, hoe meer. */
+const fresh = (d?: string) => {
+  const m = months(d);
+  return m <= 3 ? 4 : m <= 6 ? 3 : m <= 12 ? 1.5 : 0;
+};
+
+type Found = { u: string; d?: string } | string | null;
+const foundUri = (f: Found | undefined) => (typeof f === 'string' ? f : f?.u ?? null);
+const foundDate = (f: Found | undefined) => (typeof f === 'string' ? undefined : f?.d);
 
 /** Radionummers: uit de lange lijst plus 'Eerder gedraaid' per zender (die bestond al eerder). */
 function radioPlays(): Played[] {
   const per = read<Record<string, Played[]>>('bitterfm.played', {});
   const seen = new Set<string>();
-  return [...radioLog(), ...Object.values(per).flat()].filter((p) => {
+  const old = Object.entries(per).flatMap(([station, l]) => l.map((p) => ({ ...p, station })));
+  return [...radioLog(), ...old].filter((p) => {
     const k = `${norm(p.title)}|${p.at}`;
     return !!p.title && !!p.artist && !seen.has(k) && !!seen.add(k);
   });
 }
 
-/** Stelt een nieuwe reeks nummers samen. */
+const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
+
+/** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
 export async function buildMix(): Promise<string[]> {
   const fb = read<Record<string, Fb>>(FB, {});
-  const cache = read<Record<string, string | null>>(CACHE, {});
+  const cache = read<Record<string, Found>>(CACHE, {});
   const cands = new Map<string, Cand>();
-  const add = (t: { uri: string; name: string; subtitle: string }, pts: number) => {
+  const add = (t: { uri: string; name: string; subtitle: string; released?: string }, pts: number) => {
     if (!t.uri?.startsWith('spotify:track:')) return;
     const c = cands.get(t.uri);
     if (c) c.score += pts;
-    else cands.set(t.uri, { uri: t.uri, title: t.name, artist: t.subtitle, score: pts });
+    else cands.set(t.uri, { uri: t.uri, title: t.name, artist: t.subtitle, score: pts + fresh(t.released), d: t.released });
   };
 
-  // 1. Spotify: radioplaylist ('Gehoord'), nummers die je leuk vindt, je toptracks. Wat mislukt, slaan we over.
+  // 1. Spotify. Wat mislukt, slaan we over.
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
-  const [heard, liked1, liked2, top, recent] = await Promise.all([
+  const y = new Date().getFullYear();
+  const genreQ = shuffle(GENRES)
+    .slice(0, 5)
+    .map((g) => safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, Math.floor(Math.random() * 5) * 10), []));
+  const [heard, liked, top, recent, ...genre] = await Promise.all([
     safe(sp.heardTracks(), []),
     safe(sp.likedTracks(0), { items: [], total: 0 }),
-    safe(sp.likedTracks(50), { items: [], total: 0 }),
     safe(sp.topTracks(), []),
     safe(sp.recentlyPlayed(), []),
+    ...genreQ,
   ]);
+  // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
   heard.forEach((t) => add(t, 3));
-  [...liked1.items, ...liked2.items].forEach((t) => add(t, 2));
-  top.forEach((t) => add(t, 1.5));
+  liked.items.forEach((t) => add(t, 0.5));
+  top.forEach((t) => add(t, 0.5));
+  // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
+  genre.flat().forEach((t) => isNew(t.released) && add(t, 1.5));
 
-  // 2. Radio: wat je zenders draaiden terwijl je luisterde. Vaker gehoord = hoger; rond dit uur gehoord = extra.
+  // 2. Radio: wat je zenders draaiden terwijl je luisterde. Pinguin telt extra, vaker gehoord en rond dit uur ook.
+  const pinguin = new Set(store.stations().filter((s) => /pinguin/i.test(s.name)).map((s) => s.id));
   const hour = new Date().getHours();
   const near = (at: number) => {
     const d = Math.abs(new Date(at).getHours() - hour);
     return Math.min(d, 24 - d) <= 2;
   };
-  const byKey = new Map<string, { p: Played; n: number; near: boolean }>();
+  const byKey = new Map<string, { p: Played; n: number; near: boolean; pin: boolean }>();
   for (const p of radioPlays()) {
     const k = `${norm(p.title)}|${firstArtist(p.artist)}`;
+    const pin = !!p.station && (pinguin.has(p.station) || /pinguin/i.test(p.station));
     const e = byKey.get(k);
     if (e) {
       e.n++;
       e.near ||= near(p.at);
-    } else byKey.set(k, { p, n: 1, near: near(p.at) });
+      e.pin ||= pin;
+    } else byKey.set(k, { p, n: 1, near: near(p.at), pin });
   }
-  // Nog niet opgezochte nummers: de vaakst gehoorde eerst, een beperkt aantal per keer.
-  const todo = [...byKey.entries()].filter(([k]) => !(k in cache)).sort((a, b) => b[1].n - a[1].n).slice(0, LOOKUPS);
+  // Nog niet opgezochte nummers (of van voor de releasedatum): Pinguin en de vaakst gehoorde eerst.
+  const todo = [...byKey.entries()]
+    .filter(([k]) => !(k in cache) || typeof cache[k] === 'string')
+    .sort((a, b) => Number(b[1].pin) - Number(a[1].pin) || b[1].n - a[1].n)
+    .slice(0, LOOKUPS);
   for (let i = 0; i < todo.length; i += 4) {
     await Promise.all(
       todo.slice(i, i + 4).map(async ([k, { p }]) => {
         const t = await sp.findTrack(p.title, p.artist).catch(() => undefined);
-        if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? t.uri : null;
+        if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? { u: t.uri, d: t.released } : null;
       }),
     );
   }
   write(CACHE, cache);
-  for (const [k, { p, n, near: isNear }] of byKey) {
-    const uri = cache[k];
-    if (uri) add({ uri, name: p.title, subtitle: p.artist }, 2 + Math.min(n - 1, 4) * 0.5 + (isNear ? 1 : 0));
+  for (const [k, { p, n, near: isNear, pin }] of byKey) {
+    const uri = foundUri(cache[k]);
+    const d = foundDate(cache[k]);
+    // Pinguin draait veel nieuwe releases: die krijgen de meeste voorrang.
+    if (uri) add({ uri, name: p.title, subtitle: p.artist, released: d }, 1.5 + Math.min(n - 1, 4) * 0.5 + (isNear ? 1 : 0) + (pin ? (isNew(d) ? 3 : 1) : 0));
   }
 
   // 3. Wat je net op Spotify hoorde: even niet.
@@ -134,13 +175,16 @@ export async function buildMix(): Promise<string[]> {
   }
   list.sort((a, b) => b.score - a.score);
 
-  // 5. Niet twee keer dezelfde artiest kort na elkaar.
+  // 5. Zo'n twee derde nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
   const out: Cand[] = [];
-  const rest = [...list];
-  while (out.length < SIZE && rest.length) {
+  const pools = [list.filter((c) => isNew(c.d)), list.filter((c) => !isNew(c.d))];
+  while (out.length < SIZE && (pools[0].length || pools[1].length)) {
+    const newCount = out.filter((c) => isNew(c.d)).length;
+    let pool = newCount < (out.length + 1) * 0.65 ? pools[0] : pools[1];
+    if (!pool.length) pool = pools[0].length ? pools[0] : pools[1];
     const recentArtists = out.slice(-4).map((c) => firstArtist(c.artist));
-    const i = rest.findIndex((c) => !recentArtists.includes(firstArtist(c.artist)));
-    out.push(rest.splice(i < 0 ? 0 : i, 1)[0]);
+    const i = pool.findIndex((c) => !recentArtists.includes(firstArtist(c.artist)));
+    out.push(pool.splice(i < 0 ? 0 : i, 1)[0]);
   }
   write(
     NOW,
