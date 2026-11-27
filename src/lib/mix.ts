@@ -225,8 +225,8 @@ export async function playMix(dest: sp.Dest) {
 
 /** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
 const VOICES: Record<string, number> = {
-  // Zelf ingesproken door Gijs (27 nov), met gitaarakkoord.
-  gijs1: 9927,
+  // Zelf ingesproken door Gijs (27 nov), met vervormde rockgitaar en drums.
+  gijs1: 10632,
   uur1: 5982, uur2: 6008, uur3: 6008, uur4: 6087, uur5: 6113, uur6: 6008,
   uur7: 6113, uur8: 5982, uur9: 6113, uur10: 5982, uur11: 5982, uur12: 6113,
 };
