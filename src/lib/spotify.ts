@@ -76,6 +76,8 @@ export interface BitterMixPlugin {
   start(o: { uris: string[]; jingles: { url: string; ms: number }[]; news: boolean; deviceId?: string; wiimHost?: string }): Promise<void>;
   /** Vanaf NATIVE_API 71. */
   running(): Promise<{ running: boolean }>;
+  exactAlarm(): Promise<{ granted: boolean }>;
+  openExactAlarm(): Promise<void>;
   stop(): Promise<void>;
   state(): Promise<{ running: boolean; played: [string, number][] }>;
 }

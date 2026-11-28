@@ -76,6 +76,38 @@ final class MixEngine {
         } catch (Exception ignored) {}
     }
 
+    /** Wekker afgegaan: kort wakker blijven en meteen kijken. */
+    static synchronized void alarm(Context c) {
+        if (engine == null) { restore(c); return; }
+        engine.wake.acquire(60_000L);
+        engine.h.removeCallbacks(engine.pollTask);
+        engine.h.post(engine.pollTask);
+    }
+
+    /** Mag de app precies op tijd wekken? (Android 12+: instelling 'Wekkers en herinneringen'.) */
+    static boolean canExact(Context c) {
+        android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        return am != null && (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms());
+    }
+
+    private android.app.PendingIntent alarmIntent() {
+        return android.app.PendingIntent.getBroadcast(ctx, 0, new android.content.Intent(ctx, MixAlarm.class),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Over 'ms' wekken; true als dat precies kan (dan hoeft de telefoon niet wakker te blijven). */
+    private boolean wakeIn(long ms) {
+        try {
+            if (!canExact(ctx)) return false;
+            android.app.AlarmManager am = (android.app.AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            am.setExactAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                android.os.SystemClock.elapsedRealtime() + ms, alarmIntent());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static synchronized boolean running() {
         return engine != null;
     }
@@ -102,6 +134,8 @@ final class MixEngine {
     private long idleSince = 0;
     private String lastUri = null;
     private String plannedFor = null;
+    /** Eén vaste taak, zodat wekker en timer nooit samen een tweede kijkronde starten. */
+    private final Runnable pollTask = this::poll;
     private ExoPlayer player;
 
     private MixEngine(Context ctx, List<String> uris, List<String[]> jingles, boolean news, String deviceId, String wiimHost) {
@@ -117,11 +151,14 @@ final class MixEngine {
         thread.start();
         h = new Handler(thread.getLooper());
         graceUntil = System.currentTimeMillis() + 20_000;
-        h.postDelayed(this::poll, 4000);
+        h.postDelayed(pollTask, 4000);
     }
 
     private void quit() {
         alive = false;
+        try {
+            ((android.app.AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE)).cancel(alarmIntent());
+        } catch (Exception ignored) {}
         h.post(() -> {
             releasePlayer();
             if (wake.isHeld()) wake.release();
@@ -146,6 +183,7 @@ final class MixEngine {
 
     private void poll() {
         if (!alive) return;
+        h.removeCallbacks(pollTask);
         long next = 10_000;
         try {
             String[] r = SpotifyNative.api(ctx, "GET", "/me/player", null);
@@ -171,12 +209,19 @@ final class MixEngine {
                     idleSince = 0;
                     // Telefoon wakker houden alleen als hij niet zelf al speelt (WiiM-stand); op de telefoon
                     // houdt Spotify hem al wakker.
-                    if (wiimHost != null) wake.acquire(3 * 60_000L);
+                    if (wiimHost != null) wake.acquire(60_000L);
                     if (!uri.equals(lastUri)) { lastUri = uri; markPlayed(uri); }
                     long left = item.optLong("duration_ms") - s.optLong("progress_ms");
                     if (left > 16_000) {
                         // Zuinig: niet elke 15 s vragen, maar hooguit eens per minuut en net voor het einde (Gijs 27 nov).
                         next = Math.min(60_000, left - 14_000);
+                        // WiiM-stand met wekker: pas vlak voor het einde weer kijken, telefoon mag tussendoor slapen.
+                        // Hooguit 3 min, zodat een overgeslagen nummer niet ongemerkt blijft.
+                        long sleep = Math.min(180_000, left - 14_000);
+                        if (wiimHost != null && wakeIn(sleep)) {
+                            next = sleep;
+                            if (wake.isHeld()) wake.release();
+                        }
                     } else if (!uri.equals(plannedFor)) {
                         plannedFor = uri;
                         long endsAt = now + left;
@@ -216,7 +261,10 @@ final class MixEngine {
             if (idle(System.currentTimeMillis())) return;
             next = 15_000;
         }
-        if (alive) h.postDelayed(this::poll, Math.max(1000, next));
+        if (alive) {
+            h.removeCallbacks(pollTask);
+            h.postDelayed(pollTask, Math.max(1000, next));
+        }
     }
 
     /** Speelt Spotify op het apparaat van deze mix? */

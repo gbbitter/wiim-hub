@@ -27,6 +27,15 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
   const [log, setLog] = useState('');
   const [vriend, setVriendState] = useState(() => isVriend());
   const [reminder, setReminder] = useState('');
+  // Mag de mix precies op tijd wekken? Opnieuw kijken als je terugkomt uit de Android-instellingen.
+  const [exact, setExact] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!isNative) return;
+    const check = () => void sp.BitterMix.exactAlarm().then((r) => setExact(r.granted)).catch(() => setExact(null));
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
   const toggleVriend = async (on: boolean) => {
     setVriendState(on);
     const ok = await setVriend(on);
@@ -271,6 +280,15 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
             </span>
             <input className="set-switch" type="checkbox" checked={!!settings.mixNews} onChange={(e) => onSettings({ mixNews: e.target.checked })} />
           </label>
+        )}
+        {isNative && exact === false && (
+          <div className="set-line">
+            <span className="set-text">
+              <span className="set-title">Zuiniger mixen via de WiiM</span>
+              <span className="set-sub">Sta 'Wekkers en herinneringen' toe: dan slaapt je telefoon tussen de jingles door</span>
+            </span>
+            <button className="btn" onClick={() => void sp.BitterMix.openExactAlarm()}>Toestaan</button>
+          </div>
         )}
         {banned.length > 0 && (
           <div className="set-line">

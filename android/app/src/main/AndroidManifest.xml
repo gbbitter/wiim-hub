@@ -66,6 +66,7 @@
         </service>
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <receiver android:name=".MixAlarm" android:exported="false" />
         <receiver android:name=".VondstReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -89,6 +90,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- BitterFM-mix: precies op tijd wakker worden voor een jingle, in plaats van de telefoon wakker te houden. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

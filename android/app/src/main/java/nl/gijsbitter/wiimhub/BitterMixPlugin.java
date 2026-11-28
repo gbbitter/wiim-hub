@@ -56,6 +56,25 @@ public class BitterMixPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Mag de mix precies op tijd wekken (zuiniger)? */
+    @PluginMethod
+    public void exactAlarm(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("granted", MixEngine.canExact(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openExactAlarm(PluginCall call) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                android.net.Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
     @PluginMethod
     public void running(PluginCall call) {
         JSObject r = new JSObject();
