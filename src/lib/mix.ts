@@ -214,7 +214,26 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     // Pinguin draait veel nieuwe releases: die krijgen de meeste voorrang.
     // Andere zenders (bijv. KINK DNA) draaien veel klassiekers: daarvan alleen de nieuwe nummers.
     if (uri && (pin || isNew(d)))
-      add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 3 : 1) : 0), pin ? 'Pinguin' : 'KINK', pin);
+      add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 1.5 : 0.5) : 0), pin ? 'Pinguin' : 'KINK', pin);
+  }
+
+  // 2a. Ontdekken (gratis, Gijs 28 nov: 'afwisselender binnen mijn genres'): van artiesten die Pinguin, KINK en je
+  // Gehoord-lijst draaien het nieuwste werk zoeken, niet het nummer dat je al kent. Elke start andere artiesten.
+  const playedNow = read<PlayedMap>(PLAYED, {});
+  const heardArtists = new Set(Object.values(playedNow).filter((p) => Date.now() - p.at < 7 * DAY).map((p) => p.a));
+  const seedNames = new Map<string, string>();
+  for (const { p } of byKey.values()) seedNames.set(firstArtist(p.artist), p.artist.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
+  for (const t of heard) seedNames.set(firstArtist(t.subtitle), t.subtitle.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
+  const seeds = shuffle([...seedNames.entries()].filter(([k]) => !heardArtists.has(k) && !blocked().has(k))).slice(0, 30);
+  for (let i = 0; i < seeds.length; i += 3) {
+    await Promise.all(
+      seeds.slice(i, i + 3).map(async ([key, name]) => {
+        const found = await safe(sp.searchTracks(`artist:"${name}" year:${y - 1}-${y}`, 0), []);
+        const own = found.filter((t) => firstArtist(t.subtitle) === key && isNew(t.released) && !playedNow[t.uri]);
+        const t = own[Math.floor(Math.random() * own.length)];
+        if (t) add(t, 2.5, `Nieuw van ${name}`);
+      }),
+    );
   }
 
   // 2b. Genres controleren. Alles buiten Gehoord/Pinguin moet bekende, passende genres hebben (Gijs: geen meuk,
@@ -226,7 +245,8 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   for (const [uri, c] of cands) {
     const g = c.aid ? gcache[c.aid] : undefined;
     // Genres niet op te vragen (Spotify even onbereikbaar): dan alleen wat uit de genre-zoekopdracht kwam.
-    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : g === undefined ? !c.src.startsWith('Nieuw in') : !g.length || !fits(g);
+    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? !c.src.startsWith('Nieuw') : !fits(g);
+    // (Spotify kent van veel kleine en nieuwe bands geen genre: die uit genre-zoeken en 'Nieuw van' mogen dan wel.)
     if (bad) cands.delete(uri);
   }
 
