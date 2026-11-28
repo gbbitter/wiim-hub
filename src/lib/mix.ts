@@ -170,7 +170,8 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     genre.push(...part);
   }
   // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
-  heard.forEach((t) => add(t, 1.5, 'Gehoord op de radio', true));
+  // Gijs 28 nov: wel langs laten komen, maar niet de hoogste voorrang (anders 'kan ik net zo goed de playlist opzetten').
+  heard.forEach((t) => add(t, 0.5, 'Gehoord op de radio', true));
   liked.items.forEach((t) => add(t, 0.5, 'Je likes'));
   top.forEach((t) => add(t, 0.5, 'Je toptracks'));
   // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
@@ -282,9 +283,13 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
     const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
     const other = pool === pools[0] ? pools[1] : pools[0];
+    // Uit je Gehoord-lijst hooguit 1 op de 6 nummers.
+    const heardFull = out.filter((c) => c.src === 'Gehoord op de radio').length >= (out.length + 1) / 6;
     const pick = (max: number) => {
       for (const p of [pool, other]) {
-        const i = p.findIndex((c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max);
+        const i = p.findIndex(
+          (c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max && !(heardFull && c.src === 'Gehoord op de radio'),
+        );
         if (i >= 0) return p.splice(i, 1)[0];
       }
       return null;
