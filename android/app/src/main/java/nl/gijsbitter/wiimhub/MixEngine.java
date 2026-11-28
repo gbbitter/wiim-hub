@@ -186,7 +186,22 @@ final class MixEngine {
                         WiimLog.add("BitterFM-mix: nummer eindigt over " + left / 1000 + " s, " + (brk == null ? "geen jingle" : "news".equals(brk[2]) ? "nieuws" : "jingle") + (last ? ", lijst op" : ""));
                         if (brk != null || last) {
                             final String[] b = brk;
-                            h.postDelayed(() -> transition(uri, b), Math.max(0, left - (b != null ? 1500 : 800)));
+                            if (b != null) {
+                                // Alles nu al klaarzetten, zodat er op het moment zelf niets meer opgevraagd hoeft te worden
+                                // (Gijs 28 nov: te veel stilte). Pas vlak voor het echte einde wisselen: niets afkappen.
+                                List<String> rest = new ArrayList<>(uris.subList(idx + 1, uris.size()));
+                                if (rest.isEmpty()) rest = again();
+                                final List<String> r2 = rest;
+                                final String devId = dev.optString("id");
+                                if (wiimHost != null) {
+                                    h.postDelayed(() -> { if (alive) wiimBreak(b, r2, devId); }, Math.max(0, left - 700));
+                                } else {
+                                    preparePlayer(b);
+                                    h.postDelayed(() -> { if (alive) playBreak(b, r2, devId); }, Math.max(0, left - 350));
+                                }
+                            } else {
+                                h.postDelayed(() -> transition(uri, null), Math.max(0, left - 800));
+                            }
                             next = left + 30_000;
                         } else {
                             next = left + 3000;
@@ -395,7 +410,7 @@ final class MixEngine {
             if (started == 0 && "play".equals(st) && radio) started = now;
             if (started == 0 && now - t0 > 12_000) break;
             if (started != 0 && isNews && now - started >= ms) break;
-            if (started != 0 && !isNews && ("stop".equals(st) || pos >= ms - 1800 || now - started > ms)) break;
+            if (started != 0 && !isNews && ("stop".equals(st) || pos >= ms - 2600 || now - started > ms)) break;
             if (now - t0 > ms + 20_000) break;
         }
         if (!alive) return;
@@ -415,11 +430,7 @@ final class MixEngine {
         final long t0 = System.currentTimeMillis();
         final long[] started = { 0 };
         final boolean[] done = { false };
-        releasePlayer();
-        player = new ExoPlayer.Builder(ctx).setLooper(thread.getLooper()).build();
-        player.setAudioAttributes(new AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA).setContentType(isNews ? C.AUDIO_CONTENT_TYPE_SPEECH : C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
-        player.setWakeMode(C.WAKE_MODE_NETWORK);
+        if (player == null || !brk[0].equals(preparedUrl)) preparePlayer(brk);
         Runnable finish = new Runnable() {
             @Override public void run() {
                 if (done[0]) return;
@@ -460,13 +471,29 @@ final class MixEngine {
                 h.postDelayed(this, 250);
             }
         };
-        player.setMediaItem(MediaItem.fromUri(brk[0]));
-        player.prepare();
+        // Spotify pas nu stilzetten: de jingle staat al geladen klaar en begint meteen.
+        try { SpotifyNative.api(ctx, "PUT", "/me/player/pause?device_id=" + Uri.encode(devId), null); } catch (Exception ignored) {}
         player.play();
         h.postDelayed(watch, 250);
     }
 
+    private String preparedUrl = null;
+
+    /** Jingle of nieuws alvast laden (nog niet afspelen), zodat hij op het moment zelf direct klinkt. */
+    private void preparePlayer(String[] brk) {
+        releasePlayer();
+        boolean isNews = "news".equals(brk[2]);
+        player = new ExoPlayer.Builder(ctx).setLooper(thread.getLooper()).build();
+        player.setAudioAttributes(new AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA).setContentType(isNews ? C.AUDIO_CONTENT_TYPE_SPEECH : C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
+        player.setWakeMode(C.WAKE_MODE_NETWORK);
+        player.setMediaItem(MediaItem.fromUri(brk[0]));
+        player.prepare();
+        preparedUrl = brk[0];
+    }
+
     private void releasePlayer() {
+        preparedUrl = null;
         if (player != null) {
             try { player.release(); } catch (Exception ignored) {}
             player = null;
