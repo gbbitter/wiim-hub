@@ -3269,3 +3269,17 @@ body {
   font-size: 13px;
   opacity: 0.75;
 }
+
+/* Vaste balk achter de statusbalk van de telefoon (tijd, batterij), zodat
+   inhoud er bij scrollen niet doorheen schemert. */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--plate);
+  z-index: 1000;
+  pointer-events: none;
+}
