@@ -74,7 +74,7 @@ interface Cand {
 
 /* Alleen muziek die past: genres van de artiest volgens Spotify. */
 const GENRE_CACHE = 'bitterfm.mix.genres';
-const GOOD = /indie|garage|alt|punk|americana|country|folk|rock|grunge|shoegaze|emo|new wave|post-|psych|lo-fi|singer-songwriter|britpop|surf|stoner|noise|slowcore|jangle/i;
+const GOOD = /indie|garage|alt|punk|americana|country|folk|rock|grunge|shoegaze|emo|new wave|post-|psych|lo-fi|singer-songwriter|britpop|surf|stoner|noise|slowcore|jangle|dream pop|power pop|kraut/i;
 const BAD = /hip hop|rap|trap|drill|dutch|nederpop|levenslied|schlager|edm|dance|house|techno|k-pop|reggaeton|latin|r&b|eurovision|pop dance|teen pop|hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|happy hardcore|speedcore|terrorcore|jumpstyle|hands up|big room|dubstep|drum and bass|dnb|trance|hyperpop|phonk|bubblegum bass|nightcore/i;
 const fits = (g: string[]) => g.some((x) => GOOD.test(x)) && !g.some((x) => BAD.test(x));
 /** Voor Gehoord/Pinguin: alleen de harde dance eruit (Nederlandse indie e.d. mag daar wel). */
