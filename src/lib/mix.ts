@@ -138,6 +138,8 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     if (c) {
       c.score += pts;
       if (trusted && !c.trusted) Object.assign(c, { trusted, src });
+      // Ook gedraaid op Pinguin? Dan telt hij als Pinguin, niet als 'Gehoord' (hartjes op Pinguin belanden in Gehoord).
+      else if (src.startsWith('Pinguin') && c.src === 'Gehoord op de radio') c.src = src;
     } else {
       // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
       const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
