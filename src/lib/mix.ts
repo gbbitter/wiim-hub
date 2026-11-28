@@ -1,7 +1,7 @@
 import * as sp from './spotify';
 import { radioLog, type Played } from './history';
 import { store } from './store';
-import { isNative } from './native';
+import { isNative, webJson } from './native';
 
 /**
  * De BitterFM-zender: een eigen 'radio' van hele nummers via Spotify.
@@ -139,7 +139,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
       c.score += pts;
       if (trusted && !c.trusted) Object.assign(c, { trusted, src });
       // Ook gedraaid op Pinguin? Dan telt hij als Pinguin, niet als 'Gehoord' (hartjes op Pinguin belanden in Gehoord).
-      else if (src.startsWith('Pinguin') && c.src === 'Gehoord op de radio') c.src = src;
+      else if ((src.startsWith('Pinguin') || src === 'KINK') && c.src === 'Gehoord op de radio') c.src = src;
     } else {
       // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
       const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
@@ -220,6 +220,48 @@ export async function buildMix(size = SIZE): Promise<string[]> {
       add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (Date.now() - p.at < 3 * DAY ? 2 : Date.now() - p.at < 7 * DAY ? 1 : 0), 'Pinguin', true);
   }
 
+  // 2b'. KINK (Gijs 28 nov): wat KINK de afgelopen 3 dagen draaide, van hun eigen website (api.kink.nl). KINK draait veel
+  // klassiekers, dus alleen nummers van het afgelopen jaar. Per start 25 nieuwe opzoekingen in Spotify; de rest staat in de cache.
+  type KinkPlay = { start_datetime: string; track?: { data?: { title?: string; artist?: string } } };
+  const kinkDays = [0, 1, 2].map((n) => new Date(Date.now() - n * DAY).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }));
+  const kinkLists = await Promise.all(
+    kinkDays.map((d) =>
+      safe(
+        webJson<{ data: KinkPlay[] }>(`https://api.kink.nl/v2/played-tracks?stream=1&date=${d}&limit=400`).then((r) => r.data ?? []),
+        [] as KinkPlay[],
+      ),
+    ),
+  );
+  const kink = new Map<string, { title: string; artist: string; n: number; at: number }>();
+  for (const k of kinkLists.flat()) {
+    const title = k.track?.data?.title ?? '';
+    const artist = k.track?.data?.artist ?? '';
+    if (!title || !artist || isBlocked(artist)) continue;
+    const key = `${norm(title)}|${firstArtist(artist)}`;
+    const at = Date.parse(k.start_datetime) || 0;
+    const e = kink.get(key);
+    if (e) {
+      e.n++;
+      e.at = Math.max(e.at, at);
+    } else kink.set(key, { title, artist, n: 1, at });
+  }
+  const kinkTodo = [...kink.entries()].filter(([k]) => !(k in cache)).sort((a, b) => b[1].at - a[1].at).slice(0, 25);
+  for (let i = 0; i < kinkTodo.length; i += 4) {
+    await Promise.all(
+      kinkTodo.slice(i, i + 4).map(async ([k, p]) => {
+        const t = await sp.findTrack(p.title, p.artist).catch(() => undefined);
+        if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? { u: t.uri, d: t.released, a: t.artistId } : null;
+      }),
+    );
+  }
+  write(CACHE, cache);
+  for (const [k, p] of kink) {
+    const uri = foundUri(cache[k]);
+    const d = foundDate(cache[k]);
+    const aid = typeof cache[k] === 'object' ? (cache[k] as { a?: string } | null)?.a : undefined;
+    if (uri && isNew(d)) add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(p.n - 1, 3) * 0.5, 'KINK', true);
+  }
+
   // 2a. Ontdekken (gratis, Gijs 28 nov: 'afwisselender binnen mijn genres'): van artiesten die Pinguin, KINK en je
   // Gehoord-lijst draaien het nieuwste werk zoeken, niet het nummer dat je al kent. Elke start andere artiesten.
   const playedNow = read<PlayedMap>(PLAYED, {});
@@ -296,7 +338,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
 
   // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
-  const cat = (c: Cand) => (c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : 2);
+  const cat = (c: Cand) => (c.src.startsWith('Pinguin') || c.src === 'KINK' ? 0 : c.src === 'Gehoord op de radio' ? 1 : 2);
   const SHARE = [0.55, 0.25, 0.2];
   const pools: Cand[][] = [[], [], []];
   for (const c of list) pools[cat(c)].push(c);
@@ -500,7 +542,16 @@ export function mixFrom(title: string, after: boolean): string[] {
 
 const BLOCK = 'bitterfm.mix.block';
 /** Artiesten die nooit in de mix mogen (Gijs, 27 nov: Kuijpie). Namen zoals je ze ziet. */
-export const blockedNames = (): string[] => read<string[]>(BLOCK, ['Kuijpie']);
+export const blockedNames = (): string[] => {
+  const l = read<string[]>(BLOCK, ['Kuijpie']);
+  // Gijs 28 nov: 'geen Metallica, Volbeat of Oasis, die komen echt te vaak langs' (één keer toevoegen, daarna zelf te beheren).
+  if (!read<boolean>('bitterfm.mix.block2', false)) {
+    for (const n of ['Metallica', 'Volbeat', 'Oasis']) if (!l.some((x) => norm(x) === norm(n))) l.push(n);
+    write(BLOCK, l);
+    write('bitterfm.mix.block2', true);
+  }
+  return l;
+};
 const blocked = () => new Set(blockedNames().map(norm));
 /** Staat een van de artiesten van dit nummer op de lijst? */
 export const isBlocked = (artists: string) => artists.split(/,|&| feat\.? | ft\.? | x /i).some((a) => blocked().has(norm(a)));
