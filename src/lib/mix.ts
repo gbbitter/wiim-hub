@@ -14,7 +14,7 @@ const CACHE = 'bitterfm.mix.found';
 const NOW = 'bitterfm.mix.now';
 const SIZE = 50;
 /** Zoveel nieuwe radionummers per keer opzoeken in Spotify (zoeken kost tijd). */
-const LOOKUPS = 40;
+const LOOKUPS = 60;
 /** Gespeeld in de mix (blijft bewaard): uri -> tijdstip + artiest. */
 const PLAYED = 'bitterfm.mix.played';
 type PlayedMap = Record<string, { at: number; a: string }>;
@@ -149,15 +149,18 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
   const y = new Date().getFullYear();
   // Alle genres, elke keer een andere bladzijde: zo veel mogelijk verschillende nummers.
-  const genres = shuffle(GENRES).slice(0, 8);
+  const genres = shuffle(GENRES).slice(0, 4);
   // Drie verschillende bladzijden per genre: genoeg keus, ook nu onbekende genres niet meer meetellen.
   // Diep zoeken (tot plek 500): niet steeds dezelfde populaire top van elk genre.
   const pages = () => shuffle([...Array(50).keys()]).slice(0, 3);
-  const [heard, liked, top, recent] = await Promise.all([
+  // Gijs 28 nov: 'Pinguin Radio op mijn eigen zender, aangevuld met wat ik leuk vind en nieuwe muziek'.
+  // Openbare Pinguin-lijsten op Spotify (wat ze draaien, gisteren, hun Radar met nieuwe muziek). Spotify laat lijsten van
+  // anderen soms niet lezen: dan gewoon zonder, en blijft wat je zelf op Pinguin hoorde de bron.
+  const PINGUIN_LISTS = ['7yYY5cEXypTP1UdmOiOgLe', '2JEZsH7GidmBW0Tjs8gglv', '6zWdcqysR2auQWqZANUgWM'];
+  const [heard, recent, ...pinLists] = await Promise.all([
     safe(sp.heardTracks(), []),
-    safe(sp.likedTracks(0), { items: [], total: 0 }),
-    safe(sp.topTracks(), []),
     safe(sp.recentPlays(), []),
+    ...PINGUIN_LISTS.map((id) => safe(sp.playlist(id).then((d) => d.tracks), [] as sp.Item[])),
   ]);
   // Zoeken per genre in kleine groepjes: alles tegelijk gaf 'te veel verzoeken' bij Spotify (27 nov: lege mix).
   const genre: sp.Item[][] = [];
@@ -172,8 +175,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
   // Gijs 28 nov: wel langs laten komen, maar niet de hoogste voorrang (anders 'kan ik net zo goed de playlist opzetten').
   heard.forEach((t) => add(t, 0.5, 'Gehoord op de radio', true));
-  liked.items.forEach((t) => add(t, 0.5, 'Je likes'));
-  top.forEach((t) => add(t, 0.5, 'Je toptracks'));
+  pinLists.forEach((l) => l.forEach((t) => add(t, 2, 'Pinguin (gedraaid)', true)));
   // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
   genre.forEach((list, i) => list.forEach((t) => isNew(t.released) && add(t, 1.5, `Nieuw in ${genres[i]}`)));
 
@@ -181,16 +183,15 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
   const ids = (re: RegExp) => new Set(store.stations().filter((s) => re.test(s.name) || re.test(s.id)).map((s) => s.id));
   const pinguin = ids(/pinguin/i);
-  const kink = ids(/kink/i);
   const byKey = new Map<string, { p: Played; n: number; pin: boolean }>();
   for (const p of radioPlays()) {
     const k = `${norm(p.title)}|${firstArtist(p.artist)}`;
     const pin = !!p.station && (pinguin.has(p.station) || /pinguin/i.test(p.station));
-    if (!pin && !(p.station && (kink.has(p.station) || /kink/i.test(p.station)))) continue;
+    if (!pin) continue;
     const e = byKey.get(k);
     if (e) {
       e.n++;
-      e.pin ||= pin;
+      if (p.at > e.p.at) e.p = p;
     } else byKey.set(k, { p, n: 1, pin });
   }
   // Nog niet opgezochte nummers (of van voor de releasedatum): Pinguin en de vaakst gehoorde eerst.
@@ -214,7 +215,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     // Pinguin draait veel nieuwe releases: die krijgen de meeste voorrang.
     // Andere zenders (bijv. KINK DNA) draaien veel klassiekers: daarvan alleen de nieuwe nummers.
     if (uri && (pin || isNew(d)))
-      add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (pin ? (isNew(d) ? 1.5 : 0.5) : 0), pin ? 'Pinguin' : 'KINK', pin);
+      add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (Date.now() - p.at < 3 * DAY ? 2 : Date.now() - p.at < 7 * DAY ? 1 : 0), 'Pinguin', true);
   }
 
   // 2a. Ontdekken (gratis, Gijs 28 nov: 'afwisselender binnen mijn genres'): van artiesten die Pinguin, KINK en je
@@ -291,31 +292,29 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // Nog steeds bijna niets (bijv. Spotify gaf even geen antwoord)? Liever iets van vandaag dan helemaal niets.
   if (list.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length));
 
-  // 5. Zo'n 85% nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
+  // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
+  // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
+  const cat = (c: Cand) => (c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : 2);
+  const SHARE = [0.55, 0.25, 0.2];
+  const pools: Cand[][] = [[], [], []];
+  for (const c of list) pools[cat(c)].push(c);
   const out: Cand[] = [];
-  const pools = [list.filter((c) => isNew(c.d)), list.filter((c) => !isNew(c.d))];
-  while (out.length < size && (pools[0].length || pools[1].length)) {
-    const newCount = out.filter((c) => isNew(c.d)).length;
-    let pool = newCount < (out.length + 1) * 0.85 ? pools[0] : pools[1];
-    if (!pool.length) pool = pools[0].length ? pools[0] : pools[1];
-    // Veel afwisseling (Gijs 28 nov: 'meer radio, minder playlist'): elke artiest één keer per mix.
-    // Lukt dat niet meer, dan hooguit twee keer en nooit binnen 25 nummers.
+  const have = [0, 0, 0];
+  while (out.length < size && pools.some((p) => p.length)) {
+    // De soort die het verst achterloopt op zijn deel eerst; is die op, dan de volgende.
+    const order = [0, 1, 2].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
     const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
-    const other = pool === pools[0] ? pools[1] : pools[0];
-    // Uit je Gehoord-lijst hooguit 1 op de 6 nummers.
-    const heardFull = out.filter((c) => c.src === 'Gehoord op de radio').length >= (out.length + 1) / 6;
     const pick = (max: number) => {
-      for (const p of [pool, other]) {
-        const i = p.findIndex(
-          (c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max && !(heardFull && c.src === 'Gehoord op de radio'),
-        );
-        if (i >= 0) return p.splice(i, 1)[0];
+      for (const k of order) {
+        const i = pools[k].findIndex((c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max);
+        if (i >= 0) return pools[k].splice(i, 1)[0];
       }
       return null;
     };
     const next = pick(1) ?? pick(2);
     if (!next) break;
+    have[cat(next)]++;
     out.push(next);
   }
   write(
