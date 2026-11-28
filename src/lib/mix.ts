@@ -386,11 +386,8 @@ async function takeNativePlayed() {
 
 /** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
 const VOICES: Record<string, number> = {
-  // Zelf ingesproken door Gijs (27 nov), elk met een eigen rockriff (scripts/jingles-maken.py).
-  // Met echte gitaaropnames die Gijs aanleverde (Pixabay/Freesound), scripts/jingles-echte-gitaar.py.
-  gijs1: 10998, gijs2: 9378, gijs3: 7419,
-  // Stem van gijs1 op een punkjingle die Gijs aanleverde (jonasblakewood, Pixabay).
-  gijs4: 12826,
+  // ElevenLabs-stem 'Roger' (28 nov), elk met een andere rockgitaar eronder (scripts/jingles-roger.py).
+  roger1: 7628, roger2: 9091, roger3: 7210,
 };
 const VOICE = 'bitterfm.mix.voice';
 type VoiceState = { last: number; hour: string };
