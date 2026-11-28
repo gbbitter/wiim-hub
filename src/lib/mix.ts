@@ -83,7 +83,13 @@ const HARD = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|happy hard
 const BAD_TITLE = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|hardcore (remix|edit|mix)|nightcore|sped up|hypertechno|techno (remix|edit|mix)|bootleg/i;
 
 /** Genres waar BitterFM nieuwe muziek in zoekt (Gijs, 27 nov). */
-const GENRES = ['indie', 'indie rock', 'garage rock', 'alternative', 'alt-country', 'punk', 'post-punk', 'americana'];
+// Per start 8 willekeurige genres hieruit (meer tegelijk = 'te veel verzoeken' bij Spotify). Gijs 28 nov: meer rock,
+// alternative rock, garage, punk, post-punk, alt-country, shoegaze.
+const GENRES = [
+  'rock', 'alternative rock', 'indie rock', 'garage rock', 'garage punk', 'punk', 'post-punk', 'alt-country',
+  'shoegaze', 'noise rock', 'psychedelic rock', 'americana', 'indie', 'alternative', 'grunge', 'stoner rock',
+  'surf punk', 'art punk', 'dream pop', 'slowcore', 'emo', 'power pop', 'new wave', 'krautrock',
+];
 
 /** Hoe nieuw: maanden sinds de release (onbekend = oud). */
 function months(d?: string): number {
@@ -143,9 +149,10 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
   const y = new Date().getFullYear();
   // Alle genres, elke keer een andere bladzijde: zo veel mogelijk verschillende nummers.
-  const genres = shuffle(GENRES);
+  const genres = shuffle(GENRES).slice(0, 8);
   // Drie verschillende bladzijden per genre: genoeg keus, ook nu onbekende genres niet meer meetellen.
-  const pages = () => shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
+  // Diep zoeken (tot plek 500): niet steeds dezelfde populaire top van elk genre.
+  const pages = () => shuffle([...Array(50).keys()]).slice(0, 3);
   const [heard, liked, top, recent] = await Promise.all([
     safe(sp.heardTracks(), []),
     safe(sp.likedTracks(0), { items: [], total: 0 }),
@@ -163,7 +170,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     genre.push(...part);
   }
   // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
-  heard.forEach((t) => add(t, 3, 'Gehoord op de radio', true));
+  heard.forEach((t) => add(t, 1.5, 'Gehoord op de radio', true));
   liked.items.forEach((t) => add(t, 0.5, 'Je likes'));
   top.forEach((t) => add(t, 0.5, 'Je toptracks'));
   // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
@@ -230,7 +237,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const artistCount = new Map<string, number>();
   for (const p of Object.values(played)) {
     lastArtist.set(p.a, Math.max(lastArtist.get(p.a) ?? 0, p.at));
-    if (Date.now() - p.at < 2 * DAY) artistCount.set(p.a, (artistCount.get(p.a) ?? 0) + 1);
+    if (Date.now() - p.at < 7 * DAY) artistCount.set(p.a, (artistCount.get(p.a) ?? 0) + 1);
   }
 
   // 4. Leren: overgeslagen telt zwaar mee, uitgeluisterd licht. Ook per artiest.
@@ -245,8 +252,10 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     let s = c.score + (art.get(firstArtist(c.artist)) ?? 0);
     if (f) s += f.f * 0.5 - f.s * 1.5;
     const a = firstArtist(c.artist);
-    if (Date.now() - (lastArtist.get(a) ?? 0) < 4 * 3600_000) s -= 4;
-    s -= (artistCount.get(a) ?? 0) * 1;
+    if (Date.now() - (lastArtist.get(a) ?? 0) < DAY) s -= 4;
+    // Elke keer deze week gehoord kost punten; een artiest die je nog nooit via BitterFM hoorde krijgt er juist bij.
+    s -= (artistCount.get(a) ?? 0) * 1.5;
+    if (!lastArtist.has(a)) s += 1.5;
     // Toeval, zodat elke keer anders klinkt.
     const cand = { ...c, score: s + Math.random() * 3 };
     const p = played[c.uri];
@@ -261,18 +270,28 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // Nog steeds bijna niets (bijv. Spotify gaf even geen antwoord)? Liever iets van vandaag dan helemaal niets.
   if (list.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length));
 
-  // 5. Zo'n drie kwart nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
+  // 5. Zo'n 85% nieuw, de rest bekend. Niet twee keer dezelfde artiest kort na elkaar.
   const out: Cand[] = [];
   const pools = [list.filter((c) => isNew(c.d)), list.filter((c) => !isNew(c.d))];
   while (out.length < size && (pools[0].length || pools[1].length)) {
     const newCount = out.filter((c) => isNew(c.d)).length;
-    let pool = newCount < (out.length + 1) * 0.75 ? pools[0] : pools[1];
+    let pool = newCount < (out.length + 1) * 0.85 ? pools[0] : pools[1];
     if (!pool.length) pool = pools[0].length ? pools[0] : pools[1];
-    // Veel afwisseling: niet dezelfde artiest binnen 10 nummers, en hooguit 2 keer per mix.
-    const recentArtists = out.slice(-10).map((c) => firstArtist(c.artist));
+    // Veel afwisseling (Gijs 28 nov: 'meer radio, minder playlist'): elke artiest één keer per mix.
+    // Lukt dat niet meer, dan hooguit twee keer en nooit binnen 25 nummers.
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
-    const i = pool.findIndex((c) => !recentArtists.includes(firstArtist(c.artist)) && count(firstArtist(c.artist)) < 2);
-    out.push(pool.splice(i < 0 ? 0 : i, 1)[0]);
+    const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
+    const other = pool === pools[0] ? pools[1] : pools[0];
+    const pick = (max: number) => {
+      for (const p of [pool, other]) {
+        const i = p.findIndex((c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max);
+        if (i >= 0) return p.splice(i, 1)[0];
+      }
+      return null;
+    };
+    const next = pick(1) ?? pick(2);
+    if (!next) break;
+    out.push(next);
   }
   write(
     NOW,
