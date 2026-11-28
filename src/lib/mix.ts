@@ -387,7 +387,7 @@ async function takeNativePlayed() {
 /** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
 const VOICES: Record<string, number> = {
   // ElevenLabs-stem 'Roger' (28 nov), elk met een andere rockgitaar eronder (scripts/jingles-roger.py).
-  roger1: 7628, roger2: 9091, roger3: 7210,
+  roger1: 7628, roger2: 9169, roger3: 7654,
 };
 const VOICE = 'bitterfm.mix.voice';
 type VoiceState = { last: number; hour: string };

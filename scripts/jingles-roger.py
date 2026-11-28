@@ -5,8 +5,8 @@ A=H+'ac110ef1-2ca1-42eb-b939-8a8dc39d4336';B=H+'169b6b16-2719-4123-aca1-0e2a9b91
 U,O=sys.argv[1],sys.argv[2]
 # naam: (stem, stemlengte, gitaar, intro, bed-lus, slot, gain dB)
 PLAN={'roger1':(U+'/9d921170-elevenlabs-roger.mp3',3.55,A,(0.2,2.1),(2.1,6.0),(5.45,7.7),0),
-      'roger2':(U+'/67b9e122-ElevenLabs_2026-11-28T08_22_08_Roger_-_Laid-Back_Casual_Resonant_pre_s50_sim75_v4.mp3',4.05,B,(0.0,1.25),(1.5,5.35),(1.5,5.35),4),
-      'roger3':(U+'/722324f9-ElevenLabs_2026-11-28T08_27_27_Roger_-_Laid-Back_Casual_Resonant_pre_s50_sim75_v4.mp3',3.70,C,(0.0,1.55),(1.95,3.96),(1.95,3.96),4)}
+      'roger2':(U+'/67b9e122-ElevenLabs_2026-11-28T08_22_08_Roger_-_Laid-Back_Casual_Resonant_pre_s50_sim75_v4.mp3',4.12,B,(0.0,1.25),(1.5,5.35),(1.5,5.35),4),
+      'roger3':(U+'/722324f9-ElevenLabs_2026-11-28T08_27_27_Roger_-_Laid-Back_Casual_Resonant_pre_s50_sim75_v4.mp3',4.15,C,(0.0,1.55),(1.95,3.96),(1.95,3.96),4)}
 out={}
 for k,(v,vl,g,(i0,i1),(b0,b1),(e0,e1),gain) in PLAN.items():
     VOICE=f"atrim=0:{vl},asetpts=PTS-STARTPTS,aresample=44100,highpass=f=90,equalizer=f=170:t=q:w=1:g=2,equalizer=f=3000:t=q:w=1:g=2,acompressor=threshold=-24dB:ratio=4:attack=5:release=80:makeup=6,aformat=channel_layouts=stereo,afade=t=out:st={vl-0.08}:d=0.08"
