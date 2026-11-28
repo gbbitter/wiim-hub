@@ -119,6 +119,9 @@ function radioPlays(): Played[] {
   });
 }
 
+/** Bronnen uit 'andere zenders' (zie 2b' in buildMix). */
+const STATION_SRC = new Set(['KINK', 'KEXP', 'Double J', 'Radio BOB']);
+
 const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
 
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
@@ -139,7 +142,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
       c.score += pts;
       if (trusted && !c.trusted) Object.assign(c, { trusted, src });
       // Ook gedraaid op Pinguin? Dan telt hij als Pinguin, niet als 'Gehoord' (hartjes op Pinguin belanden in Gehoord).
-      else if ((src.startsWith('Pinguin') || src === 'KINK') && c.src === 'Gehoord op de radio') c.src = src;
+      else if ((src.startsWith('Pinguin') || STATION_SRC.has(src)) && c.src === 'Gehoord op de radio') c.src = src;
     } else {
       // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
       const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
@@ -220,47 +223,82 @@ export async function buildMix(size = SIZE): Promise<string[]> {
       add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(n - 1, 4) * 0.5 + (Date.now() - p.at < 3 * DAY ? 2 : Date.now() - p.at < 7 * DAY ? 1 : 0), 'Pinguin', true);
   }
 
-  // 2b'. KINK (Gijs 28 nov): wat KINK de afgelopen 3 dagen draaide, van hun eigen website (api.kink.nl). KINK draait veel
-  // klassiekers, dus alleen nummers van het afgelopen jaar. Per start 25 nieuwe opzoekingen in Spotify; de rest staat in de cache.
+  // 2b'. Andere zenders (Gijs 28 nov: 'meer zenders als bron, binnen mijn genres'): wat KINK, KEXP (Seattle), Double J
+  // (Australië) en Radio BOB Alternative de afgelopen dagen draaiden, van hun eigen websites. Alleen nummers van het
+  // afgelopen jaar, en de genres worden gecontroleerd (zie 2b). Per zender 15 nieuwe opzoekingen per start; de rest staat in de cache.
+  type Play = { title: string; artist: string; at: number };
+  const amsDay = (n: number) => new Date(Date.now() - n * DAY).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+  const all = async <T,>(urls: string[], map: (r: T) => Play[]) =>
+    (await Promise.all(urls.map((u) => safe(webJson<T>(u).then(map), [] as Play[])))).flat();
   type KinkPlay = { start_datetime: string; track?: { data?: { title?: string; artist?: string } } };
-  const kinkDays = [0, 1, 2].map((n) => new Date(Date.now() - n * DAY).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }));
-  const kinkLists = await Promise.all(
-    kinkDays.map((d) =>
-      safe(
-        webJson<{ data: KinkPlay[] }>(`https://api.kink.nl/v2/played-tracks?stream=1&date=${d}&limit=400`).then((r) => r.data ?? []),
-        [] as KinkPlay[],
-      ),
-    ),
-  );
-  const kink = new Map<string, { title: string; artist: string; n: number; at: number }>();
-  for (const k of kinkLists.flat()) {
-    const title = k.track?.data?.title ?? '';
-    const artist = k.track?.data?.artist ?? '';
-    if (!title || !artist || isBlocked(artist)) continue;
-    const key = `${norm(title)}|${firstArtist(artist)}`;
-    const at = Date.parse(k.start_datetime) || 0;
-    const e = kink.get(key);
-    if (e) {
-      e.n++;
-      e.at = Math.max(e.at, at);
-    } else kink.set(key, { title, artist, n: 1, at });
-  }
-  const kinkTodo = [...kink.entries()].filter(([k]) => !(k in cache)).sort((a, b) => b[1].at - a[1].at).slice(0, 25);
-  for (let i = 0; i < kinkTodo.length; i += 4) {
-    await Promise.all(
-      kinkTodo.slice(i, i + 4).map(async ([k, p]) => {
-        const t = await sp.findTrack(p.title, p.artist).catch(() => undefined);
-        if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? { u: t.uri, d: t.released, a: t.artistId } : null;
-      }),
-    );
+  type KexpPlay = { play_type?: string; airdate: string; song?: string; artist?: string };
+  type AbcPlay = { played_time: string; recording?: { title?: string; artists?: { name: string }[] } };
+  type BobPlay = { airtime: string; song?: { entry?: { title?: string; artist?: { entry?: { name?: string }[] } }[] } };
+  const STATIONS: { src: string; get: () => Promise<Play[]> }[] = [
+    {
+      src: 'KINK',
+      get: () =>
+        all<{ data?: KinkPlay[] }>([0, 1, 2].map((n) => `https://api.kink.nl/v2/played-tracks?stream=1&date=${amsDay(n)}&limit=400`), (r) =>
+          (r.data ?? []).map((k) => ({ title: k.track?.data?.title ?? '', artist: k.track?.data?.artist ?? '', at: Date.parse(k.start_datetime) || 0 })),
+        ),
+    },
+    {
+      src: 'KEXP',
+      get: () =>
+        all<{ results?: KexpPlay[] }>([0, 200, 400].map((o) => `https://api.kexp.org/v2/plays/?format=json&limit=200&offset=${o}`), (r) =>
+          (r.results ?? []).filter((k) => k.play_type === 'trackplay').map((k) => ({ title: k.song ?? '', artist: k.artist ?? '', at: Date.parse(k.airdate) || 0 })),
+        ),
+    },
+    {
+      src: 'Double J',
+      get: () =>
+        all<{ items?: AbcPlay[] }>(
+          [0, 1, 2].map((n) => `https://music.abcradio.net.au/api/v1/plays/search.json?station=doublej&limit=100&order=desc&to=${new Date(Date.now() - n * 8 * 3600_000).toISOString().slice(0, 19)}Z`),
+          (r) => (r.items ?? []).map((k) => ({ title: k.recording?.title ?? '', artist: (k.recording?.artists ?? []).map((x) => x.name).join(', '), at: Date.parse(k.played_time) || 0 })),
+        ),
+    },
+    {
+      src: 'Radio BOB',
+      get: () =>
+        all<{ result?: { entry?: BobPlay[] } }>(
+          [1, 2].map((n) => `https://iris-bob.loverad.io/search.json?station=15&start=${amsDay(n)}T00:00:00&end=${amsDay(n - 1)}T00:00:00`),
+          (r) =>
+            (r.result?.entry ?? []).map((k) => {
+              const t = k.song?.entry?.[0];
+              return { title: t?.title ?? '', artist: t?.artist?.entry?.[0]?.name ?? '', at: Date.parse(k.airtime) || 0 };
+            }),
+        ),
+    },
+  ];
+  const stationPlays = await Promise.all(STATIONS.map((st) => st.get().catch(() => [] as Play[])));
+  for (let si = 0; si < STATIONS.length; si++) {
+    const plays = new Map<string, { title: string; artist: string; n: number; at: number }>();
+    for (const k of stationPlays[si]) {
+      if (!k.title || !k.artist || isBlocked(k.artist)) continue;
+      const key = `${norm(k.title)}|${firstArtist(k.artist)}`;
+      const e = plays.get(key);
+      if (e) {
+        e.n++;
+        e.at = Math.max(e.at, k.at);
+      } else plays.set(key, { ...k, n: 1 });
+    }
+    const todoS = [...plays.entries()].filter(([k]) => !(k in cache)).sort((a, b) => b[1].at - a[1].at).slice(0, 15);
+    for (let i = 0; i < todoS.length; i += 4) {
+      await Promise.all(
+        todoS.slice(i, i + 4).map(async ([k, p]) => {
+          const t = await sp.findTrack(p.title, p.artist).catch(() => undefined);
+          if (t !== undefined) cache[k] = t && firstArtist(t.subtitle) === firstArtist(p.artist) ? { u: t.uri, d: t.released, a: t.artistId } : null;
+        }),
+      );
+    }
+    for (const [k, p] of plays) {
+      const uri = foundUri(cache[k]);
+      const d = foundDate(cache[k]);
+      const aid = typeof cache[k] === 'object' ? (cache[k] as { a?: string } | null)?.a : undefined;
+      if (uri && isNew(d)) add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(p.n - 1, 3) * 0.5, STATIONS[si].src);
+    }
   }
   write(CACHE, cache);
-  for (const [k, p] of kink) {
-    const uri = foundUri(cache[k]);
-    const d = foundDate(cache[k]);
-    const aid = typeof cache[k] === 'object' ? (cache[k] as { a?: string } | null)?.a : undefined;
-    if (uri && isNew(d)) add({ uri, name: p.title, subtitle: p.artist, released: d, artistId: aid }, 1.5 + Math.min(p.n - 1, 3) * 0.5, 'KINK', true);
-  }
 
   // 2a. Ontdekken (gratis, Gijs 28 nov: 'afwisselender binnen mijn genres'): van artiesten die Pinguin, KINK en je
   // Gehoord-lijst draaien het nieuwste werk zoeken, niet het nummer dat je al kent. Elke start andere artiesten.
@@ -290,8 +328,9 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   for (const [uri, c] of cands) {
     const g = c.aid ? gcache[c.aid] : undefined;
     // Genres niet op te vragen (Spotify even onbereikbaar): dan alleen wat uit de genre-zoekopdracht kwam.
-    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? !c.src.startsWith('Nieuw') : !fits(g);
-    // (Spotify kent van veel kleine en nieuwe bands geen genre: die uit genre-zoeken en 'Nieuw van' mogen dan wel.)
+    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? !c.src.startsWith('Nieuw') && c.src !== 'Double J' : !fits(g);
+    // (Spotify kent van veel kleine en nieuwe bands geen genre: die uit genre-zoeken, 'Nieuw van' en Double J mogen dan wel;
+    // KEXP en Radio BOB draaien ook hiphop/wereld resp. metal, daar moet het genre bekend zijn en passen.)
     if (bad) cands.delete(uri);
   }
 
@@ -338,15 +377,17 @@ export async function buildMix(size = SIZE): Promise<string[]> {
 
   // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
-  const cat = (c: Cand) => (c.src.startsWith('Pinguin') || c.src === 'KINK' ? 0 : c.src === 'Gehoord op de radio' ? 1 : 2);
-  const SHARE = [0.55, 0.25, 0.2];
-  const pools: Cand[][] = [[], [], []];
+  // Gijs 28 nov later: Gehoord is meestal ook Pinguin (dubbel) en meer zenders als bron. Nu: 35% Pinguin, 10% Gehoord,
+  // 25% nieuwe muziek, 30% andere zenders (KINK, KEXP, Double J, Radio BOB).
+  const cat = (c: Cand) => (c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : 2);
+  const SHARE = [0.35, 0.1, 0.25, 0.3];
+  const pools: Cand[][] = [[], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
   const out: Cand[] = [];
-  const have = [0, 0, 0];
+  const have = [0, 0, 0, 0];
   while (out.length < size && pools.some((p) => p.length)) {
     // De soort die het verst achterloopt op zijn deel eerst; is die op, dan de volgende.
-    const order = [0, 1, 2].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
+    const order = [0, 1, 2, 3].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
     const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
     const pick = (max: number) => {
