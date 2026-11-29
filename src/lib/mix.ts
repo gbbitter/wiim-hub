@@ -82,15 +82,6 @@ const HARD = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|happy hard
 /** Hardstyle/gabber en aanverwanten herken je vaak ook aan de titel (remix-versies van gewone nummers). */
 const BAD_TITLE = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|hardcore (remix|edit|mix)|nightcore|sped up|hypertechno|techno (remix|edit|mix)|bootleg/i;
 
-/** Genres waar BitterFM nieuwe muziek in zoekt (Gijs, 27 nov). */
-// Per start 8 willekeurige genres hieruit (meer tegelijk = 'te veel verzoeken' bij Spotify). Gijs 28 nov: meer rock,
-// alternative rock, garage, punk, post-punk, alt-country, shoegaze.
-const GENRES = [
-  'rock', 'alternative rock', 'indie rock', 'garage rock', 'garage punk', 'punk', 'post-punk', 'alt-country',
-  'shoegaze', 'noise rock', 'psychedelic rock', 'americana', 'indie', 'alternative', 'grunge', 'stoner rock',
-  'surf punk', 'art punk', 'dream pop', 'slowcore', 'emo', 'power pop', 'new wave', 'krautrock',
-];
-
 /** Hoe nieuw: maanden sinds de release (onbekend = oud). */
 function months(d?: string): number {
   if (!d) return 999;
@@ -122,8 +113,6 @@ function radioPlays(): Played[] {
 /** Bronnen uit 'andere zenders' (zie 2b' in buildMix). */
 const STATION_SRC = new Set(['KINK', 'KEXP', 'Double J', 'Radio BOB']);
 
-const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
-
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
 export async function buildMix(size = SIZE): Promise<string[]> {
   await takeNativePlayed();
@@ -152,12 +141,6 @@ export async function buildMix(size = SIZE): Promise<string[]> {
 
   // 1. Spotify. Wat mislukt, slaan we over.
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
-  const y = new Date().getFullYear();
-  // Alle genres, elke keer een andere bladzijde: zo veel mogelijk verschillende nummers.
-  const genres = shuffle(GENRES).slice(0, 4);
-  // Drie verschillende bladzijden per genre: genoeg keus, ook nu onbekende genres niet meer meetellen.
-  // Diep zoeken (tot plek 500): niet steeds dezelfde populaire top van elk genre.
-  const pages = () => shuffle([...Array(50).keys()]).slice(0, 3);
   // Gijs 28 nov: 'Pinguin Radio op mijn eigen zender, aangevuld met wat ik leuk vind en nieuwe muziek'.
   // Openbare Pinguin-lijsten op Spotify (wat ze draaien, gisteren, hun Radar met nieuwe muziek). Spotify laat lijsten van
   // anderen soms niet lezen: dan gewoon zonder, en blijft wat je zelf op Pinguin hoorde de bron.
@@ -170,24 +153,12 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     safe(sp.playlist(DB_GANG).then((d) => d.tracks), [] as sp.Item[]),
     ...PINGUIN_LISTS.map((id) => safe(sp.playlist(id).then((d) => d.tracks), [] as sp.Item[])),
   ]);
-  // Zoeken per genre in kleine groepjes: alles tegelijk gaf 'te veel verzoeken' bij Spotify (27 nov: lege mix).
-  const genre: sp.Item[][] = [];
-  for (let i = 0; i < genres.length; i += 2) {
-    const part = await Promise.all(
-      genres.slice(i, i + 2).map((g) =>
-        Promise.all(pages().map((pg) => safe(sp.searchTracks(`genre:"${g}" year:${y - 1}-${y}`, pg * 10), []))).then((l) => l.flat()),
-      ),
-    );
-    genre.push(...part);
-  }
   // Je radioplaylist ('Gehoord') telt zwaar; likes en toptracks maar een beetje.
   // Gijs 28 nov: wel langs laten komen, maar niet de hoogste voorrang (anders 'kan ik net zo goed de playlist opzetten').
   heard.forEach((t) => add(t, 0.5, 'Gehoord op de radio', true));
   // Gijs 29 nov: Pinguin en DB Gang wegen even zwaar.
   dbGang.forEach((t) => add(t, 2 + fresh(t.released) * 0.5, 'DB Gang', true));
   pinLists.forEach((l) => l.forEach((t) => add(t, 2, 'Pinguin (gedraaid)', true)));
-  // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
-  genre.forEach((list, i) => list.forEach((t) => isNew(t.released) && add(t, 1.5, `Nieuw in ${genres[i]}`)));
 
   // 2. Radio: alleen Pinguin (vertrouwd) en KINK (genres gecontroleerd); andere zenders niet (Gijs: te veel meuk).
   // Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
@@ -305,24 +276,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   }
   write(CACHE, cache);
 
-  // 2a. Ontdekken (gratis, Gijs 28 nov: 'afwisselender binnen mijn genres'): van artiesten die Pinguin, KINK en je
-  // Gehoord-lijst draaien het nieuwste werk zoeken, niet het nummer dat je al kent. Elke start andere artiesten.
-  const playedNow = read<PlayedMap>(PLAYED, {});
-  const heardArtists = new Set(Object.values(playedNow).filter((p) => Date.now() - p.at < 7 * DAY).map((p) => p.a));
-  const seedNames = new Map<string, string>();
-  for (const { p } of byKey.values()) seedNames.set(firstArtist(p.artist), p.artist.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
-  for (const t of [...heard, ...dbGang]) seedNames.set(firstArtist(t.subtitle), t.subtitle.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
-  const seeds = shuffle([...seedNames.entries()].filter(([k]) => !heardArtists.has(k) && !blocked().has(k))).slice(0, 30);
-  for (let i = 0; i < seeds.length; i += 3) {
-    await Promise.all(
-      seeds.slice(i, i + 3).map(async ([key, name]) => {
-        const found = await safe(sp.searchTracks(`artist:"${name}" year:${y - 1}-${y}`, 0), []);
-        const own = found.filter((t) => firstArtist(t.subtitle) === key && isNew(t.released) && !playedNow[t.uri]);
-        const t = own[Math.floor(Math.random() * own.length)];
-        if (t) add(t, 2.5, `Nieuw van ${name}`);
-      }),
-    );
-  }
+  // Gijs 29 nov: de losse 'nieuwe muziek' (genre-zoeken en 'Nieuw van ...') is eruit: 'heel veel meuk'.
 
   // 2b. Genres controleren. Alles buiten Gehoord/Pinguin moet bekende, passende genres hebben (Gijs: geen meuk,
   // geen hardstyle/gabber). Ook Gehoord/Pinguin gaat eruit bij een duidelijk verkeerd genre.
@@ -333,8 +287,8 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   for (const [uri, c] of cands) {
     const g = c.aid ? gcache[c.aid] : undefined;
     // Genres niet op te vragen (Spotify even onbereikbaar): dan alleen wat uit de genre-zoekopdracht kwam.
-    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? !c.src.startsWith('Nieuw') && c.src !== 'Double J' : !fits(g);
-    // (Spotify kent van veel kleine en nieuwe bands geen genre: die uit genre-zoeken, 'Nieuw van' en Double J mogen dan wel;
+    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? c.src !== 'Double J' : !fits(g);
+    // (Spotify kent van veel kleine en nieuwe bands geen genre: die van Double J mogen dan wel;
     // KEXP en Radio BOB draaien ook hiphop/wereld resp. metal, daar moet het genre bekend zijn en passen.)
     if (bad) cands.delete(uri);
   }
@@ -383,11 +337,11 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
   // Gijs 28 nov later: Gehoord is meestal ook Pinguin (dubbel) en meer zenders als bron. 29 nov: DB Gang erbij (ruim 20%).
-  // Later op 29 nov: Pinguin en DB Gang even zwaar. Nu: 30% Pinguin, 10% Gehoord, 10% nieuwe muziek, 20% andere zenders
-  // (KINK, KEXP, Double J, Radio BOB), 30% DB Gang.
+  // Later op 29 nov: Pinguin en DB Gang even zwaar, daarna 'nieuwe muziek eruit, Pinguin iets meer'.
+  // Nu: 40% Pinguin, 30% DB Gang, 20% andere zenders (KINK, KEXP, Double J, Radio BOB), 10% Gehoord.
   const cat = (c: Cand) =>
     c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : c.src === 'DB Gang' ? 4 : 2;
-  const SHARE = [0.3, 0.1, 0.1, 0.2, 0.3];
+  const SHARE = [0.4, 0.1, 0, 0.2, 0.3];
   const pools: Cand[][] = [[], [], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
   const out: Cand[] = [];
@@ -416,7 +370,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   return out.map((c) => c.uri);
 }
 
-/** Waar dit nummer van de mix vandaan komt ('Pinguin', 'Nieuw in punk', ...). */
+/** Waar dit nummer van de mix vandaan komt ('Pinguin', 'DB Gang', 'KEXP', ...). */
 export function sourceOf(title: string): string | null {
   const k = norm(title);
   return read<string[][]>(NOW, []).find(([t]) => t === k)?.[3] ?? null;
