@@ -329,10 +329,8 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     else list.push(cand);
   }
   list.sort((a, b) => b.score - a.score);
-  // Te weinig nieuwe keus? Dan aanvullen met wat het langst geleden speelde.
-  if (list.length < size) list.push(...spare.sort((a, b) => b.score - a.score).slice(0, size - list.length));
-  // Nog steeds bijna niets (bijv. Spotify gaf even geen antwoord)? Liever iets van vandaag dan helemaal niets.
-  if (list.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length));
+  // Nog bijna niets (bijv. Spotify gaf even geen antwoord)? Liever iets van vandaag dan helemaal niets.
+  if (list.length + spare.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length - spare.length));
 
   // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
@@ -344,6 +342,9 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const SHARE = [0.4, 0.1, 0, 0.2, 0.3];
   const pools: Cand[][] = [[], [], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
+  // Gijs 29 nov: 'bijna alleen DB Gang'. Raakte Pinguin op (kleine bron, veel deze week al gehoord), dan vulde de grote
+  // DB Gang-lijst alles aan. Nu vult elke bron eerst zichzelf aan met wat het langst geleden speelde (deze week).
+  for (const c of spare.sort((a, b) => b.score - a.score)) pools[cat(c)].push(c);
   const out: Cand[] = [];
   const have = [0, 0, 0, 0, 0];
   while (out.length < size && pools.some((p) => p.length)) {
@@ -351,14 +352,16 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     const order = [0, 1, 2, 3, 4].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
     const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
-    const pick = (max: number) => {
-      for (const k of order) {
-        const i = pools[k].findIndex((c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max);
-        if (i >= 0) return pools[k].splice(i, 1)[0];
-      }
+    // Per bron eerst een nieuwe artiest, anders een artiest die er pas één keer in zit; pas dan de volgende bron.
+    const pick = () => {
+      for (const k of order)
+        for (const max of [1, 2]) {
+          const i = pools[k].findIndex((c) => !recent.has(firstArtist(c.artist)) && count(firstArtist(c.artist)) < max);
+          if (i >= 0) return pools[k].splice(i, 1)[0];
+        }
       return null;
     };
-    const next = pick(1) ?? pick(2);
+    const next = pick();
     if (!next) break;
     have[cat(next)]++;
     out.push(next);
