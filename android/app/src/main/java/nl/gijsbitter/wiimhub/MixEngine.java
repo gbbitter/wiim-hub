@@ -324,13 +324,28 @@ final class MixEngine {
         boolean half = in >= 30 * 60_000;
         if (in % (30 * 60_000) > 17 * 60_000 || (news && !half)) return null;
         if (slotKey(t).equals(prefs().getString("slot", ""))) return null;
-        String[] j = jingles.get((int) (Math.random() * jingles.size()));
+        // Om de beurt (Gijs 29 nov: 'wisselen niet echt af'): de jingle die het langst niet klonk.
+        java.util.List<String> recent = java.util.Arrays.asList(prefs().getString("jingleRecent", "").split("\n"));
+        String[] j = jingles.get(0);
+        int best = -1;
+        for (String[] c : jingles) {
+            int at = recent.indexOf(c[0]);
+            int age = at < 0 ? Integer.MAX_VALUE : at; // hoe verder achteraan, hoe langer geleden; nooit gespeeld = eerst
+            if (age > best || (age == best && Math.random() < 0.5)) { best = age; j = c; }
+        }
         return new String[] { j[0], j[1], "" };
     }
 
     private void breakDone(String[] b) {
         long now = System.currentTimeMillis();
         SharedPreferences.Editor e = prefs().edit().putString("slot", slotKey(now + 60_000));
+        if (!"news".equals(b[2])) {
+            // Nieuwste vooraan, de oudste achteraan: zo weet jingleBreak welke het langst geleden was.
+            StringBuilder r = new StringBuilder(b[0]);
+            for (String u : prefs().getString("jingleRecent", "").split("\n"))
+                if (!u.isEmpty() && !u.equals(b[0])) r.append('\n').append(u);
+            e.putString("jingleRecent", r.toString());
+        }
         if ("news".equals(b[2])) e.putString("news", hourKey(now - 5 * 60_000));
         e.apply();
     }

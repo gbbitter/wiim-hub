@@ -481,6 +481,7 @@ const VOICES: Record<string, number> = {
   rockers1: 9404,
 };
 const VOICE = 'bitterfm.mix.voice';
+const VOICE_RECENT = 'bitterfm.mix.voiceRecent';
 type VoiceState = { last: number; hour: string };
 
 
@@ -522,14 +523,18 @@ export function nextBreak(jingleBase: string, endsAt: number): Break | null {
   const half = t % 3600_000 >= 1800_000;
   if (inSlot > 17 * 60_000 || (store.settings().mixNews && !half)) return null;
   if (read<VoiceState>(VOICE, { last: 0, hour: '' }).hour === slotKey(t)) return null;
-  const ids = Object.keys(VOICES);
-  const id = ids[Math.floor(Math.random() * ids.length)];
+  // Om de beurt (Gijs 29 nov): de jingle die het langst niet klonk.
+  const recent = read<string[]>(VOICE_RECENT, []);
+  const ids = Object.keys(VOICES).sort((x, y) => (recent.indexOf(y) < 0 ? 1e9 : recent.indexOf(y)) - (recent.indexOf(x) < 0 ? 1e9 : recent.indexOf(x)));
+  const id = ids[0];
   return { url: `${jingleBase.replace(/\/$/, '')}/jingles/${id}.mp3`, ms: VOICES[id] };
 }
 
 /** Onthoud dat er net een jingle of het nieuws was (per halfuur hooguit één). */
 export function breakDone(b: Break) {
   write(VOICE, { last: Date.now(), hour: slotKey(Date.now() + 60_000) });
+  const id = b.url.match(/jingles\/([^/]+)\.mp3$/)?.[1];
+  if (id && !b.news) write(VOICE_RECENT, [id, ...read<string[]>(VOICE_RECENT, []).filter((x) => x !== id)]);
   if (b.news) write(NEWS, hourKey(Date.now() - 5 * 60_000));
 }
 
