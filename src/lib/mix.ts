@@ -142,7 +142,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
       c.score += pts;
       if (trusted && !c.trusted) Object.assign(c, { trusted, src });
       // Ook gedraaid op Pinguin? Dan telt hij als Pinguin, niet als 'Gehoord' (hartjes op Pinguin belanden in Gehoord).
-      else if ((src.startsWith('Pinguin') || STATION_SRC.has(src)) && c.src === 'Gehoord op de radio') c.src = src;
+      else if ((src.startsWith('Pinguin') || STATION_SRC.has(src) || src === 'DB Gang') && c.src === 'Gehoord op de radio') c.src = src;
     } else {
       // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
       const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
@@ -162,9 +162,12 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // Openbare Pinguin-lijsten op Spotify (wat ze draaien, gisteren, hun Radar met nieuwe muziek). Spotify laat lijsten van
   // anderen soms niet lezen: dan gewoon zonder, en blijft wat je zelf op Pinguin hoorde de bron.
   const PINGUIN_LISTS = ['7yYY5cEXypTP1UdmOiOgLe', '2JEZsH7GidmBW0Tjs8gglv', '6zWdcqysR2auQWqZANUgWM'];
-  const [heard, recent, ...pinLists] = await Promise.all([
+  // Gijs 29 nov: 'DB Gang' van Dansende Beren (gedeelde lijst, veel nieuwe releases) als eigen bron, ruim 20%.
+  const DB_GANG = '0jwBJF1IazZUqNbxz5AgIm';
+  const [heard, recent, dbGang, ...pinLists] = await Promise.all([
     safe(sp.heardTracks(), []),
     safe(sp.recentPlays(), []),
+    safe(sp.playlist(DB_GANG).then((d) => d.tracks), [] as sp.Item[]),
     ...PINGUIN_LISTS.map((id) => safe(sp.playlist(id).then((d) => d.tracks), [] as sp.Item[])),
   ]);
   // Zoeken per genre in kleine groepjes: alles tegelijk gaf 'te veel verzoeken' bij Spotify (27 nov: lege mix).
@@ -181,6 +184,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   // Gijs 28 nov: wel langs laten komen, maar niet de hoogste voorrang (anders 'kan ik net zo goed de playlist opzetten').
   heard.forEach((t) => add(t, 0.5, 'Gehoord op de radio', true));
   pinLists.forEach((l) => l.forEach((t) => add(t, 2, 'Pinguin (gedraaid)', true)));
+  dbGang.forEach((t) => add(t, 2 + fresh(t.released) * 0.5, 'DB Gang', true));
   // Nieuwe muziek in jouw genres (alleen echt nieuw: laatste 12 maanden).
   genre.forEach((list, i) => list.forEach((t) => isNew(t.released) && add(t, 1.5, `Nieuw in ${genres[i]}`)));
 
@@ -306,7 +310,7 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const heardArtists = new Set(Object.values(playedNow).filter((p) => Date.now() - p.at < 7 * DAY).map((p) => p.a));
   const seedNames = new Map<string, string>();
   for (const { p } of byKey.values()) seedNames.set(firstArtist(p.artist), p.artist.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
-  for (const t of heard) seedNames.set(firstArtist(t.subtitle), t.subtitle.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
+  for (const t of [...heard, ...dbGang]) seedNames.set(firstArtist(t.subtitle), t.subtitle.split(/,|&| feat\.? | ft\.? | x /i)[0].trim());
   const seeds = shuffle([...seedNames.entries()].filter(([k]) => !heardArtists.has(k) && !blocked().has(k))).slice(0, 30);
   for (let i = 0; i < seeds.length; i += 3) {
     await Promise.all(
@@ -377,17 +381,18 @@ export async function buildMix(size = SIZE): Promise<string[]> {
 
   // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
-  // Gijs 28 nov later: Gehoord is meestal ook Pinguin (dubbel) en meer zenders als bron. Nu: 35% Pinguin, 10% Gehoord,
-  // 25% nieuwe muziek, 30% andere zenders (KINK, KEXP, Double J, Radio BOB).
-  const cat = (c: Cand) => (c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : 2);
-  const SHARE = [0.35, 0.1, 0.25, 0.3];
-  const pools: Cand[][] = [[], [], [], []];
+  // Gijs 28 nov later: Gehoord is meestal ook Pinguin (dubbel) en meer zenders als bron. 29 nov: DB Gang erbij (ruim 20%).
+  // Nu: 30% Pinguin, 10% Gehoord, 15% nieuwe muziek, 25% andere zenders (KINK, KEXP, Double J, Radio BOB), 20% DB Gang.
+  const cat = (c: Cand) =>
+    c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : c.src === 'DB Gang' ? 4 : 2;
+  const SHARE = [0.3, 0.1, 0.15, 0.25, 0.2];
+  const pools: Cand[][] = [[], [], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
   const out: Cand[] = [];
-  const have = [0, 0, 0, 0];
+  const have = [0, 0, 0, 0, 0];
   while (out.length < size && pools.some((p) => p.length)) {
     // De soort die het verst achterloopt op zijn deel eerst; is die op, dan de volgende.
-    const order = [0, 1, 2, 3].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
+    const order = [0, 1, 2, 3, 4].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
     const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
     const pick = (max: number) => {
