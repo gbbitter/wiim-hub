@@ -308,7 +308,6 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const art = new Map<string, number>();
   for (const f of Object.values(fb)) art.set(f.a, (art.get(f.a) ?? 0) + f.f * 0.3 - f.s * 0.6);
   const list: Cand[] = [];
-  const spare: Cand[] = [];
   const today: Cand[] = [];
   for (const c of cands.values()) {
     const f = fb[c.uri];
@@ -316,21 +315,22 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     let s = c.score + (art.get(firstArtist(c.artist)) ?? 0);
     if (f) s += f.f * 0.5 - f.s * 1.5;
     const a = firstArtist(c.artist);
-    if (Date.now() - (lastArtist.get(a) ?? 0) < DAY) s -= 4;
-    // Elke keer deze week gehoord kost punten; een artiest die je nog nooit via BitterFM hoorde krijgt er juist bij.
-    s -= (artistCount.get(a) ?? 0) * 1.5;
+    // Gijs 29 nov: minder streng. Artiest van vandaag of vaak deze week kost een beetje, niet veel.
+    if (Date.now() - (lastArtist.get(a) ?? 0) < DAY) s -= 2;
+    s -= Math.min(artistCount.get(a) ?? 0, 4) * 0.5;
     if (!lastArtist.has(a)) s += 1.5;
     // Toeval, zodat elke keer anders klinkt.
     const cand = { ...c, score: s + Math.random() * 3 };
     const p = played[c.uri];
-    // Vandaag al gehoord: alleen als er echt niets anders is (Gijs: herhalingen na opnieuw starten). Deze week: alleen als aanvulling.
-    if (p && Date.now() - p.at < 16 * 3600_000) today.push({ ...cand, score: -p.at });
-    else if (p && Date.now() - p.at < 7 * DAY) spare.push({ ...cand, score: -p.at });
+    // Gijs 29 nov: 'die regel als ik het al gehoord had mag weg, minder streng maar wel afwisselend'. Alleen wat je de
+    // laatste 4 uur hoorde blijft eruit (geen dubbele nummers in één luistersessie); vandaag gehoord kost wat punten.
+    if (p && Date.now() - p.at < 4 * 3600_000) today.push({ ...cand, score: -p.at });
+    else if (p && Date.now() - p.at < DAY) list.push({ ...cand, score: cand.score - 3 });
     else list.push(cand);
   }
   list.sort((a, b) => b.score - a.score);
   // Nog bijna niets (bijv. Spotify gaf even geen antwoord)? Liever iets van vandaag dan helemaal niets.
-  if (list.length + spare.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length - spare.length));
+  if (list.length < 30) list.push(...today.sort((a, b) => b.score - a.score).slice(0, 30 - list.length));
 
   // 5. Gijs 28 nov: 'Pinguin Radio op mijn zender'. Zo'n 55% Pinguin, 25% je Gehoord-lijst, 20% nieuwe muziek
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
@@ -342,9 +342,6 @@ export async function buildMix(size = SIZE): Promise<string[]> {
   const SHARE = [0.4, 0.1, 0, 0.2, 0.3];
   const pools: Cand[][] = [[], [], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
-  // Gijs 29 nov: 'bijna alleen DB Gang'. Raakte Pinguin op (kleine bron, veel deze week al gehoord), dan vulde de grote
-  // DB Gang-lijst alles aan. Nu vult elke bron eerst zichzelf aan met wat het langst geleden speelde (deze week).
-  for (const c of spare.sort((a, b) => b.score - a.score)) pools[cat(c)].push(c);
   const out: Cand[] = [];
   const have = [0, 0, 0, 0, 0];
   while (out.length < size && pools.some((p) => p.length)) {
