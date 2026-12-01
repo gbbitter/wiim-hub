@@ -38,9 +38,13 @@ final class ShadowIcy {
     private static volatile long start = 0;
     private static volatile String queueUrl = null;
 
-    static {
+    /** Klok die titels op tijd laat klinken; loopt alleen zolang we meeluisteren (zuinig, Gijs 1 dec). */
+    private static java.util.concurrent.ScheduledFuture<?> clock = null;
+
+    private static void startClock() {
+        if (clock != null) return;
         // Elke 300 ms: is de WiiM (rekening houdend met zijn achterstand) bij de volgende titel?
-        timer.scheduleWithFixedDelay(() -> {
+        clock = timer.scheduleWithFixedDelay(() -> {
             try {
                 boolean changed = false;
                 Object[] next;
@@ -59,6 +63,11 @@ final class ShadowIcy {
                 // volgende ronde
             }
         }, 300, 300, TimeUnit.MILLISECONDS);
+    }
+
+    private static void stopClock() {
+        if (clock != null) clock.cancel(false);
+        clock = null;
     }
 
     /** Opnieuw verbinden (de WiiM is net opnieuw op 'live' gezet): zelfde beginpunt als de WiiM. */
@@ -108,6 +117,7 @@ final class ShadowIcy {
         t.setDaemon(true);
         thread = t;
         t.start();
+        startClock();
     }
 
     static synchronized void stop() {
@@ -116,6 +126,7 @@ final class ShadowIcy {
         queue.clear();
         if (thread != null) thread.interrupt();
         thread = null;
+        stopClock();
     }
 
     /** Weet de meeluisteraar wat er nu klinkt op deze stream? */

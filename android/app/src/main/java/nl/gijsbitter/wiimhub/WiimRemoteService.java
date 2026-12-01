@@ -246,7 +246,7 @@ public class WiimRemoteService extends MediaSessionService {
      * Elke meting: adres van de telefoon op het wifi bijhouden, telefoon wakker en wifi aan houden zolang
      * de WiiM via ons speelt, en bij zwak wifi (je loopt weg) de WiiM zelf terugzetten op de echte stream.
      */
-    static void relayHousekeeping(String h) {
+    static void relayHousekeeping(String h, boolean wiimPlaying) {
         WiimRemoteService s = running;
         if (s == null) return;
         try {
@@ -267,15 +267,17 @@ public class WiimRemoteService extends MediaSessionService {
             Relay.ip = ip;
             Relay.start();
             boolean on = Relay.active();
+            // Telefoon alleen wakker houden zolang de WiiM echt speelt; gepauzeerd kan de doorgifte uren blijven hangen.
+            boolean hold = on && wiimPlaying;
             synchronized (s) {
-                if (on && s.relayWake == null) {
+                if (hold && s.relayWake == null) {
                     s.relayWake = s.getSystemService(PowerManager.class)
                         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BitterFM:relay");
                     s.relayWake.acquire(6 * 3600_000L);
                     android.net.wifi.WifiManager wm = s.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
                     s.relayWifi = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BitterFM:relay");
                     s.relayWifi.acquire();
-                } else if (!on && s.relayWake != null) {
+                } else if (!hold && s.relayWake != null) {
                     try { s.relayWake.release(); } catch (Exception ignored) { }
                     try { if (s.relayWifi != null) s.relayWifi.release(); } catch (Exception ignored) { }
                     s.relayWake = null;
@@ -597,7 +599,8 @@ public class WiimRemoteService extends MediaSessionService {
                 } catch (Exception ignored) {
                     // offline of buiten het thuisnetwerk
                 }
-                relayHousekeeping(h);
+                String st = p == null ? "" : p.optString("status");
+                relayHousekeeping(h, "play".equals(st) || "load".equals(st));
                 final JSONObject fp = p, fm = meta;
                 main.post(() -> apply(fp, fm));
             });
@@ -759,7 +762,12 @@ public class WiimRemoteService extends MediaSessionService {
             if (running != null) running.syncSession();
             // Snel bij als er iets speelt (rustiger met het scherm uit: niemand kijkt); rustig als de WiiM uit of onbereikbaar is.
             // Rustig: elke vraag aan de WiiM kan zijn weergave storen (Gijs 22 nov, haperen alleen met BitterFM).
-            pollSoon(!online ? 30000 : playing ? (screenIsOn() ? 8000 : 30000) : 10000);
+            // Niets aan de hand en scherm uit (Gijs 1 dec: 28% batterij terwijl er niets speelde): maar eens per
+            // 2 min kijken. Scherm aan of net gestopt (herstel na stilte) blijft snel.
+            boolean screen = screenIsOn();
+            pollSoon(!online ? (screen ? 30000 : 120000)
+                : playing ? (screen ? 8000 : 30000)
+                : (screen || loading || silentSince > 0) ? 10000 : 120000);
         }
 
         /* ---------- Bediening ---------- */
