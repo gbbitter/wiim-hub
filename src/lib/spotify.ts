@@ -79,6 +79,8 @@ export interface BitterMixPlugin {
   exactAlarm(): Promise<{ granted: boolean }>;
   openExactAlarm(): Promise<void>;
   stop(): Promise<void>;
+  /** Vanaf NATIVE_API 80: Spotify-app even openen om hem wakker te maken. */
+  wakeSpotify(): Promise<void>;
   state(): Promise<{ running: boolean; played: [string, number][] }>;
 }
 export const BitterMix = registerPlugin<BitterMixPlugin>('BitterMix');
@@ -698,6 +700,24 @@ export interface PlayRequest {
 }
 
 export async function play(req: PlayRequest, dest: Dest) {
+  try {
+    await playOnce(req, dest);
+  } catch (e) {
+    // Spotify op de telefoon slaapt: staat wel in de lijst, maar afspelen geeft 'Not found' of 'Bad gateway'
+    // (Gijs 1 dec). Spotify-app even wakker maken en het nog één keer proberen.
+    const status = (e as { status?: number }).status ?? 0;
+    if (dest.output !== 'phone' || !isNative || ![404, 500, 502, 503].includes(status)) throw e;
+    try {
+      await BitterMix.wakeSpotify();
+    } catch {
+      window.location.href = 'spotify:';
+    }
+    await new Promise((r) => window.setTimeout(r, 3500));
+    await playOnce(req, dest);
+  }
+}
+
+async function playOnce(req: PlayRequest, dest: Dest) {
   const id = await deviceFor(dest);
   const body: Raw = {};
   if (req.contextUri) body.context_uri = req.contextUri;

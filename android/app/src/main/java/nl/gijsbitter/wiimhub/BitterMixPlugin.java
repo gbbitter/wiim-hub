@@ -75,6 +75,32 @@ public class BitterMixPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Spotify op deze telefoon slaapt (staat wel in de lijst, maar afspelen geeft 'not found'/'bad gateway'):
+     * de Spotify-app even openen zodat hij wakker wordt, en na een paar tellen BitterFM weer naar voren halen.
+     */
+    @PluginMethod
+    public void wakeSpotify(PluginCall call) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("spotify:"));
+            i.setPackage("com.spotify.music");
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            call.reject("Spotify-app niet gevonden");
+            return;
+        }
+        final android.content.Context c = getContext().getApplicationContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                android.content.Intent back = new android.content.Intent(c, MainActivity.class);
+                back.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                c.startActivity(back);
+            } catch (Exception ignored) {}
+        }, 2500);
+        call.resolve();
+    }
+
     @PluginMethod
     public void running(PluginCall call) {
         JSObject r = new JSObject();
