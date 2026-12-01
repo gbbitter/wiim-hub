@@ -114,7 +114,7 @@ function radioPlays(): Played[] {
 const STATION_SRC = new Set(['KINK', 'KEXP', 'Double J', 'Radio BOB']);
 
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
-export async function buildMix(size = SIZE): Promise<string[]> {
+export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]> {
   await takeNativePlayed();
   const fb = read<Record<string, Fb>>(FB, {});
   const cache = read<Record<string, Found>>(CACHE, {});
@@ -363,10 +363,10 @@ export async function buildMix(size = SIZE): Promise<string[]> {
     have[cat(next)]++;
     out.push(next);
   }
-  write(
-    NOW,
-    out.map((c) => [norm(c.title), c.uri, firstArtist(c.artist), c.src]),
-  );
+  const rows = out.map((c) => [norm(c.title), c.uri, firstArtist(c.artist), c.src]);
+  // Klaarzetten voor later (prepareNext): dan niet als 'huidige mix' opslaan.
+  if (into) into.push(...rows);
+  else write(NOW, rows);
   return out.map((c) => c.uri);
 }
 
@@ -395,15 +395,54 @@ export function learn(uri: string, a: string, skipped: boolean) {
 }
 
 /** De zender starten op de WiiM (of telefoon). */
+/**
+ * Een klaargezette mix voor de volgende keer (Gijs 1 dec: 'duurt erg lang voordat hij gaat spelen'). Na elke start
+ * kiest de app op de achtergrond alvast de volgende reeks; de tegel speelt die dan meteen.
+ */
+const READY = 'bitterfm.mix.ready';
+type Ready = { at: number; size: number; now: string[][] };
+let preparing = false;
+
+function takeReady(size: number): string[] | null {
+  const r = read<Ready | null>(READY, null);
+  write(READY, null);
+  if (!r || r.size !== size || Date.now() - r.at > 12 * 3600_000) return null;
+  // Wat je intussen al hoorde (laatste 4 uur) eruit, net als bij een verse mix.
+  const played = read<PlayedMap>(PLAYED, {});
+  const rows = r.now.filter(([, uri]) => !(played[uri] && Date.now() - played[uri].at < 4 * 3600_000));
+  if (rows.length < 30) return null;
+  write(NOW, rows);
+  return rows.map(([, uri]) => uri);
+}
+
+function prepareNext(size: number) {
+  if (preparing) return;
+  preparing = true;
+  // Even wachten: eerst rustig laten starten, en niet tegelijk met de start allerlei Spotify-verzoeken.
+  setTimeout(async () => {
+    try {
+      const rows: string[][] = [];
+      await buildMix(size, rows);
+      if (rows.length >= 30) write(READY, { at: Date.now(), size, now: rows } satisfies Ready);
+    } catch {
+      /* dan de volgende keer gewoon vers kiezen */
+    } finally {
+      preparing = false;
+    }
+  }, 60_000);
+}
+
 export async function playMix(dest: sp.Dest) {
   // Op de telefoon (Android) regelt het Android-deel de jingles en het nieuws, ook met het scherm uit.
   // In de Android-app (telefoon én WiiM) een lange lijst: ~150 nummers is zo'n 9 uur; daarna husselt hij de lijst opnieuw.
-  const uris = await buildMix(isNative ? 150 : SIZE);
+  const size = isNative ? 150 : SIZE;
+  const uris = takeReady(size) ?? (await buildMix(size));
   if (uris.length < 5) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
   await sp.play({ uris }, dest);
   await startEngine(uris, dest);
+  prepareNext(size);
   return uris.length;
 }
 
