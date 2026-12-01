@@ -324,8 +324,8 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
     const p = played[c.uri];
     // Gijs 29 nov: 'die regel als ik het al gehoord had mag weg, minder streng maar wel afwisselend'. Alleen wat je de
     // laatste 4 uur hoorde blijft eruit (geen dubbele nummers in één luistersessie); vandaag gehoord kost wat punten.
-    if (p && Date.now() - p.at < 4 * 3600_000) today.push({ ...cand, score: -p.at });
-    else if (p && Date.now() - p.at < DAY) list.push({ ...cand, score: cand.score - 3 });
+    // Gijs 1 dec: 'opnieuw aantikken = nummers die ik al hoorde, voelt als playlist'. Daarom weer: laatste 24 uur eruit.
+    if (p && Date.now() - p.at < DAY) today.push({ ...cand, score: -p.at });
     else list.push(cand);
   }
   list.sort((a, b) => b.score - a.score);
@@ -366,7 +366,10 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   const rows = out.map((c) => [norm(c.title), c.uri, firstArtist(c.artist), c.src]);
   // Klaarzetten voor later (prepareNext): dan niet als 'huidige mix' opslaan.
   if (into) into.push(...rows);
-  else write(NOW, rows);
+  else {
+    write(NOW, rows);
+    write(NOW_AT, Date.now());
+  }
   return out.map((c) => c.uri);
 }
 
@@ -407,12 +410,31 @@ function takeReady(size: number): string[] | null {
   const r = read<Ready | null>(READY, null);
   write(READY, null);
   if (!r || r.size !== size || Date.now() - r.at > 12 * 3600_000) return null;
-  // Wat je intussen al hoorde (laatste 4 uur) eruit, net als bij een verse mix.
+  // Wat je intussen al hoorde (laatste 24 uur) eruit, net als bij een verse mix.
   const played = read<PlayedMap>(PLAYED, {});
-  const rows = r.now.filter(([, uri]) => !(played[uri] && Date.now() - played[uri].at < 4 * 3600_000));
+  const rows = r.now.filter(([, uri]) => !(played[uri] && Date.now() - played[uri].at < DAY));
   if (rows.length < 30) return null;
   write(NOW, rows);
+  write(NOW_AT, Date.now());
   return rows.map(([, uri]) => uri);
+}
+
+/**
+ * Gijs 1 dec: 'opnieuw aantikken voelt als een playlist die opnieuw begint, niet als een zender'. Een zender loopt
+ * gewoon door: dus verder in de mix van vandaag, na het laatste nummer dat je ervan hoorde.
+ */
+const NOW_AT = 'bitterfm.mix.nowAt';
+function continueMix(): string[] | null {
+  const at = read<number>(NOW_AT, 0);
+  if (Date.now() - at > 12 * 3600_000) return null;
+  const played = read<PlayedMap>(PLAYED, {});
+  const rows = read<string[][]>(NOW, []);
+  let last = -1;
+  rows.forEach(([, uri], i) => {
+    if (played[uri] && played[uri].at >= at) last = i;
+  });
+  const rest = rows.slice(last + 1).filter(([, uri]) => !(played[uri] && Date.now() - played[uri].at < DAY));
+  return rest.length >= 30 ? rest.map(([, uri]) => uri) : null;
 }
 
 function prepareNext(size: number) {
@@ -436,7 +458,9 @@ export async function playMix(dest: sp.Dest) {
   // Op de telefoon (Android) regelt het Android-deel de jingles en het nieuws, ook met het scherm uit.
   // In de Android-app (telefoon én WiiM) een lange lijst: ~150 nummers is zo'n 9 uur; daarna husselt hij de lijst opnieuw.
   const size = isNative ? 150 : SIZE;
-  const uris = takeReady(size) ?? (await buildMix(size));
+  // Eerst wat de telefoon zelf bijhield (Android-deel) ophalen, zodat net gehoorde nummers niet terugkomen.
+  await takeNativePlayed();
+  const uris = continueMix() ?? takeReady(size) ?? (await buildMix(size));
   if (uris.length < 5) {
     throw new Error('BitterFM weet nog te weinig. Luister wat radio of bewaar nummers met het hartje, dan vult hij zich vanzelf.');
   }
