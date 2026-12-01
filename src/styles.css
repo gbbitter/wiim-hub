@@ -3283,3 +3283,61 @@ body::before {
   z-index: 1000;
   pointer-events: none;
 }
+
+/* ---------- BitterFM Wrapped (Instellingen › Extra) ---------- */
+
+.wrapped {
+  position: fixed; inset: 0; z-index: 100; overflow-y: auto;
+  display: flex; flex-direction: column; justify-content: center; gap: 14px;
+  padding: max(56px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+  font-family: var(--panel-font); color: #f2f0ea; background: #12141c;
+  -webkit-user-select: none; user-select: none;
+}
+.wrapped p { margin: 0; font-size: 18px; line-height: 1.4; }
+.wrapped h1, .wrapped h2 { margin: 0; }
+.wrapped h2 { font-size: 34px; line-height: 1.05; }
+.wr-kicker { font-size: 13px !important; letter-spacing: 2px; text-transform: uppercase; opacity: .75; }
+.wr-huge { font-size: clamp(56px, 22vw, 120px); font-weight: 900; line-height: .9; letter-spacing: -2px; overflow-wrap: anywhere; }
+.wr-persona { font-size: clamp(44px, 15vw, 84px); }
+.wr-big { font-size: 34px !important; font-weight: 800; line-height: 1.1 !important; }
+.wr-small { font-size: 15px !important; opacity: .8; }
+.wr-help { margin-top: 18px !important; }
+.wr-btn {
+  align-self: flex-start; margin-top: 8px; padding: 14px 22px; border: 0; border-radius: 999px;
+  font: inherit; font-weight: 800; font-size: 17px; background: #c8fa0a; color: #12141c; cursor: pointer;
+}
+.wr-btn:disabled { opacity: .5; }
+.wr-ghost { background: transparent; color: inherit; border: 2px solid currentColor; }
+.wr-card { justify-content: center; cursor: pointer; }
+.wr-lime { background: #c8fa0a; color: #12141c; }
+.wr-lime .wr-btn { background: #12141c; color: #c8fa0a; }
+.wr-night { background: #12141c; }
+.wr-orange { background: #ff6a2b; color: #12141c; }
+.wr-orange .wr-btn, .wr-pink .wr-btn { background: #12141c; color: #c8fa0a; }
+.wr-pink { background: #ff7bc4; color: #12141c; }
+.wr-blue { background: #2d4bff; }
+.wr-card .quiz-close { background: rgba(0,0,0,.18); color: inherit; }
+.wr-bars { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 60px; display: flex; gap: 4px; }
+.wr-bars span { flex: 1; height: 4px; border-radius: 2px; background: currentColor; opacity: .25; }
+.wr-bars .done, .wr-bars .now { opacity: .9; }
+.wr-body { display: flex; flex-direction: column; gap: 14px; animation: wr-in .45s ease-out both; }
+.wr-body > * { animation: wr-in .5s ease-out both; }
+.wr-body > *:nth-child(2) { animation-delay: .08s; }
+.wr-body > *:nth-child(3) { animation-delay: .16s; }
+.wr-body > *:nth-child(4) { animation-delay: .24s; }
+@keyframes wr-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.wr-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.wr-list li { display: flex; align-items: center; gap: 12px; animation: wr-in .5s ease-out both; }
+.wr-n { font-size: 30px; font-weight: 900; width: 30px; }
+.wr-li { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wr-li b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-li small { font-size: 14px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-v { font-size: 14px; font-weight: 700; opacity: .85; white-space: nowrap; }
+.wr-clock { display: flex; align-items: flex-end; gap: 3px; height: 180px; margin-top: 8px; }
+.wr-clock span { flex: 1; border-radius: 3px 3px 0 0; background: currentColor; opacity: .45; transform-origin: bottom; animation: wr-grow .6s ease-out both; }
+.wr-clock .peak { opacity: 1; background: #c8fa0a; }
+@keyframes wr-grow { from { transform: scaleY(0); } to { transform: none; } }
+.wr-clock-axis { display: flex; justify-content: space-between; font-size: 12px; opacity: .7; }
+.wr-months { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.wr-months p { font-size: 18px; font-weight: 700; animation: wr-in .5s ease-out both; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-months span { display: inline-block; width: 44px; font-weight: 400; opacity: .6; text-transform: uppercase; font-size: 13px; }

@@ -27,6 +27,7 @@ final class NowPlaying {
         artist = a == null ? "" : a.trim();
         station = st == null ? "" : st.trim();
         at = System.currentTimeMillis();
+        Jaarlog.heard(title, artist, station);
         PlaybackService.onNowPlaying();
     }
 
@@ -73,6 +74,7 @@ final class NowPlaying {
     private static final String PREFS = "nowPlaying";
 
     static synchronized void setSource(android.content.Context ctx, String url, String type, String api) {
+        Jaarlog.init(ctx);
         String u = url == null ? "" : url, t = type == null ? "" : type, a = api == null ? "" : api;
         boolean changed = !u.equals(streamUrl) || !t.equals(apiType) || !a.equals(apiUrl);
         // Andere zender op de WiiM gestart vanuit de app: telt als net begonnen.
@@ -90,6 +92,7 @@ final class NowPlaying {
 
     /** Laatst bekende bron terugzetten als de dienst start zonder dat de app open is geweest. */
     static synchronized void restore(android.content.Context ctx) {
+        Jaarlog.init(ctx);
         if (!streamUrl.isEmpty()) {
             startPoller();
             return;
@@ -133,6 +136,7 @@ final class NowPlaying {
                 api = apiUrl;
                 type = apiType;
             } else {
+                Jaarlog.stopped();
                 ShadowIcy.stop();
                 return;
             }

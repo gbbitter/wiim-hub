@@ -934,3 +934,15 @@ export async function unsaveHeard(uri: string) {
 
 /** Alle nummers in de radioplaylist (voor de BitterFM-zender). */
 export const heardTracks = async () => (await playlist(await heardPlaylistId())).tracks;
+
+/** Nieuwe privé-playlist met deze nummers (bijv. BitterFM Wrapped top 50). Geeft de playlist-id terug. */
+export async function createPlaylist(name: string, description: string, uris: string[]): Promise<string> {
+  const created = await api<{ id: string }>('/me/playlists', {
+    method: 'POST',
+    body: JSON.stringify({ name, public: false, description }),
+  });
+  for (let i = 0; i < uris.length; i += 100) {
+    await api(`/playlists/${created.id}/items`, { method: 'POST', body: JSON.stringify({ uris: uris.slice(i, i + 100) }) });
+  }
+  return created.id;
+}

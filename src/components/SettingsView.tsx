@@ -8,6 +8,7 @@ import { nowPlaying } from '../lib/nowplaying';
 import { DEFAULT_STATIONS, type Settings, type Station } from '../lib/store';
 import { Wiim } from '../lib/wiim';
 import { Quiz } from './Quiz';
+import { Wrapped } from './Wrapped';
 import { isVriend, setVriend } from '../lib/native';
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
 
 export function SettingsView({ settings, stations, loggedIn, onSettings, onStations, onLoggedOut, dest }: Props) {
   const [quiz, setQuiz] = useState(false);
+  const [wrapped, setWrapped] = useState(false);
   const [banned, setBanned] = useState(() => mix.blockedNames());
   const [log, setLog] = useState('');
   const [vriend, setVriendState] = useState(() => isVriend());
@@ -257,6 +259,15 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       <div className="set-group">
         <div className="set-line">
           <span className="set-text">
+            <span className="set-title">BitterFM Wrapped</span>
+            <span className="set-sub">Je jaar in radio en Spotify</span>
+          </span>
+          <button className="btn" onClick={() => setWrapped(true)}>
+            Bekijken
+          </button>
+        </div>
+        <div className="set-line">
+          <span className="set-text">
             <span className="set-title">Muziekquiz</span>
             <span className="set-sub">{loggedIn ? 'Buzzerspel voor 2 tot 4 spelers' : 'Log eerst in bij Spotify'}</span>
           </span>
@@ -320,6 +331,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
         )}
       </div>
       {quiz && dest && <Quiz dest={dest} onClose={() => setQuiz(false)} />}
+      {wrapped && <Wrapped loggedIn={loggedIn} onClose={() => setWrapped(false)} />}
 
       <h2 className="engraved set-head">App</h2>
       <div className="set-group">
