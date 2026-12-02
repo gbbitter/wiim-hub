@@ -611,8 +611,8 @@ export function nextBreak(jingleBase: string, endsAt: number): Break | null {
   // Om de beurt (Gijs 29 nov): de jingle die het langst niet klonk.
   const recent = read<string[]>(VOICE_RECENT, []);
   const ids = Object.keys(VOICES).sort((x, y) => (recent.indexOf(y) < 0 ? 1e9 : recent.indexOf(y)) - (recent.indexOf(x) < 0 ? 1e9 : recent.indexOf(x)));
-  // Kleine rockers vaker (Gijs 2 dec): elke tweede jingle, de andere om de beurt daartussen.
-  const id = !recent[0]?.startsWith('rockers') && VOICES.rockers1 ? 'rockers1' : ids.find((x) => x !== 'rockers1') ?? ids[0];
+  // Alle jingles even vaak (Gijs 2 dec): gewoon om de beurt.
+  const id = ids[0];
   return { url: `${jingleBase.replace(/\/$/, '')}/jingles/${id}.mp3`, ms: VOICES[id] };
 }
 
