@@ -562,6 +562,8 @@ const VOICES: Record<string, number> = {
   rockers1: 9404,
   // Eigen opname 'Dit is BitterFM!' (2 dec) op de gitaar van roger1, scripts/jingle-dit-is-bitterfm.py.
   bitterfm1: 5747,
+  // Eigen opname 'BitterFM, no bullshit, great music' (2 dec), licht vervormd op rock'n'roll-tune, scripts/jingle-no-bullshit.py.
+  nobs1: 7680,
 };
 const VOICE = 'bitterfm.mix.voice';
 const VOICE_RECENT = 'bitterfm.mix.voiceRecent';
