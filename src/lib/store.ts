@@ -121,7 +121,10 @@ export const store = {
     write('settings', { ...this.settings(), ...patch });
   },
   stations(): Station[] {
-    return read<Station[]>('stations', DEFAULT_STATIONS).map(upgrade);
+    // Tegel 'Wrapped 2026' (2 dec kort toegevoegd) weer weg: Gijs wil hem alleen in de mix.
+    return read<Station[]>('stations', DEFAULT_STATIONS)
+      .filter((s) => !(s.kind === 'spotify' && s.uri === 'spotify:playlist:37i9dQZEVXgIO0W3Xo9RHO'))
+      .map(upgrade);
   },
   saveStations(list: Station[]) {
     write('stations', list);
