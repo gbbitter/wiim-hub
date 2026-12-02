@@ -249,7 +249,11 @@ const dayKey = (t: number) => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
-export function compute(year: number, allSp: SpPlay[], radio: RadioPlay[]): Wrapped {
+/** Praatradio telt niet als muziek (wens Gijs, 2 dec). */
+const TALK = /\bbnr\b/i;
+
+export function compute(year: number, allSp: SpPlay[], allRadio: RadioPlay[]): Wrapped {
+  const radio = allRadio.filter((r) => !TALK.test(r.station));
   const sp = allSp.filter((p) => new Date(p[0]).getFullYear() === year);
   const before = new Set(allSp.filter((p) => new Date(p[0]).getFullYear() < year).map((p) => norm(firstArtist(p[2]))));
   const songs = radio.filter((r) => r.title && r.artist);
