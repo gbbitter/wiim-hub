@@ -7,7 +7,7 @@ import { compute, importSpotify, loadRadio, loadSpotify, type Ranked, type SpPla
  * Rechts tikken = verder, links = terug.
  */
 
-const JINGLE = 'https://radio.gijsbitter.nl/jingles/roger1.mp3';
+const JINGLE = 'https://radio.gijsbitter.nl/jingles/bitterfm1.mp3';
 const fmt = (n: number) => Math.round(n).toLocaleString('nl-NL');
 const hrs = (min: number) => (min >= 120 ? `${fmt(min / 60)} uur` : `${fmt(min)} minuten`);
 
