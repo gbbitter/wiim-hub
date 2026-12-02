@@ -169,6 +169,19 @@ export function App() {
     setStations(list);
   };
 
+  // Spotify Wrapped 2026 van Gijs eenmalig bij de Spotify-favorieten (2 dec). Weggehaald = blijft weg.
+  useEffect(() => {
+    const KEY = 'bitterfm.fav.wrapped2026';
+    if (localStorage.getItem(KEY)) return;
+    localStorage.setItem(KEY, '1');
+    const uri = 'spotify:playlist:37i9dQZEVXgIO0W3Xo9RHO';
+    const list = store.stations();
+    if (!list.some((s) => s.kind === 'spotify' && s.uri === uri)) {
+      updateStations([...list, { kind: 'spotify', id: 'sp-37i9dQZEVXgIO0W3Xo9RHO', name: 'Wrapped 2026', uri }]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* ---------- Spotify-login opvangen ---------- */
 
   useEffect(
