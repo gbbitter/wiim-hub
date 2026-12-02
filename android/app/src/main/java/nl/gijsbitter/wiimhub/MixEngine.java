@@ -333,6 +333,10 @@ final class MixEngine {
             int age = at < 0 ? Integer.MAX_VALUE : at; // hoe verder achteraan, hoe langer geleden; nooit gespeeld = eerst
             if (age > best || (age == best && Math.random() < 0.5)) { best = age; j = c; }
         }
+        // Kleine rockers vaker (Gijs 2 dec): elke tweede jingle, de andere om de beurt daartussen.
+        String first = recent.isEmpty() ? "" : recent.get(0);
+        if (!first.contains("rockers"))
+            for (String[] c : jingles) if (c[0].contains("rockers")) j = c;
         return new String[] { j[0], j[1], "" };
     }
 
