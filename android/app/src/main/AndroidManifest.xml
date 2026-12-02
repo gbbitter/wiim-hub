@@ -92,6 +92,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- BitterFM-mix: precies op tijd wakker worden voor een jingle, in plaats van de telefoon wakker te houden. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Precieze wekker voor de mix zonder instelling: zo hoeft de telefoon niet wakker te blijven (niet via Play Store). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

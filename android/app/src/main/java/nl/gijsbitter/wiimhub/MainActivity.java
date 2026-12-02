@@ -27,6 +27,23 @@ public class MainActivity extends BridgeActivity {
         MixEngine.restore(this);
     }
 
+    /**
+     * App uit beeld: de web-kant (timers elke paar seconden voor status, titels, voortgangsbalk) helemaal stilzetten.
+     * Alles wat op de achtergrond moet doorlopen (melding, titels, mix, telefoonspeler) zit in de Android-diensten.
+     * Batterij, Gijs 1-2 dec: BitterFM bovenaan met uren 'achtergrond'.
+     */
+    @Override
+    public void onStop() {
+        super.onStop();
+        try { getBridge().getWebView().pauseTimers(); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        try { getBridge().getWebView().resumeTimers(); } catch (Exception ignored) {}
+    }
+
     @Override
     public void onPause() {
         AudioRoute.reset(this);

@@ -277,6 +277,13 @@ final class MixEngine {
     private boolean idle(long now) {
         if (idleSince == 0) idleSince = now;
         if (now - idleSince > 30 * 60_000L) { end(); return true; }
+        // Na een minuut stilte rustiger kijken (zuinig); weer spelen wordt dan binnen 30 s opgemerkt.
+        if (now - idleSince > 60_000L) {
+            h.removeCallbacks(pollTask);
+            h.postDelayed(pollTask, 30_000);
+            if (wake.isHeld()) wake.release();
+            return true;
+        }
         if (wake.isHeld()) wake.release();
         return false;
     }
