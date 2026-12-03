@@ -80,6 +80,9 @@ const fits = (g: string[]) => g.some((x) => GOOD.test(x)) && !g.some((x) => BAD.
 /** Voor Gehoord/Pinguin: alleen de harde dance eruit (Nederlandse indie e.d. mag daar wel). */
 const HARD = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|happy hardcore|hardcore techno|speedcore|terrorcore|jumpstyle|hands up|big room|edm|hard dance|nightcore/i;
 /** Hardstyle/gabber en aanverwanten herken je vaak ook aan de titel (remix-versies van gewone nummers). */
+/** Gijs 3 dec: DB Gang heeft ook EDM en andere elektronische muziek; die eruit (ook 'indie electronica' e.d.). */
+const ELECTRO = /electro|edm|dance|house|techno|trance|dubstep|drum and bass|\bdnb\b|idm|ambient|downtempo|synthwave|future bass|uk garage|bass music|breakbeat|jungle|footwork|hyperpop|club|\brave|big beat|chillwave|lo-fi beats|melodic bass/i;
+const ELECTRO_TITLE = /remix|extended mix|club mix|vip mix|dub mix|\bmixed\b/i;
 const BAD_TITLE = /hardstyle|hard style|rawstyle|gabber|frenchcore|uptempo|hardcore (remix|edit|mix)|nightcore|sped up|hypertechno|techno (remix|edit|mix)|bootleg/i;
 
 /** Hoe nieuw: maanden sinds de release (onbekend = oud). */
@@ -306,7 +309,9 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   for (const [uri, c] of cands) {
     const g = c.aid ? gcache[c.aid] : undefined;
     // Genres niet op te vragen (Spotify even onbereikbaar): dan alleen wat uit de genre-zoekopdracht kwam.
-    const bad = c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? c.src !== 'Double J' : !fits(g);
+    const bad = c.src === 'DB Gang'
+      ? ELECTRO_TITLE.test(c.title) || !!g?.some((x) => HARD.test(x) || ELECTRO.test(x)) || (!!g?.length && !fits(g) && g.some((x) => BAD.test(x)))
+      : c.trusted ? g?.some((x) => HARD.test(x)) : !g?.length ? c.src !== 'Double J' : !fits(g);
     // (Spotify kent van veel kleine en nieuwe bands geen genre: die van Double J mogen dan wel;
     // KEXP en Radio BOB draaien ook hiphop/wereld resp. metal, daar moet het genre bekend zijn en passen.)
     if (bad) cands.delete(uri);
