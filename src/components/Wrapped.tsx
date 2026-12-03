@@ -206,10 +206,61 @@ function cards(w: W, playlist: ReactNode): { tone: string; body: ReactNode }[] {
         <>
           <p className="wr-kicker">Nieuw in je oren</p>
           <p className="wr-huge">{fmt(w.newArtists)}</p>
-          <p>artiesten die je vorig jaar nog niet draaide</p>
+          <p>artiesten die je nog nooit eerder draaide</p>
         </>
       ),
     });
+  if (w.ever) {
+    const e = w.ever;
+    out.push({
+      tone: 'night',
+      body: (
+        <>
+          <p className="wr-kicker">Sinds {e.since}</p>
+          <p className="wr-huge">{fmt(e.hours)}</p>
+          <p>uur Spotify in totaal</p>
+          <p className="wr-small">
+            Het begon op {new Date(e.first.at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })} met {e.first.title} van{' '}
+            {e.first.artist}.
+          </p>
+          {e.rank && (
+            <p className="wr-small">
+              {w.year} was je {e.rank === 1 ? 'drukste' : `${e.rank}e`} jaar van de {e.years.length}.
+            </p>
+          )}
+        </>
+      ),
+    });
+    out.push({
+      tone: 'blue',
+      body: (
+        <>
+          <p className="wr-kicker">All-time</p>
+          <p className="wr-big">{e.topArtist.name}</p>
+          <p>{hrs(e.topArtist.value)} sinds {e.since}</p>
+          <p className="wr-big">{e.topTrack.name}</p>
+          <p>
+            {e.topTrack.sub}, {fmt(e.topTrack.value)} keer
+          </p>
+        </>
+      ),
+    });
+    out.push({
+      tone: 'night',
+      body: (
+        <>
+          <p className="wr-kicker">Elk jaar een andere held</p>
+          <div className="wr-months">
+            {e.years.map((y, i) => (
+              <p key={y.year} style={{ animationDelay: `${i * 0.06}s` }}>
+                <span>{y.year}</span> {y.artist}
+              </p>
+            ))}
+          </div>
+        </>
+      ),
+    });
+  }
   out.push({
     tone: 'orange',
     body: (

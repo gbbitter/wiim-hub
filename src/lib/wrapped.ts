@@ -34,7 +34,6 @@ export async function importSpotify(files: File[]): Promise<number> {
     if (/\.zip$/i.test(f.name)) texts.push(...(await unzipJson(new Uint8Array(await f.arrayBuffer()))));
     else texts.push(await f.text());
   }
-  const from = new Date(new Date().getFullYear() - 1, 0, 1).getTime(); // vorig en dit jaar
   const seen = new Set<string>();
   const plays: SpPlay[] = [];
   const add = (list: SpPlay[]) => {
@@ -55,6 +54,13 @@ export async function importSpotify(files: File[]): Promise<number> {
       continue;
     }
     if (!Array.isArray(rows)) continue;
+    // Al compact (bijv. bestand dat Claude klaarzette): [tijd, ms, artiest, titel, uri, overgeslagen].
+    if (Array.isArray(rows[0])) {
+      const list = (rows as unknown as SpPlay[]).filter((p) => typeof p[0] === 'number' && p[2] && p[3]);
+      found += list.length;
+      add(list);
+      continue;
+    }
     const list: SpPlay[] = [];
     for (const r of rows) {
       // Uitgebreide geschiedenis: ts/ms_played/master_metadata_*; korte versie: endTime/msPlayed/artistName/trackName.
@@ -63,7 +69,7 @@ export async function importSpotify(files: File[]): Promise<number> {
       if (!title || !artist) continue; // podcasts en video's niet
       const at = Date.parse(String(r.ts ?? String(r.endTime ?? '').replace(' ', 'T') + 'Z'));
       const ms = Number(r.ms_played ?? r.msPlayed ?? 0);
-      if (!Number.isFinite(at) || at < from) continue;
+      if (!Number.isFinite(at)) continue;
       const skipped = r.skipped === true || (r.reason_end === 'fwdbtn' && ms < 30_000) ? 1 : 0;
       list.push([at, ms, artist, title, String(r.spotify_track_uri ?? ''), skipped]);
     }
@@ -222,6 +228,16 @@ export interface Wrapped {
   newArtists: number;
   persona: { name: string; why: string };
   top50: string[];
+  /** Alles sinds je eerste Spotify-stream. */
+  ever: {
+    since: number;
+    hours: number;
+    first: { title: string; artist: string; at: number };
+    topArtist: Ranked;
+    topTrack: Ranked;
+    years: { year: number; artist: string; hours: number }[];
+    rank: number | null;
+  } | null;
 }
 
 const DAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
@@ -234,7 +250,7 @@ const norm = (s: string) =>
     .replace(/\s*[([](feat\.?|ft\.?|with|\d{4}\s*remaster|remaster(ed)?|live)[^)\]]*[)\]]/gi, '')
     .replace(/[^a-z0-9à-ÿ]+/g, ' ')
     .trim();
-const firstArtist = (a: string) => a.split(/\s*(?:,|&| x | feat\.? | ft\.? | en | and )\s*/i)[0].trim();
+const firstArtist = (a: string) => a.split(/\s*(?:,| x | feat\.? | ft\.? )\s*/i)[0].trim();
 
 function rank(m: Map<string, Ranked>, n: number): Ranked[] {
   return [...m.values()].sort((a, b) => b.value - a.value).slice(0, n);
@@ -358,11 +374,46 @@ export function compute(year: number, allSp: SpPlay[], allRadio: RadioPlay[]): W
             : radioMin > spotifyMin
               ? { name: 'Radiomens', why: 'Meer radio dan Spotify. Je laat je graag verrassen.' }
               : newArtists > 300
-                ? { name: 'Ontdekkingsreiziger', why: `${newArtists} artiesten die je vorig jaar nog niet draaide.` }
+                ? { name: 'Ontdekkingsreiziger', why: `${newArtists} artiesten die je nooit eerder draaide.` }
                 : { name: 'Platenkast op pootjes', why: 'Je weet wat je wilt horen, en dat hoor je dan ook.' };
 
   const topTracks = rank(trackCount, 50);
+
+  // Sinds het begin: totaal, all-time nummer 1 en per jaar je artiest.
+  let ever: Wrapped['ever'] = null;
+  const past = allSp.filter((p) => new Date(p[0]).getFullYear() <= year);
+  if (past.length && new Date(past[0][0]).getFullYear() < year) {
+    const eArt = new Map<string, Ranked>();
+    const eTrack = new Map<string, Ranked>();
+    const perYear = new Map<number, { ms: number; art: Map<string, Ranked> }>();
+    for (const [at, ms, artist, title] of past) {
+      const a = firstArtist(artist);
+      bump(eArt, norm(a), { name: a }, ms / 60_000);
+      if (ms >= 30_000) bump(eTrack, norm(artist) + '|' + norm(title), { name: title, sub: artist }, 1);
+      const y = new Date(at).getFullYear();
+      const py = perYear.get(y) ?? { ms: 0, art: new Map() };
+      py.ms += ms;
+      bump(py.art, norm(a), { name: a }, ms);
+      perYear.set(y, py);
+    }
+    const years = [...perYear.entries()]
+      .filter(([, v]) => v.ms > 3_600_000 * 10)
+      .map(([y, v]) => ({ year: y, artist: rank(v.art, 1)[0]?.name ?? '', hours: v.ms / 3_600_000 }));
+    const sorted = [...years].sort((a, b) => b.hours - a.hours);
+    const pos = sorted.findIndex((x) => x.year === year);
+    ever = {
+      since: new Date(past[0][0]).getFullYear(),
+      hours: past.reduce((n, p) => n + p[1], 0) / 3_600_000,
+      first: { title: past[0][3], artist: past[0][2], at: past[0][0] },
+      topArtist: rank(eArt, 1)[0],
+      topTrack: rank(eTrack, 1)[0],
+      years,
+      rank: pos >= 0 ? pos + 1 : null,
+    };
+  }
+
   return {
+    ever,
     year,
     hasSpotify: sp.length > 0,
     hasRadio: radio.length > 0,
