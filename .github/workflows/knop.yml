@@ -51,6 +51,9 @@ jobs:
             npx -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 4 --size $s --font "$TTF" -r "$R" \
               --format lvgl --lv-include lvgl.h --lv-font-name bfm_$s -o knop/BitterKnop/bfm_$s.c
           done
+          # Grote klokcijfers: alleen cijfers, ':' en '-'.
+          npx -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 4 --size 100 --font "$TTF" -r 0x20,0x2D,0x30-0x3A \
+            --format lvgl --lv-include lvgl.h --lv-font-name bfm_100 -o knop/BitterKnop/bfm_100.c
 
       - name: Firmware bouwen
         run: |

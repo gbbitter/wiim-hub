@@ -21,12 +21,17 @@
 
 LV_FONT_DECLARE(bfm_30);
 LV_FONT_DECLARE(bfm_22);
+LV_FONT_DECLARE(bfm_100);  // alleen cijfers, : en ° (klok)
 
 static const char *UPDATE_BASE = "https://radio.gijsbitter.nl/knop/";
 static const char *DEFAULT_WIIM = "192.168.2.172";
 static const uint32_t LIME = 0xc8fa0a;
 static const uint8_t BRIGHT = 210;
-static const uint32_t IDLE_OFF_MS = 5 * 60 * 1000;  // niets speelt en niets aangeraakt: scherm uit
+static const uint32_t IDLE_DIM_MS = 5 * 60 * 1000;  // niets speelt en niets aangeraakt: klok gedimd
+static const uint8_t DIM = 70;
+// Weer: Open-Meteo (gratis, geen account). Plaats van de knop.
+static const char *WEATHER_LAT = "52.10";
+static const char *WEATHER_LON = "5.18";
 static const int VOL_STEP = 2;                      // per klik van de knop
 
 /* ------------------------------------------------------------------ gedeelde toestand */
@@ -46,6 +51,19 @@ struct Status {
 
 static SemaphoreHandle_t lock;
 static Status st;
+
+struct Weather {
+  bool ok = false;
+  float now = 0;
+  int code = 0;
+  float lo = 0, hi = 0;
+  int rain = 0;          // max. kans op regen vandaag (%)
+  int hour[4];           // uur van de komende tijdvakken
+  float temp[4];
+  int hrain[4];
+  uint32_t seq = 0;
+};
+static Weather wx;
 
 // Opdrachten van het scherm naar de netwerktaak.
 static volatile int wantVol = -1;           // laatste gewenste volume
@@ -261,11 +279,56 @@ static void checkUpdate() {
   updating = false;  // alleen bij een mislukte update
 }
 
+/* ------------------------------------------------------------------ weer */
+
+static void fetchWeather() {
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.useHTTP10(true);
+  h.setTimeout(6000);
+  String url = String("https://api.open-meteo.com/v1/forecast?latitude=") + WEATHER_LAT + "&longitude=" + WEATHER_LON +
+               "&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability"
+               "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+               "&timezone=Europe%2FAmsterdam&forecast_days=2";
+  if (!h.begin(tls, url)) return;
+  if (h.GET() != 200) {
+    h.end();
+    return;
+  }
+  JsonDocument doc;
+  DeserializationError e = deserializeJson(doc, h.getStream());
+  h.end();
+  if (e) return;
+  Weather w;
+  w.ok = true;
+  w.now = doc["current"]["temperature_2m"] | 0.0f;
+  w.code = doc["current"]["weather_code"] | 0;
+  w.hi = doc["daily"]["temperature_2m_max"][0] | 0.0f;
+  w.lo = doc["daily"]["temperature_2m_min"][0] | 0.0f;
+  w.rain = doc["daily"]["precipitation_probability_max"][0] | 0;
+  // Uurwaarden beginnen om 00:00 vandaag; komende tijdvakken om de 3 uur.
+  String cur = doc["current"]["time"] | "";  // 2026-12-03T13:45
+  int hNow = cur.length() >= 13 ? cur.substring(11, 13).toInt() : 0;
+  JsonArray ht = doc["hourly"]["temperature_2m"], hr = doc["hourly"]["precipitation_probability"];
+  for (int i = 0; i < 4; i++) {
+    int idx = min(hNow + 3 * (i + 1), (int)ht.size() - 1);
+    w.hour[i] = idx % 24;
+    w.temp[i] = ht[idx] | 0.0f;
+    w.hrain[i] = hr[idx] | 0;
+  }
+  xSemaphoreTake(lock, portMAX_DELAY);
+  w.seq = wx.seq + 1;
+  wx = w;
+  xSemaphoreGive(lock);
+}
+
 /* ------------------------------------------------------------------ netwerktaak (core 0) */
 
 static void netTask(void *) {
   wiimTls.setInsecure();
-  uint32_t lastPoll = 0, lastMeta = 0, lastUpdate = 0, lastFind = 0;
+  uint32_t lastPoll = 0, lastMeta = 0, lastUpdate = 0, lastFind = 0, lastWx = 0;
+  bool timeSet = false;
   int fails = 0;
   String lastArt, lastKey;
   int sentVol = -1;
@@ -387,7 +450,17 @@ static void netTask(void *) {
       }
     }
 
-    // 4. Update zoeken: 1 minuut na opstarten, daarna elke 6 uur.
+    // 4. Klok en weer (elke 15 minuten).
+    if (!timeSet) {
+      configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.google.com");
+      timeSet = true;
+    }
+    if (lastWx == 0 || now - lastWx > 15UL * 60 * 1000 || (!wx.ok && now - lastWx > 60000)) {
+      lastWx = now;
+      fetchWeather();
+    }
+
+    // 5. Update zoeken: 1 minuut na opstarten, daarna elke 6 uur.
     if ((lastUpdate == 0 && now > 60000) || (lastUpdate && now - lastUpdate > 6UL * 3600 * 1000)) {
       lastUpdate = now;
       checkUpdate();
@@ -399,6 +472,10 @@ static void netTask(void *) {
 /* ------------------------------------------------------------------ scherm (LVGL, core 1) */
 
 static lv_obj_t *artImg, *shade, *titleL, *artistL, *iconL, *msgL, *volArc, *volBox, *volL;
+static lv_obj_t *clockBox, *timeL, *dateL, *nowL, *dayL, *noteL, *hourL[4];
+static bool clockMode = false;
+static uint32_t lastPlayingAt = 0, wxSeen = 0;
+static Weather wxView;
 static uint32_t lastInput = 0, volShownAt = 0, iconShownAt = 0, gestureAt = 0;
 static bool screenOn = true, offByUser = false;
 static uint32_t offAt = 0;
@@ -439,7 +516,10 @@ static void showIcon(const char *sym) {
 static bool wake() {
   lastInput = millis();
   offByUser = false;
-  if (screenOn) return false;
+  if (screenOn) {
+    boardBacklight(BRIGHT);
+    return false;
+  }
   screenOn = true;
   boardBacklight(BRIGHT);
   return true;
@@ -519,6 +599,32 @@ static void buildUi() {
   lv_obj_align(msgL, LV_ALIGN_CENTER, 0, -40);
   lv_label_set_text(msgL, "BitterFM");
 
+  // Klok met weer (als er niets speelt).
+  clockBox = lv_obj_create(scr);
+  lv_obj_remove_style_all(clockBox);
+  lv_obj_set_size(clockBox, 480, 480);
+  lv_obj_center(clockBox);
+  lv_obj_remove_flag(clockBox, LV_OBJ_FLAG_CLICKABLE);
+  auto cl = [](const lv_font_t *f, uint32_t c, int y) {
+    lv_obj_t *l = lv_label_create(clockBox);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(c), 0);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
+    lv_label_set_text(l, "");
+    return l;
+  };
+  dateL = cl(&bfm_22, 0xa3a796, -138);
+  timeL = cl(&bfm_100, 0xffffff, -68);
+  nowL = cl(&bfm_30, 0xffffff, 14);
+  dayL = cl(&bfm_22, LIME, 54);
+  for (int i = 0; i < 4; i++) {
+    hourL[i] = cl(&bfm_22, 0xdddddd, 0);
+    lv_obj_align(hourL[i], LV_ALIGN_CENTER, (i - 1.5) * 82, 118);
+  }
+  noteL = cl(&bfm_22, 0x8a8e7e, 182);
+  lv_obj_add_flag(clockBox, LV_OBJ_FLAG_HIDDEN);
+
   iconL = lv_label_create(scr);
   lv_obj_set_style_text_font(iconL, &lv_font_montserrat_48, 0);
   lv_obj_set_style_text_color(iconL, lv_color_hex(0xffffff), 0);
@@ -566,12 +672,50 @@ static void showVolume(int v) {
   volShownAt = millis();
 }
 
+static const char *weatherText(int c) {
+  if (c == 0) return "Helder";
+  if (c == 1) return "Vrij helder";
+  if (c == 2) return "Half bewolkt";
+  if (c == 3) return "Bewolkt";
+  if (c == 45 || c == 48) return "Mist";
+  if (c >= 51 && c <= 55) return "Motregen";
+  if (c == 56 || c == 57 || c == 66 || c == 67) return "IJzel";
+  if (c == 61) return "Lichte regen";
+  if (c == 63) return "Regen";
+  if (c == 65) return "Zware regen";
+  if (c >= 71 && c <= 77) return "Sneeuw";
+  if (c == 80 || c == 81) return "Buien";
+  if (c == 82) return "Zware buien";
+  if (c == 85 || c == 86) return "Sneeuwbuien";
+  if (c >= 95) return "Onweer";
+  return "";
+}
+
+static void updateClock() {
+  static const char *DAYS[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+  static const char *MONTHS[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
+                                 "augustus", "september", "oktober", "november", "december"};
+  time_t t = time(nullptr);
+  struct tm tm;
+  localtime_r(&t, &tm);
+  bool known = tm.tm_year > 120;
+  lv_label_set_text_fmt(timeL, known ? "%02d:%02d" : "--:--", tm.tm_hour, tm.tm_min);
+  if (known) lv_label_set_text_fmt(dateL, "%s %d %s", DAYS[tm.tm_wday], tm.tm_mday, MONTHS[tm.tm_mon]);
+  if (wxView.ok) {
+    const char *txt = weatherText(wxView.code);
+    lv_label_set_text_fmt(nowL, "%d°%s%s", (int)lroundf(wxView.now), *txt ? "  " : "", txt);
+    lv_label_set_text_fmt(dayL, "Vandaag %d° tot %d° · %d%% regen", (int)lroundf(wxView.lo), (int)lroundf(wxView.hi), wxView.rain);
+    for (int i = 0; i < 4; i++)
+      lv_label_set_text_fmt(hourL[i], "%02d:00\n%d°", wxView.hour[i], (int)lroundf(wxView.temp[i]));
+  }
+}
+
 static void render() {
   const char *msg = nullptr;
   if (updating) msg = "Bijwerken...";
   else if (!view.wifi) msg = WiFi.SSID().length() ? "Verbinden met wifi..." : "Stel wifi in via\nradio.gijsbitter.nl/knop";
-  else if (!view.online) msg = view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...";
-  else if (!strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0")) msg = "Er speelt niets";
+  else if (!view.online && !clockMode) msg = view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...";
+  if (clockMode && !updating && view.wifi) msg = nullptr;
 
   bool radio = isRadio(view.mode);
   String title = view.title, artist = view.artist;
@@ -579,11 +723,16 @@ static void render() {
 
   lv_label_set_text(msgL, msg ? msg : "");
   setHidden(msgL, !msg);
-  lv_label_set_text(titleL, msg ? "" : title.c_str());
-  lv_label_set_text(artistL, msg ? "" : artist.c_str());
+  bool hideSong = msg || (clockMode && view.wifi);
+  lv_label_set_text(titleL, hideSong ? "" : title.c_str());
+  lv_label_set_text(artistL, hideSong ? "" : artist.c_str());
+  setHidden(shade, hideSong);
+  setHidden(clockBox, !(clockMode && view.wifi && !updating));
+  lv_label_set_text(noteL, view.online ? "" : view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...");
+  if (clockMode) updateClock();
   bool paused = !strcmp(view.state, "pause");
   lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
-  setHidden(artImg, msg || artShown < 0 || artNone);
+  setHidden(artImg, hideSong || artShown < 0 || artNone);
 }
 
 void setup() {
@@ -731,15 +880,45 @@ void loop() {
     lv_obj_add_flag(iconL, LV_OBJ_FLAG_HIDDEN);
   }
 
-  // Scherm uit als er niets speelt en niemand iets doet; weer aan zodra er muziek speelt.
-  bool playing = !strcmp(view.state, "play") || !strcmp(view.state, "load");
-  if (screenOn && !playing && now - lastInput > IDLE_OFF_MS) {
-    screenOn = false;
-    boardBacklight(0);
-  } else if (!screenOn && playing && !offByUser) {
-    screenOn = true;
-    boardBacklight(BRIGHT);
+  // Klok als er niets speelt (gestopt, geen bron, WiiM weg, of al 5 minuten op pauze).
+  bool playing = view.online && (!strcmp(view.state, "play") || !strcmp(view.state, "load"));
+  if (playing) lastPlayingAt = now;
+  bool idle = !view.online || !strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0");
+  bool wantClock = !playing && (idle || now - lastPlayingAt > IDLE_DIM_MS);
+  if (wantClock != clockMode) {
+    clockMode = wantClock;
+    render();
   }
+  if (wx.seq != wxSeen && xSemaphoreTake(lock, 0) == pdTRUE) {
+    wxView = wx;
+    wxSeen = wx.seq;
+    xSemaphoreGive(lock);
+    if (clockMode) updateClock();
+  }
+  static uint32_t lastTick = 0;
+  if (clockMode && now - lastTick > 1000) {
+    lastTick = now;
+    updateClock();
+  }
+
+  // Helderheid: vol bij muziek of aanraken; gedimde klok als het stil is; 's nachts (23-7 u) uit.
+  time_t tt = time(nullptr);
+  struct tm tm;
+  localtime_r(&tt, &tm);
+  bool night = tm.tm_year > 120 && (tm.tm_hour >= 23 || tm.tm_hour < 7);
+  static uint8_t level = BRIGHT;
+  uint8_t want;
+  if (offByUser && !playing) want = 0;
+  else if (playing || now - lastInput < 60000) want = BRIGHT;
+  else if (night) want = 0;
+  else if (now - lastInput > IDLE_DIM_MS) want = DIM;
+  else want = BRIGHT;
+  if (offByUser && playing && now - offAt > 4000) offByUser = false;  // elders weer aangezet
+  if (want != level) {
+    level = want;
+    boardBacklight(want);
+  }
+  screenOn = want > 0;
 
   screenLit = screenOn;
   lv_timer_handler();
