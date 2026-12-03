@@ -30,8 +30,8 @@ static const uint8_t BRIGHT = 210;
 static const uint32_t IDLE_DIM_MS = 5 * 60 * 1000;  // niets speelt en niets aangeraakt: klok gedimd
 static const uint8_t DIM = 70;
 // Weer: Open-Meteo (gratis, geen account). Plaats van de knop.
-static const char *WEATHER_LAT = "52.10";
-static const char *WEATHER_LON = "5.18";
+static const char *WEATHER_LAT = "51.93";  // Rotterdam Blijdorp
+static const char *WEATHER_LON = "4.46";
 static const int VOL_STEP = 2;                      // per klik van de knop
 
 /* ------------------------------------------------------------------ gedeelde toestand */
