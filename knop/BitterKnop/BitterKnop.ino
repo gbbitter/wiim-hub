@@ -17,6 +17,8 @@
 #include <soc/soc.h>
 #include <soc/gpio_reg.h>
 #include "board.h"
+#include <WebServer.h>
+#include <ESPmDNS.h>
 #include "improv.h"
 
 LV_FONT_DECLARE(bfm_30);
@@ -64,6 +66,28 @@ struct Weather {
   uint32_t seq = 0;
 };
 static Weather wx;
+
+// Gezinsagenda (agenda.gijsbitter.nl/api/vandaag, met de sleutel uit de abonneer-link).
+struct AgItem {
+  char t[6] = "";   // begintijd, leeg = hele dag
+  char e[6] = "";   // eindtijd
+  char title[64] = "";
+  uint32_t col[4];
+  uint8_t nc = 0;
+  bool tomorrow = false;
+};
+struct Agenda {
+  int state = 0;  // 0 = niet gekoppeld, 1 = goed, 2 = niet bereikbaar
+  int n = 0;
+  AgItem it[16];
+  uint32_t seq = 0;
+};
+static Agenda ag;
+static String agendaLink;               // zoals geplakt op de instellingenpagina
+static volatile bool agendaDirty = true;
+static String pendingWiim;              // nieuw WiiM-adres van de instellingenpagina
+static volatile bool wiimDirty = false;
+static WebServer web(80);  // instellingenpagina
 
 // Opdrachten van het scherm naar de netwerktaak.
 static volatile int wantVol = -1;           // laatste gewenste volume
@@ -323,12 +347,72 @@ static void fetchWeather() {
   xSemaphoreGive(lock);
 }
 
+/* ------------------------------------------------------------------ agenda */
+
+/** Abonneer-link (webcal://…/api/ics?token=…) -> https://…/api/vandaag?token=… */
+static String agendaApi(String u) {
+  u.trim();
+  u.replace("webcal://", "https://");
+  int q = u.indexOf("token=");
+  int hs = u.indexOf("://");
+  if (q < 0 || hs < 0) return "";
+  String token = u.substring(q + 6);
+  int amp = token.indexOf('&');
+  if (amp >= 0) token = token.substring(0, amp);
+  int pe = u.indexOf('/', hs + 3);
+  String host = pe > 0 ? u.substring(0, pe) : u;
+  if (host.startsWith("http://")) host = "https://" + host.substring(7);
+  return host + "/api/vandaag?token=" + token;
+}
+
+static void fetchAgenda(const String &link) {
+  static Agenda a;  // groot: niet op de stack
+  a = Agenda();
+  String api = agendaApi(link);
+  if (api.length()) {
+    a.state = 2;
+    WiFiClientSecure tls;
+    tls.setInsecure();
+    HTTPClient h;
+    h.useHTTP10(true);
+    h.setTimeout(8000);
+    if (h.begin(tls, api)) {
+      if (h.GET() == 200) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, h.getStream())) {
+          a.state = 1;
+          for (int day = 0; day < 2; day++) {
+            for (JsonObject o : doc[day ? "morgen" : "vandaag"].as<JsonArray>()) {
+              if (a.n >= 16) break;
+              AgItem &it = a.it[a.n++];
+              strlcpy(it.t, o["t"] | "", sizeof(it.t));
+              strlcpy(it.e, o["e"] | "", sizeof(it.e));
+              strlcpy(it.title, o["title"] | "", sizeof(it.title));
+              it.tomorrow = day == 1;
+              for (const char *c : o["c"].as<JsonArray>()) {
+                if (it.nc < 4 && c && c[0] == '#') it.col[it.nc++] = strtoul(c + 1, nullptr, 16);
+              }
+            }
+          }
+        }
+      }
+      h.end();
+    }
+  }
+  xSemaphoreTake(lock, portMAX_DELAY);
+  uint32_t seq = ag.seq + 1;
+  ag = a;
+  ag.seq = seq;
+  xSemaphoreGive(lock);
+}
+
 /* ------------------------------------------------------------------ netwerktaak (core 0) */
 
 static void netTask(void *) {
   wiimTls.setInsecure();
   uint32_t lastPoll = 0, lastMeta = 0, lastUpdate = 0, lastFind = 0, lastWx = 0;
-  bool timeSet = false;
+  bool timeSet = false, mdns = false;
+  uint32_t lastAgenda = 0;
   int fails = 0;
   String lastArt, lastKey;
   int sentVol = -1;
@@ -450,7 +534,25 @@ static void netTask(void *) {
       }
     }
 
-    // 4. Klok en weer (elke 15 minuten).
+    // 4. Instellingen van de webpagina, agenda (elke 10 minuten).
+    if (!mdns) mdns = MDNS.begin("bitterfm-knop");
+    if (wiimDirty) {
+      wiimDirty = false;
+      xSemaphoreTake(lock, portMAX_DELAY);
+      wiimIp = pendingWiim;
+      xSemaphoreGive(lock);
+      wiimHttp.end();
+    }
+    if (agendaDirty || now - lastAgenda > 10UL * 60 * 1000) {
+      agendaDirty = false;
+      lastAgenda = now;
+      xSemaphoreTake(lock, portMAX_DELAY);
+      String link = agendaLink;
+      xSemaphoreGive(lock);
+      fetchAgenda(link);
+    }
+
+    // 4b. Klok en weer (elke 15 minuten).
     if (!timeSet) {
       configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.google.com");
       timeSet = true;
@@ -469,12 +571,72 @@ static void netTask(void *) {
   }
 }
 
+/* ------------------------------------------------------------------ instellingenpagina (http://bitterfm-knop.local) */
+
+static String esc(const String &v) {
+  String o;
+  for (char c : v) {
+    if (c == '&') o += "&amp;";
+    else if (c == '<') o += "&lt;";
+    else if (c == '>') o += "&gt;";
+    else if (c == '"') o += "&quot;";
+    else o += c;
+  }
+  return o;
+}
+
+static void webPage(const char *note) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  String ip = wiimIp, link = agendaLink;
+  xSemaphoreGive(lock);
+  String h = F("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+               "<title>BitterFM-knop</title><style>body{font:17px system-ui;background:#111;color:#eee;margin:0;padding:24px 16px;max-width:520px}"
+               "h1{font-size:24px}h1 b{color:#c8fa0a}label{display:block;margin:18px 0 6px}input{width:100%;font:16px system-ui;padding:10px;"
+               "border-radius:8px;border:1px solid #555;background:#1b1b1b;color:#eee;box-sizing:border-box}small{color:#999}"
+               "button{margin-top:20px;background:#c8fa0a;border:0;border-radius:99px;padding:12px 24px;font:600 17px system-ui}"
+               ".ok{color:#c8fa0a}</style><h1>BitterFM-<b>knop</b></h1>");
+  if (note) h += String("<p class=ok>") + note + "</p>";
+  h += F("<form method=post action=/opslaan><label>Agenda-link</label><input name=agenda placeholder='plak de abonneer-link' value='");
+  h += esc(link);
+  h += F("'><small>In de agenda-app: Instellingen, Gezinsagenda in je eigen agenda, link kopi&euml;ren.</small>"
+         "<label>WiiM-adres</label><input name=wiim value='");
+  h += esc(ip);
+  h += F("'><small>Hoeft meestal niet: de knop zoekt de WiiM zelf.</small><br><button>Opslaan</button></form>");
+  h += "<p><small>Versie " + String(FW_VERSION) + "</small></p>";
+  web.send(200, "text/html; charset=utf-8", h);
+}
+
+static void webSave() {
+  String link = web.arg("agenda"), ip = web.arg("wiim");
+  link.trim();
+  ip.trim();
+  Preferences p;
+  p.begin("knop", false);
+  p.putString("agenda", link);
+  if (ip.length()) p.putString("wiim", ip);
+  p.end();
+  xSemaphoreTake(lock, portMAX_DELAY);
+  agendaLink = link;
+  if (ip.length()) {
+    pendingWiim = ip;
+    wiimDirty = true;
+  }
+  xSemaphoreGive(lock);
+  agendaDirty = true;
+  webPage("Opgeslagen.");
+}
+
 /* ------------------------------------------------------------------ scherm (LVGL, core 1) */
 
 static lv_obj_t *artImg, *shade, *titleL, *artistL, *iconL, *msgL, *volArc, *volBox, *volL;
 static lv_obj_t *clockBox, *timeL, *dateL, *nowL, *dayL, *noteL, *hourL[4];
-static bool clockMode = false;
-static int manualView = 0;  // 0 = automatisch, 1 = klok, 2 = wat er speelt (omhoog/omlaag vegen)
+static bool clockMode = false;  // klok of agenda in beeld (geen nummer)
+static int curView = 0;         // 0 = wat er speelt, 1 = klok/weer, 2 = agenda
+static int manualView = -1;     // gekozen met omhoog/omlaag vegen; -1 = automatisch
+static bool idleNow = true;     // er speelt niets (dan is er geen nummer om te tonen)
+static lv_obj_t *agendaBox, *agHead, *agMsg, *agTime[7], *agTitle[7], *agDot[7][4];
+static Agenda agView;
+static uint32_t agSeen = 0;
 static uint32_t lastPlayingAt = 0, wxSeen = 0;
 static Weather wxView;
 static uint32_t lastInput = 0, volShownAt = 0, iconShownAt = 0, gestureAt = 0;
@@ -544,7 +706,11 @@ static void onGesture(lv_event_t *) {
     queueCmd("setPlayerCmd:prev");
     showIcon(LV_SYMBOL_PREV);
   } else if (dir == LV_DIR_TOP || dir == LV_DIR_BOTTOM) {
-    manualView = clockMode ? 2 : 1;  // wisselen tussen klok/weer en wat er speelt
+    // Rondje: wat er speelt -> klok/weer -> agenda (omhoog), andersom (omlaag).
+    int step = dir == LV_DIR_TOP ? 1 : 2;
+    int v = (curView + step) % 3;
+    if (v == 0 && idleNow) v = (v + step) % 3;
+    manualView = v;
   }
 }
 
@@ -627,6 +793,43 @@ static void buildUi() {
   }
   noteL = cl(&bfm_22, 0x8a8e7e, 182);
   lv_obj_add_flag(clockBox, LV_OBJ_FLAG_HIDDEN);
+
+  // Agenda: vandaag (en morgen als er plek is).
+  agendaBox = lv_obj_create(scr);
+  lv_obj_remove_style_all(agendaBox);
+  lv_obj_set_size(agendaBox, 480, 480);
+  lv_obj_center(agendaBox);
+  lv_obj_remove_flag(agendaBox, LV_OBJ_FLAG_CLICKABLE);
+  auto al = [](const lv_font_t *f, uint32_t c, int w, lv_text_align_t a, int x, int y) {
+    lv_obj_t *l = lv_label_create(agendaBox);
+    lv_obj_set_width(l, w);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(c), 0);
+    lv_obj_set_style_text_align(l, a, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_align(l, LV_ALIGN_CENTER, x, y);
+    lv_label_set_text(l, "");
+    return l;
+  };
+  agHead = al(&bfm_30, LIME, 300, LV_TEXT_ALIGN_CENTER, 0, -166);
+  agMsg = al(&bfm_22, 0xdddddd, 320, LV_TEXT_ALIGN_CENTER, 0, 0);
+  lv_label_set_long_mode(agMsg, LV_LABEL_LONG_WRAP);
+  for (int i = 0; i < 7; i++) {
+    int y = -112 + i * 38;
+    agTime[i] = al(&bfm_22, 0xa3a796, 64, LV_TEXT_ALIGN_RIGHT, -122, y);
+    agTitle[i] = al(&bfm_22, 0xffffff, 220, LV_TEXT_ALIGN_LEFT, 54, y);
+    for (int k = 0; k < 4; k++) {
+      lv_obj_t *d = lv_obj_create(agendaBox);
+      lv_obj_remove_style_all(d);
+      lv_obj_set_size(d, 8, 8);
+      lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+      lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+      lv_obj_align(d, LV_ALIGN_CENTER, -76 + (k % 2) * 11, y - 5 + (k / 2) * 11);
+      lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
+      agDot[i][k] = d;
+    }
+  }
+  lv_obj_add_flag(agendaBox, LV_OBJ_FLAG_HIDDEN);
 
   iconL = lv_label_create(scr);
   lv_obj_set_style_text_font(iconL, &lv_font_montserrat_48, 0);
@@ -713,6 +916,75 @@ static void updateClock() {
   }
 }
 
+static String hhmm(int offsetMin) {
+  time_t t = time(nullptr) + offsetMin * 60;
+  struct tm tm;
+  localtime_r(&t, &tm);
+  char b[6];
+  snprintf(b, sizeof(b), "%02d:%02d", tm.tm_hour, tm.tm_min);
+  return b;
+}
+
+/** Afspraak van vandaag die al voorbij is? */
+static bool agPast(const AgItem &it) {
+  if (it.tomorrow || !it.t[0]) return false;
+  if (it.e[0]) return strcmp(it.e, hhmm(0).c_str()) <= 0;
+  return strcmp(it.t, hhmm(-60).c_str()) < 0;
+}
+
+static void updateAgenda() {
+  for (int i = 0; i < 7; i++) {
+    lv_label_set_text(agTime[i], "");
+    lv_label_set_text(agTitle[i], "");
+    for (int k = 0; k < 4; k++) lv_obj_add_flag(agDot[i][k], LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_label_set_text(agHead, "Agenda");
+  if (agView.state != 1) {
+    String m = agView.state == 0
+                 ? "Agenda koppelen: open op je telefoon\nhttp://bitterfm-knop.local\nof http://" + WiFi.localIP().toString()
+                 : String("Agenda niet bereikbaar");
+    lv_label_set_text(agMsg, m.c_str());
+    return;
+  }
+  lv_label_set_text(agMsg, "");
+  int row = 0;
+  bool anyToday = false, headMorgen = false;
+  for (int i = 0; i < agView.n && row < 7; i++) {
+    const AgItem &it = agView.it[i];
+    if (agPast(it)) continue;
+    if (!it.tomorrow) anyToday = true;
+    if (it.tomorrow && !headMorgen) {
+      headMorgen = true;
+      if (!anyToday && row < 7) {
+        lv_obj_set_style_text_color(agTitle[row], lv_color_hex(0xa3a796), 0);
+        lv_label_set_text(agTitle[row++], "Niets meer vandaag");
+      }
+      if (row >= 6) break;
+      lv_obj_set_style_text_color(agTitle[row], lv_color_hex(LIME), 0);
+      lv_label_set_text(agTitle[row++], "Morgen");
+    }
+    lv_obj_set_style_text_color(agTitle[row], lv_color_hex(0xffffff), 0);
+    lv_label_set_text(agTime[row], it.t);
+    lv_label_set_text(agTitle[row], it.title);
+    for (int k = 0; k < it.nc; k++) {
+      lv_obj_set_style_bg_color(agDot[row][k], lv_color_hex(it.col[k]), 0);
+      lv_obj_remove_flag(agDot[row][k], LV_OBJ_FLAG_HIDDEN);
+    }
+    row++;
+  }
+  if (row == 0) lv_label_set_text(agMsg, "Niets gepland vandaag en morgen");
+}
+
+/** Eerstvolgende afspraak van vandaag met een tijd, voor onder de klok. */
+static String nextAppt() {
+  for (int i = 0; i < agView.n; i++) {
+    const AgItem &it = agView.it[i];
+    if (it.tomorrow) break;
+    if (it.t[0] && strcmp(it.t, hhmm(0).c_str()) >= 0) return String(it.t) + "  " + it.title;
+  }
+  return "";
+}
+
 static void render() {
   const char *msg = nullptr;
   if (updating) msg = "Bijwerken...";
@@ -730,13 +1002,16 @@ static void render() {
   lv_label_set_text(titleL, hideSong ? "" : title.c_str());
   lv_label_set_text(artistL, hideSong ? "" : artist.c_str());
   setHidden(shade, hideSong);
-  setHidden(clockBox, !(clockMode && view.wifi && !updating));
+  setHidden(clockBox, !(curView == 1 && view.wifi && !updating));
+  setHidden(agendaBox, !(curView == 2 && view.wifi && !updating));
+  if (curView == 2) updateAgenda();
   bool playingNow = !strcmp(view.state, "play") || !strcmp(view.state, "load");
-  lv_label_set_text(noteL, !view.online ? (view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...")
-                                        : (playingNow ? view.title : ""));
+  String note = !view.online ? String(view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...")
+                             : playingNow ? String(view.title) : nextAppt();
+  lv_label_set_text(noteL, note.c_str());
   lv_obj_set_width(noteL, 280);
   lv_label_set_long_mode(noteL, LV_LABEL_LONG_SCROLL_CIRCULAR);
-  if (clockMode) updateClock();
+  if (curView == 1) updateClock();
   bool paused = !strcmp(view.state, "pause");
   lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
   setHidden(artImg, hideSong || artShown < 0 || artNone);
@@ -801,11 +1076,19 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
 
+  p.begin("knop", true);
+  agendaLink = p.getString("agenda", "");
+  p.end();
+  web.on("/", HTTP_GET, []() { webPage(nullptr); });
+  web.on("/opslaan", HTTP_POST, webSave);
+  web.begin();
+
   xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
 }
 
 void loop() {
   improv::poll();
+  web.handleClient();
   uint32_t now = millis();
 
   // Draaiknop -> volume.
@@ -891,21 +1174,34 @@ void loop() {
   bool playing = view.online && (!strcmp(view.state, "play") || !strcmp(view.state, "load"));
   if (playing) lastPlayingAt = now;
   bool idle = !view.online || !strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0");
-  bool wantClock = !playing && (idle || now - lastPlayingAt > IDLE_DIM_MS);
-  if (idle && manualView == 2) manualView = 0;  // niets meer om te tonen
-  if (manualView) wantClock = manualView == 1;
-  if (wantClock != clockMode) {
-    clockMode = wantClock;
+  idleNow = idle;
+  int wantView = !playing && (idle || now - lastPlayingAt > IDLE_DIM_MS) ? 1 : 0;
+  if (idle && manualView == 0) manualView = -1;  // niets meer om te tonen
+  if (manualView >= 0) wantView = manualView;
+  if (wantView != curView) {
+    curView = wantView;
+    clockMode = curView != 0;
     render();
+  }
+  if (ag.seq != agSeen && xSemaphoreTake(lock, 0) == pdTRUE) {
+    agView = ag;
+    agSeen = ag.seq;
+    xSemaphoreGive(lock);
+    render();
+  }
+  static uint32_t lastAgTick = 0;
+  if (curView == 2 && now - lastAgTick > 60000) {  // voorbije afspraken weghalen
+    lastAgTick = now;
+    updateAgenda();
   }
   if (wx.seq != wxSeen && xSemaphoreTake(lock, 0) == pdTRUE) {
     wxView = wx;
     wxSeen = wx.seq;
     xSemaphoreGive(lock);
-    if (clockMode) updateClock();
+    if (curView == 1) updateClock();
   }
   static uint32_t lastTick = 0;
-  if (clockMode && now - lastTick > 1000) {
+  if (curView == 1 && now - lastTick > 1000) {
     lastTick = now;
     updateClock();
   }
