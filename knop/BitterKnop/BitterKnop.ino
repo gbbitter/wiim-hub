@@ -474,6 +474,7 @@ static void netTask(void *) {
 static lv_obj_t *artImg, *shade, *titleL, *artistL, *iconL, *msgL, *volArc, *volBox, *volL;
 static lv_obj_t *clockBox, *timeL, *dateL, *nowL, *dayL, *noteL, *hourL[4];
 static bool clockMode = false;
+static int manualView = 0;  // 0 = automatisch, 1 = klok, 2 = wat er speelt (omhoog/omlaag vegen)
 static uint32_t lastPlayingAt = 0, wxSeen = 0;
 static Weather wxView;
 static uint32_t lastInput = 0, volShownAt = 0, iconShownAt = 0, gestureAt = 0;
@@ -542,6 +543,8 @@ static void onGesture(lv_event_t *) {
   } else if (dir == LV_DIR_RIGHT) {
     queueCmd("setPlayerCmd:prev");
     showIcon(LV_SYMBOL_PREV);
+  } else if (dir == LV_DIR_TOP || dir == LV_DIR_BOTTOM) {
+    manualView = clockMode ? 2 : 1;  // wisselen tussen klok/weer en wat er speelt
   }
 }
 
@@ -728,7 +731,11 @@ static void render() {
   lv_label_set_text(artistL, hideSong ? "" : artist.c_str());
   setHidden(shade, hideSong);
   setHidden(clockBox, !(clockMode && view.wifi && !updating));
-  lv_label_set_text(noteL, view.online ? "" : view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...");
+  bool playingNow = !strcmp(view.state, "play") || !strcmp(view.state, "load");
+  lv_label_set_text(noteL, !view.online ? (view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...")
+                                        : (playingNow ? view.title : ""));
+  lv_obj_set_width(noteL, 280);
+  lv_label_set_long_mode(noteL, LV_LABEL_LONG_SCROLL_CIRCULAR);
   if (clockMode) updateClock();
   bool paused = !strcmp(view.state, "pause");
   lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
@@ -885,6 +892,8 @@ void loop() {
   if (playing) lastPlayingAt = now;
   bool idle = !view.online || !strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0");
   bool wantClock = !playing && (idle || now - lastPlayingAt > IDLE_DIM_MS);
+  if (idle && manualView == 2) manualView = 0;  // niets meer om te tonen
+  if (manualView) wantClock = manualView == 1;
   if (wantClock != clockMode) {
     clockMode = wantClock;
     render();
