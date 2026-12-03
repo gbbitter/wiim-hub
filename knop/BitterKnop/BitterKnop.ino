@@ -1,0 +1,747 @@
+// BitterFM-knop: muurbediening voor de WiiM op het Elecrow 2.1" draaiknopscherm.
+// Draaien = volume, kort indrukken of tikken = pauze/spelen, vegen = volgende/vorige,
+// lang indrukken = uit (pauze + scherm uit). Toont titel, artiest en albumhoes.
+// Praat rechtstreeks met de WiiM (LinkPlay HTTP API, https met eigen certificaat).
+// Updates komen vanzelf van radio.gijsbitter.nl/knop/ (gebouwd door GitHub Actions).
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <HTTPUpdate.h>
+#include <Preferences.h>
+#include <ArduinoJson.h>
+#include <JPEGDEC.h>
+#include <lvgl.h>
+#include <esp_heap_caps.h>
+#include <soc/soc.h>
+#include <soc/gpio_reg.h>
+#include "board.h"
+#include "improv.h"
+
+LV_FONT_DECLARE(bfm_30);
+LV_FONT_DECLARE(bfm_22);
+
+static const char *UPDATE_BASE = "https://radio.gijsbitter.nl/knop/";
+static const char *DEFAULT_WIIM = "192.168.2.172";
+static const uint32_t LIME = 0xc8fa0a;
+static const uint8_t BRIGHT = 210;
+static const uint32_t IDLE_OFF_MS = 5 * 60 * 1000;  // niets speelt en niets aangeraakt: scherm uit
+static const int VOL_STEP = 2;                      // per klik van de knop
+
+/* ------------------------------------------------------------------ gedeelde toestand */
+
+struct Status {
+  bool wifi = false;
+  bool online = false;
+  bool everOnline = false;
+  char state[8] = "";  // play / pause / stop / load
+  int vol = -1;
+  char mode[4] = "";
+  char title[160] = "";
+  char artist[160] = "";
+  char art[320] = "";
+  uint32_t seq = 0;  // telt op bij elke wijziging
+};
+
+static SemaphoreHandle_t lock;
+static Status st;
+
+// Opdrachten van het scherm naar de netwerktaak.
+static volatile int wantVol = -1;           // laatste gewenste volume
+static volatile uint32_t volTouchedAt = 0;  // knop recent gedraaid: uitgelezen volume even negeren
+static QueueHandle_t cmdQ;                  // const char* met een setPlayerCmd
+
+// Albumhoes: twee buffers van 480x480 RGB565; de netwerktaak vult de buffer die niet getoond wordt.
+static uint16_t *artBuf[2];
+static volatile int artReady = -1;  // index die klaar is om te tonen
+static volatile int artShown = -1;
+static volatile bool artNone = false;  // geen hoes voor dit nummer
+static lv_image_dsc_t artDsc[2];
+
+/* ------------------------------------------------------------------ draaiknop (interrupt) */
+
+static const int8_t TRANS[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+static volatile uint8_t encLast = 0;
+static volatile int8_t encAcc = 0;
+static volatile int32_t encClicks = 0;
+
+static inline uint8_t IRAM_ATTR encRead() {
+  uint8_t a = (REG_READ(GPIO_IN1_REG) >> (ENC_A - 32)) & 1;
+  uint8_t b = (REG_READ(GPIO_IN_REG) >> ENC_B) & 1;
+  return (a << 1) | b;
+}
+
+static void IRAM_ATTR encIsr() {
+  uint8_t s = encRead();
+  encAcc += TRANS[(encLast << 2) | s];
+  encLast = s;
+  if (encAcc >= 4) {
+    encClicks++;
+    encAcc = 0;
+  } else if (encAcc <= -4) {
+    encClicks--;
+    encAcc = 0;
+  }
+}
+
+/* ------------------------------------------------------------------ WiiM */
+
+static String wiimIp;
+static WiFiClientSecure wiimTls;
+static HTTPClient wiimHttp;
+
+static bool wiimGet(const String &cmd, String &out, uint16_t timeout = 2500) {
+  wiimHttp.setReuse(true);
+  wiimHttp.setTimeout(timeout);
+  wiimHttp.setConnectTimeout(timeout);
+  if (!wiimHttp.begin(wiimTls, "https://" + wiimIp + "/httpapi.asp?command=" + cmd)) return false;
+  int code = wiimHttp.GET();
+  bool ok = code == 200;
+  if (ok) out = wiimHttp.getString();
+  if (!ok) wiimHttp.end();
+  return ok;
+}
+
+static void wiimCmd(const String &cmd) {
+  String r;
+  wiimGet(cmd, r);
+}
+
+/** LinkPlay geeft titels als hex-gecodeerde UTF-8. */
+static String unhex(const char *s) {
+  size_t n = strlen(s);
+  if (n == 0 || n % 2) return String(s);
+  for (size_t i = 0; i < n; i++)
+    if (!isxdigit((unsigned char)s[i])) return String(s);
+  String o;
+  o.reserve(n / 2);
+  for (size_t i = 0; i < n; i += 2) {
+    char h[3] = {s[i], s[i + 1], 0};
+    o += (char)strtol(h, nullptr, 16);
+  }
+  return o;
+}
+
+static String clean(const String &v) {
+  String t = v;
+  t.trim();
+  String l = t;
+  l.toLowerCase();
+  if (l == "unknow" || l == "unknown" || l == "un_known" || l == "null" || l == "none" || l == "-" || l.startsWith("http")) return "";
+  return t;
+}
+
+static bool isRadio(const char *m) { return !strcmp(m, "10") || !strcmp(m, "11") || !strcmp(m, "20") || !strcmp(m, "36"); }
+
+/** Zoekt de WiiM in het eigen /24-netwerk (poort 443 open + getStatusEx antwoordt). */
+static bool findWiim() {
+  IPAddress me = WiFi.localIP();
+  for (int i = 1; i < 255; i++) {
+    IPAddress ip(me[0], me[1], me[2], i);
+    if (ip == me) continue;
+    WiFiClient c;
+    if (!c.connect(ip, 443, 120)) continue;
+    c.stop();
+    String old = wiimIp, r;
+    wiimIp = ip.toString();
+    wiimHttp.end();
+    if (wiimGet("getStatusEx", r) && r.indexOf("DeviceName") >= 0) {
+      Preferences p;
+      p.begin("knop", false);
+      p.putString("wiim", wiimIp);
+      p.end();
+      return true;
+    }
+    wiimIp = old;
+    wiimHttp.end();
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------------ albumhoes */
+
+static uint8_t *dlBuf;
+static const size_t DL_MAX = 900 * 1024;
+static uint16_t *decBuf;
+static const size_t DEC_MAX = 1280 * 1280;  // pixels
+static int decW, decH;
+static JPEGDEC jpeg;
+
+static int jpegDraw(JPEGDRAW *p) {
+  for (int y = 0; y < p->iHeight; y++) {
+    int dy = p->y + y;
+    if (dy >= decH) break;
+    int w = min(p->iWidth, decW - p->x);
+    if (w <= 0) break;
+    memcpy(decBuf + dy * decW + p->x, p->pPixels + y * p->iWidth, w * 2);
+  }
+  return 1;
+}
+
+static bool loadArt(const String &url, uint16_t *dst) {
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.useHTTP10(true);  // geen chunked antwoord
+  h.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  h.setTimeout(6000);
+  if (!h.begin(tls, url)) return false;
+  if (h.GET() != 200) {
+    h.end();
+    return false;
+  }
+  WiFiClient *s = h.getStreamPtr();
+  int size = h.getSize();
+  size_t n = 0;
+  uint32_t t0 = millis();
+  while ((size < 0 || (int)n < size) && n < DL_MAX && millis() - t0 < 10000) {
+    int a = s->available();
+    if (a > 0) {
+      n += s->readBytes(dlBuf + n, min((size_t)a, DL_MAX - n));
+    } else if (!s->connected()) {
+      break;
+    } else {
+      delay(5);
+    }
+  }
+  h.end();
+  if (n < 100 || dlBuf[0] != 0xFF || dlBuf[1] != 0xD8) return false;  // alleen JPEG
+
+  if (!jpeg.openRAM(dlBuf, n, jpegDraw)) return false;
+  int w = jpeg.getWidth(), hgt = jpeg.getHeight();
+  int scale = 1, opt = 0;
+  // Zo klein mogelijk decoderen, maar niet kleiner dan 480 aan de korte kant.
+  while (scale < 8 && min(w, hgt) / (scale * 2) >= 480) scale *= 2;
+  while (scale < 8 && (size_t)((w / scale + 16) * (hgt / scale + 16)) > DEC_MAX) scale *= 2;
+  opt = scale == 2 ? JPEG_SCALE_HALF : scale == 4 ? JPEG_SCALE_QUARTER : scale == 8 ? JPEG_SCALE_EIGHTH : 0;
+  decW = (w + scale - 1) / scale;
+  decH = (hgt + scale - 1) / scale;
+  if ((size_t)decW * decH > DEC_MAX) {
+    jpeg.close();
+    return false;
+  }
+  jpeg.setPixelType(RGB565_LITTLE_ENDIAN);
+  bool ok = jpeg.decode(0, 0, opt);
+  jpeg.close();
+  if (!ok) return false;
+
+  // Vierkant uit het midden, naar 480x480 (dichtstbijzijnde pixel).
+  int side = min(decW, decH);
+  int ox = (decW - side) / 2, oy = (decH - side) / 2;
+  for (int y = 0; y < 480; y++) {
+    const uint16_t *row = decBuf + (oy + y * side / 480) * decW + ox;
+    uint16_t *d = dst + y * 480;
+    for (int x = 0; x < 480; x++) d[x] = row[x * side / 480];
+  }
+  return true;
+}
+
+/* ------------------------------------------------------------------ updates */
+
+static volatile bool updating = false;
+static volatile bool screenLit = true;  // voor de netwerktaak: rustiger uitlezen als het scherm uit is
+
+static void checkUpdate() {
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.setTimeout(5000);
+  if (!h.begin(tls, String(UPDATE_BASE) + "versie.txt")) return;
+  int code = h.GET();
+  String body = code == 200 ? h.getString() : "";
+  h.end();
+  long v = body.toInt();
+  if (v <= FW_VERSION) return;
+  updating = true;
+  WiFiClientSecure tls2;
+  tls2.setInsecure();
+  httpUpdate.rebootOnUpdate(true);
+  httpUpdate.update(tls2, String(UPDATE_BASE) + "firmware.bin");
+  updating = false;  // alleen bij een mislukte update
+}
+
+/* ------------------------------------------------------------------ netwerktaak (core 0) */
+
+static void netTask(void *) {
+  wiimTls.setInsecure();
+  uint32_t lastPoll = 0, lastMeta = 0, lastUpdate = 0, lastFind = 0;
+  int fails = 0;
+  String lastArt, lastKey;
+  int sentVol = -1;
+
+  for (;;) {
+    bool wifi = WiFi.status() == WL_CONNECTED;
+    if (!wifi) {
+      xSemaphoreTake(lock, portMAX_DELAY);
+      if (st.wifi) {
+        st.wifi = false;
+        st.seq++;
+      }
+      xSemaphoreGive(lock);
+      delay(500);
+      continue;
+    }
+
+    // 1. Volume (laatste stand wint).
+    int v = wantVol;
+    if (v >= 0 && v != sentVol) {
+      wiimCmd("setPlayerCmd:vol:" + String(v));
+      sentVol = v;
+    }
+
+    // 2. Overige opdrachten.
+    const char *c;
+    bool commanded = false;
+    while (xQueueReceive(cmdQ, &c, 0) == pdTRUE) {
+      wiimCmd(c);
+      commanded = true;
+    }
+
+    // 3. Uitlezen: elke 2 s (scherm uit: 5 s), meteen na een opdracht.
+    uint32_t now = millis();
+    uint32_t every = screenLit ? 2000 : 5000;
+    if (commanded || now - lastPoll >= every) {
+      lastPoll = now;
+      String r;
+      JsonDocument doc;
+      bool ok = wiimGet("getPlayerStatus", r) && !deserializeJson(doc, r);
+      if (!ok) {
+        fails++;
+        if (fails >= 3) {
+          xSemaphoreTake(lock, portMAX_DELAY);
+          if (st.online || !st.wifi) {
+            st.online = false;
+            st.wifi = true;
+            st.seq++;
+          }
+          xSemaphoreGive(lock);
+        }
+        if (fails >= 6 && (lastFind == 0 || now - lastFind > 5 * 60 * 1000)) {
+          lastFind = now;
+          if (findWiim()) fails = 0;
+        }
+      } else {
+        fails = 0;
+        String state = doc["status"] | "";
+        String mode = doc["mode"] | "";
+        int vol = String(doc["vol"] | "-1").toInt();
+        String title = clean(unhex(doc["Title"] | ""));
+        String artist = clean(unhex(doc["Artist"] | ""));
+        String art;
+
+        // Rijkere gegevens (hoes) alleen buiten radio; bij radio meldt de WiiM niets extra's.
+        bool radio = isRadio(mode.c_str());
+        String key = title + "|" + artist + "|" + mode;
+        if (!radio && (key != lastKey || now - lastMeta > 15000)) {
+          lastMeta = now;
+          String m;
+          JsonDocument md;
+          if (wiimGet("getMetaInfo", m) && !deserializeJson(md, m)) {
+            JsonObject o = md["metaData"];
+            String t = clean(o["title"] | ""), a = clean(o["artist"] | "");
+            if (t.length()) title = t;
+            if (a.length()) artist = a;
+            String u = o["albumArtURI"] | "";
+            u.trim();
+            if (u.startsWith("http")) art = u;
+          }
+          if (art.isEmpty() && key == lastKey) art = lastArt;
+        } else if (!radio) {
+          art = lastArt;
+        }
+        lastKey = key;
+
+        xSemaphoreTake(lock, portMAX_DELAY);
+        bool volFresh = millis() - volTouchedAt > 2500;
+        if (!st.online || !st.wifi || strcmp(st.state, state.c_str()) || strcmp(st.mode, mode.c_str()) ||
+            strcmp(st.title, title.c_str()) || strcmp(st.artist, artist.c_str()) || strcmp(st.art, art.c_str()) ||
+            (volFresh && st.vol != vol)) {
+          st.wifi = st.online = st.everOnline = true;
+          strlcpy(st.state, state.c_str(), sizeof(st.state));
+          strlcpy(st.mode, mode.c_str(), sizeof(st.mode));
+          strlcpy(st.title, title.c_str(), sizeof(st.title));
+          strlcpy(st.artist, artist.c_str(), sizeof(st.artist));
+          strlcpy(st.art, art.c_str(), sizeof(st.art));
+          if (volFresh) st.vol = vol;
+          st.seq++;
+        }
+        xSemaphoreGive(lock);
+        if (volFresh) sentVol = vol;
+
+        // Nieuwe hoes ophalen.
+        if (art != lastArt) {
+          lastArt = art;
+          if (art.isEmpty()) {
+            artNone = true;
+          } else {
+            int slot = artShown == 0 ? 1 : 0;
+            if (loadArt(art, artBuf[slot])) {
+              artNone = false;
+              artReady = slot;
+            } else {
+              artNone = true;
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Update zoeken: 1 minuut na opstarten, daarna elke 6 uur.
+    if ((lastUpdate == 0 && now > 60000) || (lastUpdate && now - lastUpdate > 6UL * 3600 * 1000)) {
+      lastUpdate = now;
+      checkUpdate();
+    }
+    delay(30);
+  }
+}
+
+/* ------------------------------------------------------------------ scherm (LVGL, core 1) */
+
+static lv_obj_t *artImg, *shade, *titleL, *artistL, *iconL, *msgL, *volArc, *volBox, *volL;
+static uint32_t lastInput = 0, volShownAt = 0, iconShownAt = 0, gestureAt = 0;
+static bool screenOn = true, offByUser = false;
+static uint32_t offAt = 0;
+static uint32_t seenSeq = 0;
+static Status view;
+static int localVol = -1;
+
+static void touchRead(lv_indev_t *, lv_indev_data_t *d) {
+  uint16_t x, y;
+  if (boardTouch(x, y)) {
+    d->point.x = x;
+    d->point.y = y;
+    d->state = LV_INDEV_STATE_PRESSED;
+  } else {
+    d->state = LV_INDEV_STATE_RELEASED;
+  }
+}
+
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *p) {
+  gfx->draw16bitRGBBitmap(a->x1, a->y1, (uint16_t *)p, a->x2 - a->x1 + 1, a->y2 - a->y1 + 1);
+  lv_display_flush_ready(d);
+}
+
+static void queueCmd(const char *cmd) { xQueueSend(cmdQ, &cmd, 0); }
+
+static void setHidden(lv_obj_t *o, bool h) {
+  if (h) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void showIcon(const char *sym) {
+  lv_label_set_text(iconL, sym);
+  lv_obj_remove_flag(iconL, LV_OBJ_FLAG_HIDDEN);
+  iconShownAt = millis();
+}
+
+/** Eerste aanraking bij een donker scherm maakt het alleen wakker. */
+static bool wake() {
+  lastInput = millis();
+  offByUser = false;
+  if (screenOn) return false;
+  screenOn = true;
+  boardBacklight(BRIGHT);
+  return true;
+}
+
+static void togglePlay() {
+  bool playing = !strcmp(view.state, "play") || !strcmp(view.state, "load");
+  queueCmd(playing ? "setPlayerCmd:pause" : "setPlayerCmd:resume");
+  showIcon(playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+  strlcpy(view.state, playing ? "pause" : "play", sizeof(view.state));
+}
+
+static void onGesture(lv_event_t *) {
+  if (wake()) return;
+  lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
+  gestureAt = millis();
+  if (dir == LV_DIR_LEFT) {
+    queueCmd("setPlayerCmd:next");
+    showIcon(LV_SYMBOL_NEXT);
+  } else if (dir == LV_DIR_RIGHT) {
+    queueCmd("setPlayerCmd:prev");
+    showIcon(LV_SYMBOL_PREV);
+  }
+}
+
+static void onClick(lv_event_t *) {
+  if (millis() - gestureAt < 400) return;
+  if (wake()) return;
+  togglePlay();
+}
+
+static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int y, int w) {
+  lv_obj_t *l = lv_label_create(parent);
+  lv_obj_set_width(l, w);
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, y);
+  lv_label_set_text(l, "");
+  return l;
+}
+
+static void buildUi() {
+  lv_obj_t *scr = lv_screen_active();
+  lv_obj_set_style_bg_color(scr, lv_color_hex(0x101010), 0);
+  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(scr, onGesture, LV_EVENT_GESTURE, nullptr);
+  lv_obj_add_event_cb(scr, onClick, LV_EVENT_CLICKED, nullptr);
+
+  artImg = lv_image_create(scr);
+  lv_obj_center(artImg);
+  lv_obj_add_flag(artImg, LV_OBJ_FLAG_HIDDEN);
+
+  // Donkere overgang onderin, zodat de tekst leesbaar is op elke hoes.
+  shade = lv_obj_create(scr);
+  lv_obj_remove_style_all(shade);
+  lv_obj_set_size(shade, 480, 220);
+  lv_obj_align(shade, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_bg_opa(shade, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(shade, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_grad_color(shade, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
+  lv_obj_set_style_bg_main_opa(shade, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_bg_grad_opa(shade, LV_OPA_80, 0);
+  lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
+
+  titleL = label(scr, &bfm_30, 0xffffff, -92, 340);
+  artistL = label(scr, &bfm_22, LIME, -58, 300);
+
+  msgL = lv_label_create(scr);
+  lv_obj_set_width(msgL, 340);
+  lv_obj_set_style_text_font(msgL, &bfm_22, 0);
+  lv_obj_set_style_text_color(msgL, lv_color_hex(0xdddddd), 0);
+  lv_obj_set_style_text_align(msgL, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(msgL, LV_LABEL_LONG_WRAP);
+  lv_obj_align(msgL, LV_ALIGN_CENTER, 0, -40);
+  lv_label_set_text(msgL, "BitterFM");
+
+  iconL = lv_label_create(scr);
+  lv_obj_set_style_text_font(iconL, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(iconL, lv_color_hex(0xffffff), 0);
+  lv_obj_set_style_bg_color(iconL, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(iconL, LV_OPA_60, 0);
+  lv_obj_set_style_pad_all(iconL, 28, 0);
+  lv_obj_set_style_radius(iconL, LV_RADIUS_CIRCLE, 0);
+  lv_obj_center(iconL);
+  lv_obj_add_flag(iconL, LV_OBJ_FLAG_HIDDEN);
+
+  volArc = lv_arc_create(scr);
+  lv_obj_set_size(volArc, 470, 470);
+  lv_obj_center(volArc);
+  lv_arc_set_rotation(volArc, 135);
+  lv_arc_set_bg_angles(volArc, 0, 270);
+  lv_arc_set_range(volArc, 0, 100);
+  lv_obj_remove_style(volArc, nullptr, LV_PART_KNOB);
+  lv_obj_remove_flag(volArc, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_arc_width(volArc, 14, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(volArc, 14, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(volArc, lv_color_hex(0x333333), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(volArc, lv_color_hex(LIME), LV_PART_INDICATOR);
+  lv_obj_add_flag(volArc, LV_OBJ_FLAG_HIDDEN);
+
+  volBox = lv_obj_create(scr);
+  lv_obj_remove_style_all(volBox);
+  lv_obj_set_size(volBox, 170, 170);
+  lv_obj_center(volBox);
+  lv_obj_set_style_radius(volBox, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(volBox, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(volBox, LV_OPA_70, 0);
+  lv_obj_remove_flag(volBox, LV_OBJ_FLAG_CLICKABLE);
+  volL = lv_label_create(volBox);
+  lv_obj_set_style_text_font(volL, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(volL, lv_color_hex(0xffffff), 0);
+  lv_obj_center(volL);
+  lv_obj_add_flag(volBox, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void showVolume(int v) {
+  lv_arc_set_value(volArc, v);
+  lv_label_set_text_fmt(volL, "%d", v);
+  lv_obj_remove_flag(volArc, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(volBox, LV_OBJ_FLAG_HIDDEN);
+  volShownAt = millis();
+}
+
+static void render() {
+  const char *msg = nullptr;
+  if (updating) msg = "Bijwerken...";
+  else if (!view.wifi) msg = WiFi.SSID().length() ? "Verbinden met wifi..." : "Stel wifi in via\nradio.gijsbitter.nl/knop";
+  else if (!view.online) msg = view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...";
+  else if (!strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0")) msg = "Er speelt niets";
+
+  bool radio = isRadio(view.mode);
+  String title = view.title, artist = view.artist;
+  if (!msg && title.isEmpty()) title = radio ? "Radio" : "BitterFM";
+
+  lv_label_set_text(msgL, msg ? msg : "");
+  setHidden(msgL, !msg);
+  lv_label_set_text(titleL, msg ? "" : title.c_str());
+  lv_label_set_text(artistL, msg ? "" : artist.c_str());
+  bool paused = !strcmp(view.state, "pause");
+  lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
+  setHidden(artImg, msg || artShown < 0 || artNone);
+}
+
+void setup() {
+  Serial.begin(115200);
+  lock = xSemaphoreCreateMutex();
+  cmdQ = xQueueCreate(8, sizeof(const char *));
+
+  artBuf[0] = (uint16_t *)heap_caps_malloc(480 * 480 * 2, MALLOC_CAP_SPIRAM);
+  artBuf[1] = (uint16_t *)heap_caps_malloc(480 * 480 * 2, MALLOC_CAP_SPIRAM);
+  dlBuf = (uint8_t *)heap_caps_malloc(DL_MAX, MALLOC_CAP_SPIRAM);
+  decBuf = (uint16_t *)heap_caps_malloc(DEC_MAX * 2, MALLOC_CAP_SPIRAM);
+  for (int i = 0; i < 2; i++) {
+    memset(&artDsc[i], 0, sizeof(lv_image_dsc_t));
+    artDsc[i].header.magic = LV_IMAGE_HEADER_MAGIC;
+    artDsc[i].header.cf = LV_COLOR_FORMAT_RGB565;
+    artDsc[i].header.w = 480;
+    artDsc[i].header.h = 480;
+    artDsc[i].header.stride = 480 * 2;
+    artDsc[i].data_size = 480 * 480 * 2;
+    artDsc[i].data = (const uint8_t *)artBuf[i];
+  }
+
+  boardBegin();
+
+  pinMode(ENC_A, INPUT);
+  pinMode(ENC_B, INPUT);
+  encLast = encRead();
+  attachInterrupt(ENC_A, encIsr, CHANGE);
+  attachInterrupt(ENC_B, encIsr, CHANGE);
+
+  lv_init();
+  lv_tick_set_cb([]() -> uint32_t { return millis(); });
+  const size_t bytes = 480 * 40 * 2;
+  lv_display_t *disp = lv_display_create(480, 480);
+  lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
+  lv_display_set_buffers(disp, heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM), heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM),
+                         bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  lv_display_set_flush_cb(disp, flush);
+  lv_indev_t *ind = lv_indev_create();
+  lv_indev_set_type(ind, LV_INDEV_TYPE_POINTER);
+  lv_indev_set_read_cb(ind, touchRead);
+
+  buildUi();
+  render();
+  lv_timer_handler();
+  boardBacklight(BRIGHT);
+  lastInput = millis();
+
+  Preferences p;
+  p.begin("knop", true);
+  wiimIp = p.getString("wiim", DEFAULT_WIIM);
+  p.end();
+  p.begin("wifi", true);
+  String ssid = p.getString("ssid", ""), pass = p.getString("pass", "");
+  p.end();
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname("bitterfm-knop");
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
+
+  xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
+}
+
+void loop() {
+  improv::poll();
+  uint32_t now = millis();
+
+  // Draaiknop -> volume.
+  noInterrupts();
+  int32_t clicks = encClicks;
+  encClicks = 0;
+  interrupts();
+  if (clicks) {
+    if (!wake() && view.online) {
+      if (localVol < 0) localVol = view.vol < 0 ? 20 : view.vol;
+      localVol = constrain(localVol + clicks * VOL_STEP, 0, 100);
+      volTouchedAt = now;
+      wantVol = localVol;
+      showVolume(localVol);
+    }
+  }
+
+  // Knop indrukken: kort = pauze/spelen, lang = uit.
+  static uint32_t lastBtnPoll = 0, downAt = 0;
+  static bool down = false, longDone = false;
+  if (now - lastBtnPoll >= 15) {
+    lastBtnPoll = now;
+    bool b = boardButton();
+    if (b && !down) {
+      down = true;
+      downAt = now;
+      longDone = false;
+    } else if (b && down && !longDone && now - downAt > 900) {
+      longDone = true;
+      lastInput = now;
+      queueCmd("setPlayerCmd:pause");
+      strlcpy(view.state, "pause", sizeof(view.state));
+      offByUser = true;
+      offAt = now;
+      screenOn = false;
+      boardBacklight(0);
+    } else if (!b && down) {
+      down = false;
+      if (!longDone && now - downAt > 30 && !wake()) togglePlay();
+    }
+  }
+
+  // Nieuwe toestand van de netwerktaak.
+  if (st.seq != seenSeq && xSemaphoreTake(lock, 0) == pdTRUE) {
+    seenSeq = st.seq;
+    bool wasPlaying = !strcmp(view.state, "play");
+    view = st;
+    xSemaphoreGive(lock);
+    if (!wasPlaying && !strcmp(view.state, "play") && now - offAt > 4000) offByUser = false;  // elders weer aangezet
+    if (now - volTouchedAt > 2500) localVol = view.vol;
+    render();
+  }
+  if (artReady >= 0) {
+    int i = artReady;
+    artReady = -1;
+    lv_image_cache_drop(&artDsc[i]);
+    lv_image_set_src(artImg, &artDsc[i]);
+    artShown = i;
+    render();
+  }
+  static bool noneSeen = false;
+  if (artNone != noneSeen) {
+    noneSeen = artNone;
+    render();
+  }
+  static bool updSeen = false;
+  if (updating != updSeen) {
+    updSeen = updating;
+    render();
+  }
+
+  if (volShownAt && now - volShownAt > 1500) {
+    volShownAt = 0;
+    lv_obj_add_flag(volArc, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(volBox, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (iconShownAt && now - iconShownAt > 1200) {
+    iconShownAt = 0;
+    lv_obj_add_flag(iconL, LV_OBJ_FLAG_HIDDEN);
+  }
+
+  // Scherm uit als er niets speelt en niemand iets doet; weer aan zodra er muziek speelt.
+  bool playing = !strcmp(view.state, "play") || !strcmp(view.state, "load");
+  if (screenOn && !playing && now - lastInput > IDLE_OFF_MS) {
+    screenOn = false;
+    boardBacklight(0);
+  } else if (!screenOn && playing && !offByUser) {
+    screenOn = true;
+    boardBacklight(BRIGHT);
+  }
+
+  screenLit = screenOn;
+  lv_timer_handler();
+  delay(5);
+}

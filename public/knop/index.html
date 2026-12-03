@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitterFM-knop installeren</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
+  <style>
+    :root { --lime: #c8fa0a; --bg: #111; --fg: #eee; --dim: #999; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 system-ui, sans-serif; }
+    main { max-width: 560px; margin: 0 auto; padding: 32px 16px; }
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    h1 span { color: var(--lime); }
+    p.sub { color: var(--dim); margin: 0 0 24px; }
+    ol { padding-left: 22px; }
+    li { margin-bottom: 10px; }
+    esp-web-install-button button[slot="activate"] {
+      background: var(--lime); color: #111; border: 0; border-radius: 999px;
+      font: 600 18px system-ui, sans-serif; padding: 14px 28px; cursor: pointer;
+    }
+    .note { color: var(--dim); font-size: 15px; margin-top: 28px; }
+    #versie { color: var(--dim); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>BitterFM-<span>knop</span></h1>
+    <p class="sub">Muurbediening voor de WiiM op het Elecrow 2,1"-draaiknopscherm. <span id="versie"></span></p>
+    <ol>
+      <li>Open deze pagina in <b>Chrome of Edge op een computer</b> (niet op iPhone of iPad).</li>
+      <li>Sluit het schermpje met de USB-kabel aan op de computer.</li>
+      <li>Klik op <b>Installeren</b>, kies de poort (iets met "USB JTAG" of "ESP32-S3") en bevestig het wissen.</li>
+      <li>Vul daarna je wifi in. Het schermpje werkt alleen op <b>2,4 GHz</b>; bij de KPN Box heeft dat meestal dezelfde naam.</li>
+    </ol>
+    <p>
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">Installeren</button>
+        <span slot="unsupported">Deze browser kan niet via USB installeren. Gebruik Chrome of Edge op een computer.</span>
+        <span slot="not-allowed">Open deze pagina via https.</span>
+      </esp-web-install-button>
+    </p>
+    <p class="note">Geen poort te zien? Houd de BOOT-knop op het schermpje ingedrukt terwijl je de kabel insteekt en probeer opnieuw.
+      Na de eerste keer werkt het schermpje zichzelf bij via wifi. Andere wifi? Klik op Installeren en kies "Change Wi-Fi".</p>
+  </main>
+  <script>
+    fetch('versie.txt', { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => {
+      if (v.trim()) document.getElementById('versie').textContent = 'Versie ' + v.trim() + '.';
+    }).catch(() => {});
+  </script>
+</body>
+</html>

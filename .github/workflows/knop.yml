@@ -1,0 +1,96 @@
+name: BitterFM-knop bouwen
+
+# Firmware voor het Elecrow 2.1" draaiknopscherm. Zet het resultaat in public/knop/, zodat
+# radio.gijsbitter.nl/knop/ het installeert (via USB) en de knop zichzelf bijwerkt (via wifi).
+on:
+  push:
+    branches: [main]
+    paths: ['knop/**', '.github/workflows/knop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: knop
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      CORE: esp32:esp32@3.3.0
+      FQBN: esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=cdc
+      ESP_URL: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: ESP32-core installeren
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP_URL"
+          arduino-cli core install "$CORE" --additional-urls "$ESP_URL"
+
+      # Dezelfde bibliotheekversies als Elecrows eigen voorbeelden (GFX 1.6.7, LVGL 9.1.0, CST8XX, PCF8574).
+      - name: Bibliotheken
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/Elecrow-RD/CrowPanel-2.1inch-HMI-ESP32-Rotary-Display-480-480-IPS-Round-Touch-Knob-Screen elecrow
+          git -C elecrow sparse-checkout set example/Arduino/libraries
+          mkdir -p ~/Arduino/libraries
+          for l in GFX_Library_for_Arduino lvgl Adafruit_CST8XX_Library PCF8574_library-master Adafruit_BusIO; do
+            cp -r "elecrow/example/Arduino/libraries/$l" ~/Arduino/libraries/
+          done
+          cp knop/lv_conf.h ~/Arduino/libraries/lv_conf.h
+          arduino-cli lib install ArduinoJson@7.2.0 JPEGDEC
+
+      # Lettertype met accenten (é, ë, ø ...): de ingebouwde Montserrat kent alleen ASCII.
+      - name: Lettertypes maken
+        run: |
+          TTF=~/Arduino/libraries/lvgl/scripts/built_in_font/Montserrat-Medium.ttf
+          R=0x20-0x7E,0xA0-0x17F,0x2013-0x2014,0x2018-0x201E,0x2022,0x2026
+          for s in 22 30; do
+            npx -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 4 --size $s --font "$TTF" -r "$R" \
+              --format lvgl --lv-include lvgl.h --lv-font-name bfm_$s -o knop/BitterKnop/bfm_$s.c
+          done
+
+      - name: Firmware bouwen
+        run: |
+          arduino-cli compile --fqbn "$FQBN" --warnings none \
+            --build-property "compiler.cpp.extra_flags=-DFW_VERSION=${{ github.run_number }}" \
+            --output-dir out knop/BitterKnop
+
+      - name: Klaarzetten in public/knop
+        run: |
+          V=${{ github.run_number }}
+          cp out/BitterKnop.ino.bin public/knop/firmware.bin
+          cp out/BitterKnop.ino.bootloader.bin public/knop/bootloader.bin
+          cp out/BitterKnop.ino.partitions.bin public/knop/partitions.bin
+          cp "$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -1)" public/knop/boot_app0.bin
+          echo "$V" > public/knop/versie.txt
+          cat > public/knop/manifest.json <<JSON
+          {
+            "name": "BitterFM-knop",
+            "version": "$V",
+            "new_install_prompt_erase": true,
+            "new_install_improv_wait_time": 15,
+            "builds": [
+              {
+                "chipFamily": "ESP32-S3",
+                "parts": [
+                  { "path": "bootloader.bin", "offset": 0 },
+                  { "path": "partitions.bin", "offset": 32768 },
+                  { "path": "boot_app0.bin", "offset": 57344 },
+                  { "path": "firmware.bin", "offset": 65536 }
+                ]
+              }
+            ]
+          }
+          JSON
+          ls -la public/knop
+
+      - name: Committen (Vercel zet het online)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/knop
+          git commit -m "BitterFM-knop firmware ${{ github.run_number }} [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
