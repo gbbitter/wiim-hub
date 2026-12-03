@@ -340,10 +340,7 @@ final class MixEngine {
             int age = at < 0 ? Integer.MAX_VALUE : at; // hoe verder achteraan, hoe langer geleden; nooit gespeeld = eerst
             if (age > best || (age == best && Math.random() < 0.5)) { best = age; j = c; }
         }
-        // Kleine rockers vaker (Gijs 2 dec): elke tweede jingle, de andere om de beurt daartussen.
-        String first = recent.isEmpty() ? "" : recent.get(0);
-        if (!first.contains("rockers"))
-            for (String[] c : jingles) if (c[0].contains("rockers")) j = c;
+        // Alle jingles even vaak (Gijs 2 dec): gewoon om de beurt.
         return new String[] { j[0], j[1], "" };
     }
 
@@ -484,7 +481,8 @@ final class MixEngine {
             if (started == 0 && "play".equals(st) && radio) started = now;
             if (started == 0 && now - t0 > 12_000) break;
             if (started != 0 && isNews && now - started >= ms) break;
-            if (started != 0 && !isNews && ("stop".equals(st) || pos >= ms - 2600 || now - started > ms)) break;
+            // Jingle helemaal laten uitklinken (Gijs 3 dec: slot werd afgekapt), pas dan Spotify.
+            if (started != 0 && !isNews && ("stop".equals(st) || pos >= ms - 300 || now - started > ms + 1000)) break;
             if (now - t0 > ms + 20_000) break;
         }
         if (!alive) return;
@@ -539,8 +537,7 @@ final class MixEngine {
                 long now = System.currentTimeMillis();
                 if (started[0] == 0 && now - t0 > 12_000) { finish.run(); return; }
                 if (started[0] != 0 && isNews && now - started[0] >= ms) { finish.run(); return; }
-                // Spotify alvast starten tijdens het uitklinken van het slotakkoord: opstarten kost ook even.
-                if (started[0] != 0 && !isNews && player.getCurrentPosition() >= ms - 1200) { finish.run(); return; }
+                // Geen vroege stop meer (Gijs 3 dec: slot werd afgekapt): STATE_ENDED rondt af.
                 if (now - t0 > ms + 20_000) { finish.run(); return; }
                 h.postDelayed(this, 250);
             }

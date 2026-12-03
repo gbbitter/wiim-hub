@@ -555,15 +555,15 @@ async function takeNativePlayed() {
 
 /* ---------- Stemmetjes tussen de nummers (zoals een echte zender) ---------- */
 
-/** Lengte van elk stemmetje in public/jingles (ms), gemaakt met scripts/jingles.py. */
+/** Lengte van elk stemmetje in public/jingles (ms). Elk bestand begint met 0,3 s stilte (WiiM slikt anders het begin in). */
 const VOICES: Record<string, number> = {
   // Alleen deze twee (Gijs 2 dec): Roger-jingles eruit.
   // Eigen opname 'ook voor de kleine rockers' (28 nov) op de punkgitaar, scripts/jingle-kleine-rockers.py.
-  rockers1: 9404,
+  rockers1: 9691,
   // Eigen opname 'Dit is BitterFM!' (2 dec) op de gitaar van roger1, scripts/jingle-dit-is-bitterfm.py.
-  bitterfm1: 5747,
+  bitterfm1: 6034,
   // Eigen opname 'BitterFM, no bullshit, great music' (2 dec), licht vervormd op rock'n'roll-tune, scripts/jingle-no-bullshit.py.
-  nobs1: 7680,
+  nobs1: 8986,
 };
 const VOICE = 'bitterfm.mix.voice';
 const VOICE_RECENT = 'bitterfm.mix.voiceRecent';

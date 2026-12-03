@@ -873,8 +873,8 @@ export function App() {
             break;
           }
           if (started && brk.news && now - started >= brk.ms) break;
-          // Spotify alvast starten tijdens het uitklinken van het slotakkoord: opstarten duurt zelf ook even.
-          if (started && !brk.news && (st2?.state === 'stop' || (st2?.positionMs ?? 0) >= brk.ms - 1800 || now - started > brk.ms)) break;
+          // Jingle helemaal laten uitklinken (Gijs 3 dec: slot werd afgekapt), pas dan Spotify.
+          if (started && !brk.news && (st2?.state === 'stop' || (st2?.positionMs ?? 0) >= brk.ms - 300 || now - started > brk.ms + 1000)) break;
           if (now - t0 > brk.ms + 20_000) break;
         }
         mix.breakDone(brk);
