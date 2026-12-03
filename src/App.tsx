@@ -686,7 +686,10 @@ export function App() {
     let alive = true;
     (async () => {
       try {
-        const ps = spState?.item ? spState : await sp.playerState();
+        // Alleen de bewaarde Spotify-status als die over dit nummer gaat: na even de Spotify-app
+        // (of Thuis/Telefoon wisselen) is die oud, en dan bleven hoes en hartje op dat nummer hangen.
+        const fresh = !lanMode && spState?.item?.name === status.title;
+        const ps = fresh ? spState : await sp.playerState();
         const item = ps?.item;
         if (!item || !alive) return;
         // BitterFM-mix: het hartje gaat over de radioplaylist ('Gehoord'), niet over je likes.
@@ -700,7 +703,7 @@ export function App() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loggedIn, status.source, status.title]);
+  }, [loggedIn, status.source, status.title, lanMode]);
 
   // Positie in Spotify bijhouden, zodat 'Verder luisteren' op de goede plek begint.
   useEffect(() => {
@@ -1176,7 +1179,7 @@ export function App() {
     album: status.album,
     art:
       status.source === 'spotify'
-        ? (status.artUrl ?? spotifyNow?.item.image)
+        ? (status.artUrl ?? (spotifyNow?.item.name === status.title ? spotifyNow.item.image : undefined))
         : status.source === 'radio' && active?.kind === 'radio'
           ? (logoSources(active)[0] ?? status.artUrl)
           : artwork,
