@@ -145,7 +145,7 @@ final class NowPlaying {
             String inStream;
             if (PlaybackService.playingUri != null) {
                 ShadowIcy.stop();
-                inStream = PlaybackService.streamTitle;
+                inStream = PinguinSite.fix(url, PlaybackService.streamTitle, PlaybackService.streamTitle);
             } else {
                 // Meldt de WiiM zelf welke stream hij speelt, dan die volgen (ook als hij buiten de app om
                 // van zender wisselde, of een doorverwezen adres van dezelfde stream gebruikt).
@@ -160,6 +160,8 @@ final class NowPlaying {
                     // ShadowIcy schuift hem met de doorgemeten achterstand van de WiiM (driftMs) op.
                     ShadowIcy.follow(follow);
                     inStream = ShadowIcy.knows(follow) ? ShadowIcy.current : null;
+                    // Pinguin: hangt hun streamtitel, dan de titel van hun site.
+                    if (ShadowIcy.knows(follow) || ShadowIcy.live != null) inStream = PinguinSite.fix(follow, inStream, ShadowIcy.live);
                 }
             }
             if (inStream != null) {

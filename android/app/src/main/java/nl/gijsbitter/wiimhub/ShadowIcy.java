@@ -95,6 +95,8 @@ final class ShadowIcy {
 
     /** Titel die nu klinkt (ruwe StreamTitle), null als nog onbekend. */
     static volatile String current = null;
+    /** Titel die de stream op dit moment uitzendt (nog zonder vertraging), voor PinguinSite. */
+    static volatile String live = null;
     /** Laatste keer dat er data binnenkwam. */
     private static volatile long lastData = 0;
 
@@ -123,6 +125,7 @@ final class ShadowIcy {
     static synchronized void stop() {
         url = null;
         current = null;
+        live = null;
         queue.clear();
         if (thread != null) thread.interrupt();
         thread = null;
@@ -187,6 +190,7 @@ final class ShadowIcy {
                     final String t = m.group(1).trim();
                     if (t.equals(lastSeen)) continue;
                     lastSeen = t;
+                    live = t;
                     // Deze titel hoort bij audio vanaf positie audioBytes (ms = bytes * 8 / kbit/s).
                     queue.add(new Object[] { start + audioBytes * 8 / kbps, t });
                 }

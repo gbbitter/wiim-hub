@@ -1,0 +1,109 @@
+package nl.gijsbitter.wiimhub;
+
+import org.json.JSONObject;
+
+/**
+ * Pinguin Radio: de titel in hun stream blijft soms minutenlang op een oud nummer hangen, terwijl hun site
+ * (pinguinradio.com) al het goede nummer toont (Gijs 4 dec, ook 24 nov). De site leest die titel uit hun
+ * openbare database (Firestore, doc streams/{id}, velden artist_name en track_title). Wijkt de site langer
+ * dan HANG_MS af van wat de stream op dat moment uitzendt, dan geldt de site. Onofficieel: werkt het niet
+ * meer, dan blijft gewoon de streamtitel staan.
+ */
+final class PinguinSite {
+    private PinguinSite() {}
+
+    private static final String DOC =
+        "https://firestore.googleapis.com/v1/projects/pinguin-radio-d46f3/databases/(default)/documents/streams/";
+    /** Openbare web-sleutel van pinguinradio.com (staat in hun site-code). */
+    private static final String KEY = "AIzaSyDJwnxuIhc8Kr3IBv5hz3TBPUJ_GBlinsA";
+    /** Zo lang mag de site afwijken van de stream (wisseling loopt op de site wat voor of achter). */
+    private static final long HANG_MS = 60_000;
+    private static final long POLL_MS = 20_000;
+
+    private static String cachedId = null, siteTitle = null, liveSeen = null;
+    private static long fetchedAt = 0, differentSince = 0;
+
+    /** Pinguin-zender-id op de site bij dit stream-adres, of null (geen Pinguin). Lijst uit pinguinradio.com/api/streams-web. */
+    static String id(String url) {
+        if (url == null) return null;
+        String u = url.toLowerCase();
+        if (u.contains("streams.pinguinradio.com/")) {
+            if (u.contains("/pinguinradio")) return "pinguinindie";
+            if (u.contains("/pinguinclassics")) return "pinguinclassic";
+            if (u.contains("/pinguinontherocks")) return "pinguinrock";
+            if (u.contains("/aardschok")) return "pinguinaardschok";
+            return null;
+        }
+        if (u.contains("samcloud.spacial.com")) {
+            if (u.contains("sid=98586")) return "pinguinpop";
+            if (u.contains("sid=98587")) return "pinguingroove";
+            if (u.contains("sid=98569")) return "pinguinpluche";
+            if (u.contains("sid=93462")) return "pinguinblues";
+            if (u.contains("sid=98570")) return "pinguinworld";
+            if (u.contains("sid=110690")) return "pinguinshowcase";
+            if (u.contains("sid=131111")) return "vintage";
+        }
+        return null;
+    }
+
+    /**
+     * Titel om te tonen: `inStream` (gelijk met de muziek), tenzij de stream hangt. `live` = wat de stream nu
+     * uitzendt (zonder vertraging). Geeft dan 'Artiest - Titel' van de site terug.
+     */
+    static synchronized String fix(String url, String inStream, String live) {
+        String id = id(url);
+        if (id == null) return inStream;
+        long now = System.currentTimeMillis();
+        if (!id.equals(cachedId)) {
+            cachedId = id;
+            siteTitle = null;
+            differentSince = 0;
+            fetchedAt = 0;
+        }
+        if (now - fetchedAt >= POLL_MS) {
+            fetchedAt = now;
+            String fresh = fetch(id);
+            if (fresh != null) siteTitle = fresh;
+        }
+        if (siteTitle == null || live == null || live.trim().isEmpty()) {
+            differentSince = 0;
+            return inStream;
+        }
+        // Stream zendt iets nieuws uit: opnieuw beginnen met tellen.
+        if (!live.equals(liveSeen)) {
+            liveSeen = live;
+            differentSince = 0;
+        }
+        if (same(siteTitle, live)) {
+            differentSince = 0;
+            return inStream;
+        }
+        if (differentSince == 0) differentSince = now;
+        if (now - differentSince < HANG_MS) return inStream;
+        if (!same(siteTitle, inStream == null ? "" : inStream)) WiimLog.add("Pinguin: streamtitel hangt (" + live + "), site: " + siteTitle);
+        return siteTitle;
+    }
+
+    private static boolean same(String a, String b) {
+        return NowPlaying.norm(a).equals(NowPlaying.norm(b));
+    }
+
+    private static String fetch(String id) {
+        try {
+            String[] r = WiimHttpPlugin.webFetch(DOC + id + "?key=" + KEY);
+            if (!r[0].startsWith("2")) return null;
+            JSONObject f = new JSONObject(r[1]).optJSONObject("fields");
+            if (f == null) return null;
+            String t = str(f, "track_title"), a = str(f, "artist_name");
+            if (t.isEmpty() || a.isEmpty()) return null;
+            return a + " - " + t; // zelfde vorm als hun streamtitel
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String str(JSONObject f, String k) {
+        JSONObject v = f.optJSONObject(k);
+        return v == null ? "" : v.optString("stringValue").trim();
+    }
+}
