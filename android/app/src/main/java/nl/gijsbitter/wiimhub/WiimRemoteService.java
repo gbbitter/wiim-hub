@@ -680,7 +680,11 @@ public class WiimRemoteService extends MediaSessionService {
                     android.content.SharedPreferences dp = svc == null ? null : svc.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                     long zero = dp == null ? 0 : dp.getLong("driftZero", 0);
                     String zUrl = dp == null ? null : dp.getString("driftUrl", null);
-                    if (!afterPause && posMs > 10_000 && zero > 0 && playingUrl != null && playingUrl.equals(zUrl) && nowMs - zero >= posMs) {
+                    // Alleen als dat een geloofwaardige achterstand geeft (max 2 min): het bewaarde beginpunt kan van een
+                    // eerdere sessie zijn (gisteren dezelfde zender, of de WiiM stond uit). Dan werd de achterstand meteen
+                    // 10 min en bleef de titel minutenlang op een oud nummer staan (Gijs 4 dec, Pinguin).
+                    if (!afterPause && posMs > 10_000 && zero > 0 && playingUrl != null && playingUrl.equals(zUrl)
+                        && nowMs - zero >= posMs && nowMs - zero - posMs <= 120_000) {
                         driftWall = zero;
                         driftPos = 0;
                     } else if (dp != null) {
