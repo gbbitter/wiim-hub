@@ -91,15 +91,29 @@ final class PinguinSite {
     private static String fetch(String id) {
         try {
             String[] r = WiimHttpPlugin.webFetch(DOC + id + "?key=" + KEY);
-            if (!r[0].startsWith("2")) return null;
+            if (!r[0].startsWith("2")) {
+                failLog("HTTP " + r[0] + " " + (r[1] == null ? "" : r[1].replaceAll("\\s+", " ")));
+                return null;
+            }
             JSONObject f = new JSONObject(r[1]).optJSONObject("fields");
             if (f == null) return null;
             String t = str(f, "track_title"), a = str(f, "artist_name");
             if (t.isEmpty() || a.isEmpty()) return null;
             return a + " - " + t; // zelfde vorm als hun streamtitel
         } catch (Exception e) {
+            failLog(String.valueOf(e));
             return null;
         }
+    }
+
+    private static long failLoggedAt = 0;
+
+    /** Site-bron werkt niet: eens per 10 min in het logboek, om te zien waarom. */
+    private static void failLog(String why) {
+        long now = System.currentTimeMillis();
+        if (now - failLoggedAt < 600_000) return;
+        failLoggedAt = now;
+        WiimLog.add("Pinguin-site niet leesbaar: " + (why.length() > 160 ? why.substring(0, 160) : why));
     }
 
     private static String str(JSONObject f, String k) {

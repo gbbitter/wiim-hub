@@ -349,7 +349,7 @@ export function App() {
       ? (stations.find((s) => s.id === activeId) ?? (lastPlayed.current?.id === activeId ? lastPlayed.current : undefined))
       : undefined;
   const radioUrl = radioNow?.kind === 'radio' ? radioNow.url : undefined;
-  const [icy, setIcy] = useState<{ url: string; title: string; artist: string } | null>(null);
+  const [icy, setIcy] = useState<{ url: string; title: string; artist: string; native?: boolean } | null>(null);
   useEffect(() => {
     if (!radioUrl || !rawStatus.playing) return;
     const name = radioNow?.name ?? '';
@@ -359,10 +359,10 @@ export function App() {
     let pending: string | null = null;
     let timer: number | undefined;
     let lastFetch = 0;
-    const show = (now: { title: string; artist: string }, key: string) => {
+    const show = (now: { title: string; artist: string }, key: string, native = false) => {
       shown = key;
       pending = null;
-      setIcy(now.title ? { url: radioUrl, ...now } : null);
+      setIcy(now.title ? { url: radioUrl, title: now.title, artist: now.artist, native } : null);
     };
     const justStarted = Date.now() - playStartedAt.current < 25_000;
     // App geopend terwijl er al iets speelt: Android heeft het nummer al die tijd (met de juiste
@@ -383,7 +383,7 @@ export function App() {
       if (n?.synced && n.station === name) {
         const key = `${n.artist}\n${n.title}`;
         window.clearTimeout(timer);
-        if (key !== shown) show(n, key);
+        if (key !== shown) show(n, key, true);
         return;
       }
       // Zelf ophalen hooguit eens per 9 s; met de app op de achtergrond eens per minuut (batterij, Gijs 27 nov).
@@ -434,6 +434,8 @@ export function App() {
     return now.title && now.artist && !isStationText(now, [name]) ? now : null;
   }, [rawStatus.source, rawStatus.title, rawStatus.artist, phoneRadioActive, phoneSt.syncTitle, radioNow?.name]);
   const status: WiimStatus = useMemo(() => {
+    // Android heeft de titel al gecontroleerd (o.a. Pinguin: hangende streamtitel vervangen door die van hun site): die gaat voor.
+    if (icy?.native && icy.url === radioUrl) return { ...rawStatus, title: icy.title, artist: icy.artist };
     if (syncedSong) return { ...rawStatus, ...syncedSong };
     if (icy && icy.url === radioUrl) return { ...rawStatus, title: icy.title, artist: icy.artist };
     if (rawStatus.source !== 'radio' || !rawStatus.title) return rawStatus;
