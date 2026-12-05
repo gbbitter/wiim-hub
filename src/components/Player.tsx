@@ -72,10 +72,12 @@ interface MiniProps {
   onOpen: () => void;
   onToggle: () => void;
   onDevice: () => void;
+  /** Icoon van waar het speelt (WiiM of telefoon); tik = wisselen. */
+  deviceIcon: React.ReactNode;
 }
 
 /** Speler in de balk onderin, zoals in Spotify: tik voor het volledige scherm. */
-export function MiniPlayer({ status, info, device, heart, onOpen, onToggle, onDevice }: MiniProps) {
+export function MiniPlayer({ status, info, device, heart, onOpen, onToggle, onDevice, deviceIcon }: MiniProps) {
   const { pos, dur, live } = useProgress(status);
   return (
     <div className="mini">
@@ -86,9 +88,9 @@ export function MiniPlayer({ status, info, device, heart, onOpen, onToggle, onDe
           <Marquee className="mini-sub" text={info.artist || info.source} />
         </span>
       </button>
-      <button className="mini-device" onClick={onDevice} aria-label={`Speelt op ${device}. Wijzigen`}>
-        <i className="lamp" aria-hidden />
-        <span>{device}</span>
+      {/* Alleen een icoon, zodat titel en artiest zoveel mogelijk ruimte krijgen. */}
+      <button className="mini-device icon-only" onClick={onDevice} aria-label={`Speelt op ${device}. Wisselen`} title={device}>
+        {deviceIcon}
       </button>
       {heart && (
         <button className={`mini-heart ${heart.filled ? 'on' : ''}`} onClick={heart.onClick} aria-pressed={heart.filled} aria-label={heart.label}>

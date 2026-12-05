@@ -1471,6 +1471,7 @@ export function App() {
             onOpen={() => setPlayerOpen(true)}
             onToggle={togglePlay}
             onDevice={() => setDeviceOpen(true)}
+            deviceIcon={<Icon name={output === 'phone' ? 'phone' : 'speaker'} />}
           />
         )}
         <nav className="nav" aria-label="Menu">
