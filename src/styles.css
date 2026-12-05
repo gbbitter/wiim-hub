@@ -3341,3 +3341,14 @@ body::before {
 .wr-months { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .wr-months p { font-size: 18px; font-weight: 700; animation: wr-in .5s ease-out both; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-months span { display: inline-block; width: 44px; font-weight: 400; opacity: .6; text-transform: uppercase; font-size: 13px; }
+
+/* Volumeschuif: de wrapper vangt de aanraking (zie CalmFader), het schuifje zelf niet. */
+.calm-fader {
+  flex: 1;
+  touch-action: pan-y;
+  padding: 8px 0;
+}
+
+.calm-fader .fader {
+  pointer-events: none;
+}

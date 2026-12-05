@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Item } from '../lib/spotify';
 import { Marquee } from './Marquee';
 import type { WiimStatus } from '../lib/wiim';
@@ -115,6 +115,60 @@ export function ProgressLine({ status }: { status: WiimStatus }) {
         <span style={{ width: live ? '0%' : `${(pos / dur) * 100}%` }} />
       </div>
       <span className="pline-time">{live ? 'Live' : `${clock(pos)} / ${clock(dur)}`}</span>
+    </div>
+  );
+}
+
+/**
+ * Volumeschuif die niet reageert op per ongeluk aanraken (bijv. bij het
+ * wegvegen van de app): tikken doet niets, een veeg die in de gebarenrand van
+ * het scherm begint telt niet, en hij gaat pas mee na een duidelijke
+ * horizontale beweging. Daarna schuift hij relatief, zonder te springen.
+ */
+function CalmFader({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const drag = useRef<{ id: number; x: number; y: number; v: number; on: boolean; w: number } | null>(null);
+  const EDGE = 32; // gebarenrand links/rechts/onder (px)
+  const START = 14; // zoveel px horizontaal voordat hij meegaat
+  return (
+    <div
+      className="calm-fader"
+      onPointerDown={(e) => {
+        const { innerWidth: W, innerHeight: H } = window;
+        if (e.clientX < EDGE || e.clientX > W - EDGE || e.clientY > H - EDGE * 2) return;
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, v: value, on: false, w: e.currentTarget.clientWidth || 200 };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || d.id !== e.pointerId) return;
+        const dx = e.clientX - d.x;
+        const dy = e.clientY - d.y;
+        if (!d.on) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+            drag.current = null; // verticale veeg: niet de schuif
+            return;
+          }
+          if (Math.abs(dx) < START || Math.abs(dx) < Math.abs(dy) * 2) return;
+          d.on = true;
+          d.x = e.clientX;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+        const v = Math.round(Math.min(100, Math.max(0, d.v + (dx / d.w) * 100)));
+        if (v !== value) onChange(v);
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      <input
+        className="fader"
+        type="range"
+        min={0}
+        max={100}
+        value={value}
+        aria-label="Volume"
+        style={{ '--fill': `${value}%` } as React.CSSProperties}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
     </div>
   );
 }
@@ -240,15 +294,7 @@ export function PlayerSheet(p: SheetProps) {
 
       <label className="sheet-volume">
         <span className="engraved">Volume</span>
-        <input
-          className="fader"
-          type="range"
-          min={0}
-          max={100}
-          value={p.volume}
-          style={{ '--fill': `${p.volume}%` } as React.CSSProperties}
-          onChange={(e) => p.onVolume(Number(e.target.value))}
-        />
+        <CalmFader value={p.volume} onChange={p.onVolume} />
         <span className="vol-num">{p.volume}</span>
       </label>
 
