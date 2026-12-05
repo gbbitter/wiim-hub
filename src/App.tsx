@@ -120,6 +120,11 @@ export function App() {
   const [searchQ, setSearchQ] = useState('');
   /** Doorgeklikt naar een artiest/album vanuit Zoeken: dan zoekbalk weg, zoals in Spotify. */
   const [searchDepth, setSearchDepth] = useState(0);
+  /** Zoekveld aangetikt: schermvullend zoeken zoals Spotify (geen kop, geen speler onderin). */
+  const [searchFull, setSearchFull] = useState(false);
+  useEffect(() => {
+    if (tab !== 'search') setSearchFull(false);
+  }, [tab]);
   const [filter, setFilter] = useState<Filter>('all');
   const [lastSpotify, setLastSpotify] = useState<LastSpotify | null>(readLast);
   const volumeTouched = useRef(0);
@@ -655,12 +660,17 @@ export function App() {
       if (deviceOpen) return setDeviceOpen(false);
       if (playerOpen) return setPlayerOpen(false);
       if (tab === 'search' && searchBack.current?.()) return;
+      if (tab === 'search' && searchFull) {
+        setSearchFull(false);
+        setSearchQ('');
+        return;
+      }
       if (tab === 'home' && mode === 'spotify' && backHandler.current?.()) return;
       if (tab !== 'home') setTab('home');
       else void CapApp.minimizeApp();
     });
     return () => void sub.then((s) => s.remove());
-  }, [tab, mode, playerOpen, deviceOpen]);
+  }, [tab, mode, playerOpen, deviceOpen, searchFull]);
 
   /* ---------- Wat komt er hierna (Spotify) ---------- */
 
@@ -1224,6 +1234,8 @@ export function App() {
         }
       : undefined;
   const showMini = status.online && status.source !== 'idle';
+  // Tijdens schermvullend zoeken geen speler onderin; op een artiest/album weer wel (dan zie je wat je aanzette).
+  const dockMini = showMini && !(tab === 'search' && searchFull && searchDepth === 0);
   const spotifyPlayingNow = status.source === 'spotify' && status.playing;
 
   const deviceName = output === 'phone' ? 'Deze telefoon' : wiimName ?? 'Woonkamer';
@@ -1236,7 +1248,7 @@ export function App() {
   const spotifyFavs = stations.filter((s): s is Station & { kind: 'spotify' } => s.kind === 'spotify');
 
   return (
-    <div className={`app ${showMini ? 'has-mini' : ''}`}>
+    <div className={`app ${dockMini ? 'has-mini' : ''}`}>
       {/* Home blijft geladen, zodat de Spotify-bibliotheek niet steeds opnieuw begint. */}
       <main className="page" hidden={tab !== 'home'}>
           <header className="page-head">
@@ -1390,11 +1402,16 @@ export function App() {
 
       {tab === 'search' && (
         <div className="page">
-          <header className="page-head" hidden={searchDepth > 0}>
+          <header className="page-head" hidden={searchDepth > 0 || searchFull}>
             <h1>Zoeken</h1>
           </header>
           <SearchView
             hideBar={searchDepth > 0}
+            full={searchFull}
+            onFull={(on) => {
+              setSearchFull(on);
+              if (!on) setSearchQ('');
+            }}
             filter={filter}
             onFilter={setFilter}
             query={searchQ}
@@ -1445,7 +1462,7 @@ export function App() {
 
       {/* Onderin vast: speler + menu, zoals in Spotify. Niets valt over de inhoud. */}
       <div className="dock">
-        {showMini && (
+        {dockMini && (
           <MiniPlayer
             status={status}
             info={nowInfo}

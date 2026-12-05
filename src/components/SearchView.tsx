@@ -19,9 +19,12 @@ interface Props {
   spotify: React.ReactNode;
   /** Doorgeklikt in Spotify: alleen die pagina tonen (blijft gemount, zodat terug werkt). */
   hideBar?: boolean;
+  /** Schermvullend zoeken (zoekveld aangetikt), met 'Annuleren' ernaast. */
+  full?: boolean;
+  onFull?: (on: boolean) => void;
 }
 
-export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify, hideBar }: Props) {
+export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify, hideBar, full, onFull }: Props) {
   const [radio, setRadio] = useState<RadioResult[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,15 +56,24 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
   return (
     <section className="panel-section search">
       <div style={{ display: hideBar ? 'none' : 'contents' }}>
-      <input
-        className="field"
-        type="search"
-        enterKeyHint="search"
-        placeholder={filter === 'radio' ? 'Zoek een zender' : filter === 'spotify' ? 'Artiesten, nummers, albums' : 'Zenders, artiesten, nummers'}
-        value={query}
-        onChange={(e) => onQuery(e.target.value)}
-        autoFocus={!query}
-      />
+      <div className={`search-bar ${full ? 'full' : ''}`}>
+        <input
+          className="field"
+          type="search"
+          enterKeyHint="search"
+          placeholder={filter === 'radio' ? 'Zoek een zender' : filter === 'spotify' ? 'Wat wil je horen?' : 'Zenders, artiesten, nummers'}
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          onFocus={() => onFull?.(true)}
+          // Enter = klaar met typen: toetsenbord weg, resultaten in beeld.
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        {full && (
+          <button className="search-cancel" onClick={() => onFull?.(false)}>
+            Annuleren
+          </button>
+        )}
+      </div>
       <div className="sw" role="radiogroup" aria-label="Zoeken in">
         {(
           [

@@ -3544,3 +3544,30 @@ body::before {
 .page-head[hidden] {
   display: none;
 }
+
+/* Schermvullend zoeken: zoekveld blijft bovenin staan */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.search-bar.full {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: calc(-1 * (env(safe-area-inset-top) + 14px)) -16px 0;
+  padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
+  background: var(--plate);
+}
+
+.search-cancel {
+  flex: none;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--panel-font);
+  font-size: 15px;
+  font-weight: 700;
+}
