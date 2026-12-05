@@ -1277,7 +1277,8 @@ export function App() {
             )}
           </div>
 
-          <Display main={dMain} artist={dArtist} left={dLeft} right={dRight} online={status.online} />
+          {/* Speelt er iets, dan staat dat al in de speler onderin; Display alleen bij stand-by of geen WiiM. */}
+          {!showMini && <Display main={dMain} artist={dArtist} left={dLeft} right={dRight} online={status.online} />}
 
           {heard && Date.now() - heard.at < 15 * 60_000 && (
             <div className="heard" role="status">
