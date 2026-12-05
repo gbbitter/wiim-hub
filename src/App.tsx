@@ -118,6 +118,8 @@ export function App() {
   const nativeSeeded = useRef(false);
   const [volume, setVolume] = useState(0);
   const [searchQ, setSearchQ] = useState('');
+  /** Doorgeklikt naar een artiest/album vanuit Zoeken: dan zoekbalk weg, zoals in Spotify. */
+  const [searchDepth, setSearchDepth] = useState(0);
   const [filter, setFilter] = useState<Filter>('all');
   const [lastSpotify, setLastSpotify] = useState<LastSpotify | null>(readLast);
   const volumeTouched = useRef(0);
@@ -1387,10 +1389,11 @@ export function App() {
 
       {tab === 'search' && (
         <div className="page">
-          <header className="page-head">
+          <header className="page-head" hidden={searchDepth > 0}>
             <h1>Zoeken</h1>
           </header>
           <SearchView
+            hideBar={searchDepth > 0}
             filter={filter}
             onFilter={setFilter}
             query={searchQ}
@@ -1411,6 +1414,7 @@ export function App() {
                   onPlayed={onSpotifyPlayed}
                   say={say}
                   registerBack={registerSearchBack}
+                  onDepth={setSearchDepth}
                   query={searchQ}
                 />
               ) : (

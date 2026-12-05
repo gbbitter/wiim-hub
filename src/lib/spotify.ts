@@ -306,6 +306,7 @@ export interface Item {
   albumUri?: string;
   albumId?: string;
   artistId?: string;
+  artistName?: string;
   explicit?: boolean;
   /** Voor nummers: releasedatum van het album ('2026-10-03', soms alleen '2026'). */
   released?: string;
@@ -338,6 +339,7 @@ export function toTrack(t: Raw): Item {
     albumUri: t.album?.uri,
     albumId: t.album?.id,
     artistId: t.artists?.[0]?.id,
+    artistName: t.artists?.[0]?.name,
     explicit: t.explicit,
     released: t.album?.release_date,
   };
@@ -354,6 +356,9 @@ function toAlbum(a: Raw): Item {
     subtitle: [names(a.artists), year, type].filter(Boolean).join(', '),
     image: pick(a.images),
     group: a.album_type,
+    released: a.release_date,
+    artistId: a.artists?.[0]?.id,
+    artistName: a.artists?.[0]?.name,
   };
 }
 
@@ -415,6 +420,22 @@ export async function search(q: string): Promise<SearchResults> {
     shows: compact<Raw>(r.shows?.items).map(toShow),
     episodes: compact<Raw>(r.episodes?.items).map((e) => toEpisode(e)),
   };
+}
+
+export type SearchType = 'artist' | 'track' | 'album' | 'playlist' | 'show' | 'episode';
+const MAPPERS: Record<SearchType, (x: Raw) => Item> = {
+  artist: toArtist,
+  track: toTrack,
+  album: toAlbum,
+  playlist: toPlaylist,
+  show: toShow,
+  episode: (e) => toEpisode(e),
+};
+
+/** Eén soort resultaat, per 10 (meer staat Spotify niet toe), voor 'meer laden'. */
+export async function searchType(q: string, type: SearchType, offset = 0): Promise<Item[]> {
+  const r = await api<Raw>(`/search?type=${type}&limit=10&offset=${offset}&q=${encodeURIComponent(q)}`);
+  return compact<Raw>(r[`${type}s`]?.items).map(MAPPERS[type]);
 }
 
 /** Losse nummers zoeken (max 10 per keer), bijv. 'genre:punk year:2026'. */
@@ -530,20 +551,77 @@ export async function album(id: string): Promise<Detail> {
 }
 
 export async function artist(id: string): Promise<Detail> {
-  const [a, albums] = await Promise.all([
-    api<Raw>(`/artists/${id}`),
-    paged(`/artists/${id}/albums?include_groups=album,single,compilation&limit=50`, toAlbum, 60),
+  const a = await artistPage(id);
+  return { head: a.head, tracks: a.popular, albums: [...a.albums, ...a.singles, ...a.compilations], meta: a.meta };
+}
+
+export interface ArtistDetail {
+  head: Item;
+  meta?: string;
+  /** Benadering van 'Populair': Spotify's top-tracks-endpoint bestaat niet meer, zoeken sorteert op populariteit. */
+  popular: Item[];
+  latest?: Item;
+  albums: Item[];
+  singles: Item[];
+  compilations: Item[];
+  appearsOn: Item[];
+}
+
+/** Zelfde plaat in een andere uitvoering (deluxe, remaster) telt als één. */
+const releaseKey = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/\s*[([][^)\]]*(deluxe|remaster|expanded|edition|anniversary|version|versie)[^)\]]*[)\]]/g, '')
+    .replace(/\s+-\s+.*(deluxe|remaster|edition).*$/, '')
+    .trim();
+const byNewest = (a: Item, b: Item) => (b.released ?? '').localeCompare(a.released ?? '');
+
+export async function artistPage(id: string): Promise<ArtistDetail> {
+  const a = await api<Raw>(`/artists/${id}`);
+  const quoted = `artist:"${String(a.name).replace(/"/g, '')}"`;
+  const [own, appears, s1, s2] = await Promise.all([
+    paged(`/artists/${id}/albums?include_groups=album,single,compilation&limit=50`, (x) => x, 150),
+    api<Raw>(`/artists/${id}/albums?include_groups=appears_on&limit=10`).catch(() => null),
+    api<Raw>(`/search?type=track&limit=10&q=${encodeURIComponent(quoted)}`).catch(() => null),
+    api<Raw>(`/search?type=track&limit=10&offset=10&q=${encodeURIComponent(quoted)}`).catch(() => null),
   ]);
-  const genres = (a.genres ?? []).slice(0, 3).join(', ');
-  // Dubbele releases (deluxe/remaster met dezelfde naam) samenvoegen.
+
+  // Populair: alleen nummers waar deze artiest echt op staat, elk nummer één keer.
+  const seenT = new Set<string>();
+  const popular = [...compact<Raw>(s1?.tracks?.items), ...compact<Raw>(s2?.tracks?.items)]
+    .filter((t) => (t.artists ?? []).some((x: Raw) => x.id === id))
+    .map(toTrack)
+    .filter((t) => {
+      const k = releaseKey(t.name.replace(/\s+-\s+.*$/, ''));
+      if (seenT.has(k)) return false;
+      seenT.add(k);
+      return true;
+    })
+    .slice(0, 10);
+
+  // Oudste uitvoering houden, zodat een remaster niet als 'nieuwste release' telt.
+  const all = own
+    .filter((x) => (x.artists ?? []).some((y: Raw) => y.id === id))
+    .map(toAlbum)
+    .sort((x, y) => (x.released ?? '').localeCompare(y.released ?? ''));
   const seen = new Set<string>();
-  const unique = albums.filter((x) => {
-    const key = x.name.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
+  const unique = all.filter((x) => {
+    const k = `${x.group}|${releaseKey(x.name)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
     return true;
   });
-  return { head: toArtist(a), tracks: [], albums: unique, meta: genres || undefined };
+  unique.sort(byNewest);
+  const albums = unique.filter((x) => x.group === 'album');
+  const singles = unique.filter((x) => x.group === 'single');
+  const compilations = unique.filter((x) => x.group === 'compilation');
+  const latest = [...albums, ...singles].sort(byNewest)[0];
+  const appearsOn = compact<Raw>(appears?.items)
+    .filter((x) => !(x.artists ?? []).some((y: Raw) => y.id === id))
+    .map(toAlbum);
+
+  const genres = (a.genres ?? []).slice(0, 3).join(', ');
+  return { head: { ...toArtist(a), image: pick(a.images, 640) }, meta: genres || undefined, popular, latest, albums, singles, compilations, appearsOn };
 }
 
 export async function playlist(id: string): Promise<Detail> {

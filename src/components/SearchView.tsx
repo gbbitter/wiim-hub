@@ -17,9 +17,11 @@ interface Props {
   onToggleRadioPin: (r: RadioResult) => void;
   /** De Spotify-resultaten (met doorklikken), gerenderd door de ouder. */
   spotify: React.ReactNode;
+  /** Doorgeklikt in Spotify: alleen die pagina tonen (blijft gemount, zodat terug werkt). */
+  hideBar?: boolean;
 }
 
-export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify }: Props) {
+export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify, hideBar }: Props) {
   const [radio, setRadio] = useState<RadioResult[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,6 +52,7 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
 
   return (
     <section className="panel-section search">
+      <div style={{ display: hideBar ? 'none' : 'contents' }}>
       <input
         className="field"
         type="search"
@@ -57,7 +60,7 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
         placeholder={filter === 'radio' ? 'Zoek een zender' : filter === 'spotify' ? 'Artiesten, nummers, albums' : 'Zenders, artiesten, nummers'}
         value={query}
         onChange={(e) => onQuery(e.target.value)}
-        autoFocus
+        autoFocus={!query}
       />
       <div className="sw" role="radiogroup" aria-label="Zoeken in">
         {(
@@ -119,11 +122,11 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
           )}
         </div>
       )}
-      {radio && radio.length === 0 && filter === 'radio' && <p className="hint">Geen zenders gevonden voor “{query}”.</p>}
+      </div>
 
       {filter !== 'radio' && query.trim() && (
         <div className="block">
-          {filter === 'all' && <h2 className="engraved">Spotify</h2>}
+          {filter === 'all' && !hideBar && <h2 className="engraved">Spotify</h2>}
           {spotify}
         </div>
       )}

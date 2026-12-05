@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as sp from '../lib/spotify';
 import { HeartIcon, RemoveIcon } from './Icons';
 import type { Item, Kind } from '../lib/spotify';
@@ -25,31 +25,45 @@ interface Props {
   query?: string;
   /** Extra blok boven de bibliotheek (verder luisteren, favorieten). */
   header?: React.ReactNode;
+  /** Meldt hoe diep je bent doorgeklikt (0 = zoekresultaten/bibliotheek). */
+  onDepth?: (depth: number) => void;
 }
 
-type Page = { kind: Kind | 'liked' | 'list'; id: string; title: string; items?: Item[] };
+type Page = { kind: Kind | 'liked' | 'list'; id: string; title: string; items?: Item[]; scrollY?: number };
 
 const PINNABLE: Kind[] = ['album', 'playlist', 'artist', 'show'];
 
 export function SpotifyView(props: Props) {
   const { active, loggedIn, hasClientId, dest, stations, onTogglePin, onGoSettings, onPlayed, say, registerBack } = props;
   const [stack, setStack] = useState<Page[]>([]);
+  const { onDepth } = props;
 
   const push = (p: Page) => {
-    setStack((s) => [...s, p]);
+    setStack((s) => [...s, { ...p, scrollY: window.scrollY }]);
     window.scrollTo({ top: 0 });
   };
+  // Terug = waar je was, ook in de lijst met zoekresultaten.
+  const pop = useCallback(() => {
+    setStack((s) => {
+      const y = s[s.length - 1]?.scrollY ?? 0;
+      requestAnimationFrame(() => window.scrollTo({ top: y }));
+      return s.slice(0, -1);
+    });
+  }, []);
 
   useEffect(() => {
     registerBack(
       active && stack.length
         ? () => {
-            setStack((s) => s.slice(0, -1));
+            pop();
             return true;
           }
         : null,
     );
-  }, [active, stack.length, registerBack]);
+  }, [active, stack.length, registerBack, pop]);
+
+  useEffect(() => onDepth?.(stack.length), [stack.length, onDepth]);
+  useEffect(() => () => onDepth?.(0), [onDepth]);
 
   const isPinned = (uri: string) => stations.some((s) => s.kind === 'spotify' && s.uri === uri);
 
@@ -110,8 +124,8 @@ export function SpotifyView(props: Props) {
       )}
 
       {top && (
-        <button className="back" onClick={() => setStack((s) => s.slice(0, -1))}>
-          ‹ {stack.length > 1 ? stack[stack.length - 2].title : 'Spotify'}
+        <button className="back" onClick={pop}>
+          ‹ {stack.length > 1 ? stack[stack.length - 2].title : props.query !== undefined ? 'Zoeken' : 'Spotify'}
         </button>
       )}
 
@@ -124,6 +138,8 @@ export function SpotifyView(props: Props) {
         <LikedPage key="liked" ctx={ctx} />
       ) : top.kind === 'list' ? (
         <ListPage key={top.id} ctx={ctx} page={top} />
+      ) : top.kind === 'artist' ? (
+        <ArtistPage key={`artist:${top.id}`} ctx={ctx} id={top.id} onOpenList={push} />
       ) : (
         <DetailPage key={`${top.kind}:${top.id}`} ctx={ctx} kind={top.kind} id={top.id} />
       ))}
@@ -180,6 +196,8 @@ function Home({
   const external = query !== undefined;
   const q = external ? query : ownQ;
   const [results, setResults] = useState<sp.SearchResults | null>(null);
+  /** De zoekterm waar 'results' bij hoort (kan even achterlopen op wat je typt). */
+  const [resQ, setResQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
 
@@ -188,15 +206,25 @@ function Home({
       setResults(null);
       return;
     }
+    // Alleen het antwoord op de laatste zoekterm tonen, niet een trager eerder antwoord.
+    let alive = true;
     const t = setTimeout(() => {
       setSearching(true);
       setError('');
-      sp.search(q)
-        .then(setResults)
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setSearching(false));
-    }, 400);
-    return () => clearTimeout(t);
+      const term = q.trim();
+      sp.search(term)
+        .then((r) => {
+          if (!alive) return;
+          setResults(r);
+          setResQ(term);
+        })
+        .catch((e: Error) => alive && setError(e.message))
+        .finally(() => alive && setSearching(false));
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
   }, [q]);
 
   return (
@@ -216,7 +244,7 @@ function Home({
         searching && !results ? (
           <p className="hint">Zoeken…</p>
         ) : results ? (
-          <SearchResultsView ctx={ctx} r={results} q={q} onOpenList={onOpenList} />
+          <SearchResultsView ctx={ctx} r={results} q={resQ} />
         ) : null
       ) : external ? null : (
         <>
@@ -228,24 +256,188 @@ function Home({
   );
 }
 
-function SearchResultsView({ ctx, r, q, onOpenList }: { ctx: Ctx; r: sp.SearchResults; q: string; onOpenList: (p: Page) => void }) {
-  const empty = Object.values(r).every((list) => list.length === 0);
-  if (empty) return <p className="hint">Niets gevonden voor “{q}”.</p>;
+type Chip = 'all' | sp.SearchType;
+const CHIPS: [Chip, string, keyof sp.SearchResults | null][] = [
+  ['all', 'Alles', null],
+  ['artist', 'Artiesten', 'artists'],
+  ['track', 'Nummers', 'tracks'],
+  ['album', 'Albums', 'albums'],
+  ['playlist', 'Playlists', 'playlists'],
+  ['show', 'Podcasts', 'shows'],
+  ['episode', 'Afleveringen', 'episodes'],
+];
+
+const norm = (x: string) =>
+  x
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/^the\s+/, '')
+    .replace(/[^a-z0-9]/g, '');
+
+/** Zoals Spotify: één 'beste resultaat'. Artiest als de naam klopt, anders nummer of album. */
+function topResult(r: sp.SearchResults, q: string): Item | undefined {
+  const n = norm(q);
+  const exact = (it?: Item) => !!it && norm(it.name) === n;
+  const [ar, tr, al, pl, sh] = [r.artists[0], r.tracks[0], r.albums[0], r.playlists[0], r.shows[0]];
+  if (exact(ar)) return ar;
+  if (exact(tr)) return tr;
+  if (exact(al)) return al;
+  if (ar && n.length >= 3 && norm(ar.name).startsWith(n)) return ar;
+  if (exact(pl) || exact(sh)) return exact(pl) ? pl : sh;
+  return ar ?? tr ?? al ?? pl ?? sh;
+}
+
+const KIND_LABEL: Record<Kind, string> = {
+  artist: 'Artiest',
+  track: 'Nummer',
+  album: 'Album',
+  playlist: 'Playlist',
+  show: 'Podcast',
+  episode: 'Aflevering',
+};
+
+function SearchResultsView({ ctx, r, q }: { ctx: Ctx; r: sp.SearchResults; q: string }) {
+  const [chip, setChip] = useState<Chip>('all');
+  const chips = CHIPS.filter(([, , key]) => !key || r[key].length > 0);
+  const empty = chips.length === 1;
+  if (empty) return <p className="hint">Niets gevonden voor “{q}”. Controleer de spelling of probeer minder woorden.</p>;
+  const current = chips.some(([c]) => c === chip) ? chip : 'all';
+  const top = topResult(r, q);
+  const tracks = r.tracks.filter((t) => t.uri !== top?.uri).slice(0, 4);
+  const shelf = (title: string, items: Item[], c: Chip) =>
+    items.length > 0 && <Shelf ctx={ctx} title={title} items={items.filter((i) => i.uri !== top?.uri)} onMore={() => setChip(c)} />;
+
   return (
     <>
-      {r.artists.length > 0 && <Shelf ctx={ctx} title="Artiesten" items={r.artists} />}
-      {r.tracks.length > 0 && (
-        <Block title="Nummers" onMore={r.tracks.length > 5 ? () => onOpenList({ kind: 'list', id: `s-tracks-${q}`, title: 'Nummers', items: r.tracks }) : undefined}>
-          <TrackList ctx={ctx} items={r.tracks.slice(0, 5)} play={(t) => ctx.open(t)} showArt />
-        </Block>
+      <div className="chips" role="tablist" aria-label="Soort resultaat">
+        {chips.map(([c, label]) => (
+          <button
+            key={c}
+            role="tab"
+            aria-selected={current === c}
+            className={current === c ? 'on' : ''}
+            onClick={() => {
+              setChip(c);
+              window.scrollTo({ top: 0 });
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {current === 'all' ? (
+        <>
+          {top && (
+            <Block title="Beste resultaat">
+              <TopCard ctx={ctx} item={top} />
+            </Block>
+          )}
+          {tracks.length > 0 && (
+            <Block title="Nummers" onMore={r.tracks.length > 4 ? () => setChip('track') : undefined}>
+              <TrackList ctx={ctx} items={tracks} play={(t) => ctx.open(t)} showArt />
+            </Block>
+          )}
+          {shelf('Artiesten', r.artists, 'artist')}
+          {shelf('Albums', r.albums, 'album')}
+          {shelf('Playlists', r.playlists, 'playlist')}
+          {shelf('Podcasts', r.shows, 'show')}
+          {r.episodes.length > 0 && (
+            <Block title="Afleveringen" onMore={r.episodes.length > 3 ? () => setChip('episode') : undefined}>
+              <TrackList ctx={ctx} items={r.episodes.slice(0, 3)} play={(t) => ctx.open(t)} showArt />
+            </Block>
+          )}
+        </>
+      ) : (
+        <TypeResults key={`${current}:${q}`} ctx={ctx} q={q} type={current} first={r[CHIPS.find(([c]) => c === current)![2]!]} />
       )}
-      {r.albums.length > 0 && <Shelf ctx={ctx} title="Albums" items={r.albums} />}
-      {r.playlists.length > 0 && <Shelf ctx={ctx} title="Playlists" items={r.playlists} />}
-      {r.shows.length > 0 && <Shelf ctx={ctx} title="Podcasts" items={r.shows} />}
-      {r.episodes.length > 0 && (
-        <Block title="Afleveringen">
-          <TrackList ctx={ctx} items={r.episodes.slice(0, 5)} play={(t) => ctx.open(t)} showArt />
-        </Block>
+    </>
+  );
+}
+
+/** Groot vak bovenaan, zoals Spotify's 'Beste resultaat', met een afspeelknop. */
+function TopCard({ ctx, item }: { ctx: Ctx; item: Item }) {
+  const playIt = () =>
+    item.kind === 'track' || item.kind === 'episode'
+      ? ctx.open(item)
+      : ctx.run(() => sp.play({ contextUri: item.uri }, ctx.dest));
+  return (
+    <div className={`top-card top-${item.kind}`}>
+      <button className="top-main" onClick={() => ctx.open(item)}>
+        {item.image ? <img className="top-art" src={item.image} alt="" /> : <span className="top-art blank" />}
+        <span className="top-name">{item.name}</span>
+        <span className="row-sub">
+          <span className="top-kind">{KIND_LABEL[item.kind]}</span>
+          {item.kind !== 'artist' && item.subtitle ? ` · ${item.subtitle}` : ''}
+        </span>
+      </button>
+      <button className="play-fab" onClick={() => void playIt()} aria-label={`${item.name} afspelen`}>
+        ▶
+      </button>
+    </div>
+  );
+}
+
+/** Alle resultaten van één soort, met doorladen zodra je onderaan komt. */
+function TypeResults({ ctx, q, type, first }: { ctx: Ctx; q: string; type: sp.SearchType; first: Item[] }) {
+  const [items, setItems] = useState<Item[]>(first);
+  const [done, setDone] = useState(first.length < 10);
+  const [busy, setBusy] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+
+  const more = useCallback(async () => {
+    if (busy || done) return;
+    setBusy(true);
+    try {
+      const next = await sp.searchType(q, type, items.length);
+      setItems((prev) => {
+        const have = new Set(prev.map((x) => x.uri));
+        return [...prev, ...next.filter((x) => !have.has(x.uri))];
+      });
+      if (next.length < 10 || items.length + next.length >= 100) setDone(true);
+    } catch {
+      setDone(true);
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, done, q, type, items.length]);
+
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || done) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && void more(), { rootMargin: '300px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [more, done]);
+
+  return (
+    <>
+      {type === 'track' || type === 'episode' ? (
+        <TrackList ctx={ctx} items={items} play={(t) => ctx.open(t)} showArt />
+      ) : (
+        <ul className="rows">
+          {items.map((it) => (
+            <li key={it.uri} className="row">
+              <button className="row-main" onClick={() => ctx.open(it)}>
+                {it.image ? (
+                  <img className={`row-art ${it.kind === 'artist' ? 'round' : ''}`} src={it.image} alt="" loading="lazy" />
+                ) : (
+                  <span className={`row-art blank ${it.kind === 'artist' ? 'round' : ''}`} />
+                )}
+                <span className="row-text">
+                  <span className="row-title">{it.name}</span>
+                  <span className="row-sub">{it.kind === 'artist' ? 'Artiest' : it.subtitle}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!done && (
+        <div ref={sentinel} className="hint">
+          {busy ? 'Meer laden…' : ''}
+        </div>
       )}
     </>
   );
@@ -318,14 +510,14 @@ function LoadShelf({ ctx, title, load }: { ctx: Ctx; title: string; load: { item
 
 /* ---------------- Bouwstenen ---------------- */
 
-function Block({ title, children, onMore }: { title: string; children: React.ReactNode; onMore?: () => void }) {
+function Block({ title, children, onMore, moreLabel }: { title: string; children: React.ReactNode; onMore?: () => void; moreLabel?: string }) {
   return (
     <div className="block">
       <div className="block-head">
         <h2 className="engraved">{title}</h2>
         {onMore && (
           <button className="link" onClick={onMore}>
-            Alles tonen
+            {moreLabel ?? 'Alles tonen'}
           </button>
         )}
       </div>
@@ -335,9 +527,10 @@ function Block({ title, children, onMore }: { title: string; children: React.Rea
 }
 
 /** Horizontale plank met hoesjes, zoals een rij platen in de kast. */
-function Shelf({ ctx, title, items }: { ctx: Ctx; title: string; items: Item[] }) {
+function Shelf({ ctx, title, items, onMore }: { ctx: Ctx; title: string; items: Item[]; onMore?: () => void }) {
+  if (!items.length) return null;
   return (
-    <Block title={title}>
+    <Block title={title} onMore={onMore}>
       <div className="shelf">
         {items.map((it) => (
           <button key={it.uri} className={`tile tile-${it.kind}`} onClick={() => ctx.open(it)}>
@@ -405,11 +598,8 @@ function TrackList({
       {items.map((t, i) => (
         <li key={`${t.uri}-${i}`} className="track">
           <button className="track-main" onClick={() => play(t, i)}>
-            {showArt ? (
-              t.image ? <img className="track-art" src={t.image} alt="" loading="lazy" /> : <span className="track-art blank" />
-            ) : numbered ? (
-              <span className="track-no">{i + 1}</span>
-            ) : null}
+            {numbered && <span className="track-no">{i + 1}</span>}
+            {showArt && (t.image ? <img className="track-art" src={t.image} alt="" loading="lazy" /> : <span className="track-art blank" />)}
             <span className="row-text">
               <span className="row-title">
                 {t.name}
@@ -476,7 +666,19 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
         {h.image ? <img className="detail-art" src={h.image} alt="" /> : <span className="detail-art blank" />}
         <div className="detail-text">
           <h1 className="detail-title">{h.name}</h1>
-          <p className="row-sub">{h.subtitle}</p>
+          {kind === 'album' && h.artistId && h.artistName ? (
+            <p className="row-sub">
+              <button
+                className="artist-link"
+                onClick={() => ctx.open({ kind: 'artist', id: h.artistId!, uri: `spotify:artist:${h.artistId}`, name: h.artistName!, subtitle: '' })}
+              >
+                {h.artistName}
+              </button>
+              {h.subtitle.slice(h.subtitle.indexOf(h.artistName) + h.artistName.length).replace(/^[^,]*?,\s*/, ' · ')}
+            </p>
+          ) : (
+            <p className="row-sub">{h.subtitle}</p>
+          )}
           {d.meta && <p className="row-sub">{d.meta}</p>}
         </div>
       </div>
@@ -527,9 +729,153 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
   );
 }
 
+/* ---------------- Artiestpagina, zoals in Spotify ---------------- */
+
+const TYPE_NL: Record<string, string> = { album: 'Album', single: 'Single', compilation: 'Verzamelalbum' };
+/** '2026 · Album' (zoals Spotify onder een hoesje). */
+const releaseSub = (it: Item) =>
+  it.kind === 'album' ? [(it.released ?? '').slice(0, 4), TYPE_NL[it.group ?? ''] ?? 'Album'].filter(Boolean).join(' · ') : it.subtitle;
+const longDate = (d?: string) => {
+  if (!d) return '';
+  if (d.length < 10) return d.slice(0, 4);
+  return new Date(`${d}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+type Disc = 'albums' | 'singles' | 'compilations';
+
+const artistCache = new Map<string, sp.ArtistDetail>();
+
+function ArtistPage({ ctx, id, onOpenList }: { ctx: Ctx; id: string; onOpenList: (p: Page) => void }) {
+  const [d, setD] = useState<sp.ArtistDetail | null>(artistCache.get(id) ?? null);
+  const [error, setError] = useState('');
+  const [allPopular, setAllPopular] = useState(false);
+  const [disc, setDisc] = useState<Disc | null>(null);
+
+  useEffect(() => {
+    if (artistCache.has(id)) return;
+    let alive = true;
+    sp.artistPage(id)
+      .then((r) => {
+        artistCache.set(id, r);
+        if (alive) setD(r);
+      })
+      .catch((e: Error) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  if (error) return <p className="error">{error}</p>;
+  if (!d) return <p className="hint">Laden…</p>;
+
+  const h = d.head;
+  const popular = d.popular.slice(0, allPopular ? 10 : 5);
+  const discs = (
+    [
+      ['albums', 'Albums', d.albums],
+      ['singles', "Singles en ep's", d.singles],
+      ['compilations', 'Verzamelalbums', d.compilations],
+    ] as [Disc, string, Item[]][]
+  ).filter(([, , list]) => list.length > 0);
+  const shown = discs.find(([k]) => k === disc) ?? discs[0];
+  const l = d.latest;
+
+  return (
+    <div className="detail artist-page">
+      <div className="artist-hero">
+        {h.image ? <img src={h.image} alt="" /> : <span className="blank" />}
+        <h1 className="artist-name">{h.name}</h1>
+      </div>
+      {d.meta && <p className="row-sub artist-genres">{d.meta}</p>}
+      <div className="detail-actions">
+        <button className="btn" onClick={() => ctx.run(() => sp.play({ contextUri: h.uri }, ctx.dest))}>
+          ▶ Afspelen
+        </button>
+        <button className={`pin ${ctx.isPinned(h.uri) ? 'on' : ''}`} onClick={() => ctx.onTogglePin(h)} aria-pressed={ctx.isPinned(h.uri)}>
+          {ctx.isPinned(h.uri) ? 'Op de knop ✓' : 'Zet op knop'}
+        </button>
+      </div>
+
+      {popular.length > 0 && (
+        <Block title="Populair">
+          <TrackList
+            ctx={ctx}
+            items={popular}
+            numbered
+            showArt
+            play={(_, i) => ctx.run(() => sp.play({ uris: d.popular.slice(i).map((x) => x.uri) }, ctx.dest))}
+          />
+          {d.popular.length > 5 && (
+            <button className="link-btn" onClick={() => setAllPopular((v) => !v)}>
+              {allPopular ? 'Minder tonen' : 'Meer tonen'}
+            </button>
+          )}
+        </Block>
+      )}
+
+      {l && (
+        <Block title="Nieuwste release">
+          <button className="latest" onClick={() => ctx.open(l)}>
+            {l.image ? <img className="latest-art" src={l.image} alt="" /> : <span className="latest-art blank" />}
+            <span className="row-text">
+              <span className="row-title">{l.name}</span>
+              <span className="row-sub">{longDate(l.released)}</span>
+              <span className="row-sub">{TYPE_NL[l.group ?? ''] ?? 'Album'}</span>
+            </span>
+          </button>
+        </Block>
+      )}
+
+      {shown && (
+        <Block
+          title="Discografie"
+          onMore={shown[2].length > 6 ? () => onOpenList({ kind: 'list', id: `disc-${id}-${shown[0]}`, title: `${h.name}: ${shown[1]}`, items: shown[2] }) : undefined}
+        >
+          {discs.length > 1 && (
+            <div className="chips">
+              {discs.map(([k, label]) => (
+                <button key={k} className={shown[0] === k ? 'on' : ''} onClick={() => setDisc(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="shelf">
+            {shown[2].map((it) => (
+              <button key={it.uri} className="tile tile-album" onClick={() => ctx.open(it)}>
+                {it.image ? <img className="tile-art" src={it.image} alt="" loading="lazy" /> : <span className="tile-art blank" />}
+                <span className="tile-name">{it.name}</span>
+                <span className="tile-sub">{releaseSub(it)}</span>
+              </button>
+            ))}
+          </div>
+        </Block>
+      )}
+
+      {d.appearsOn.length > 0 && <Shelf ctx={ctx} title="Verschijnt op" items={d.appearsOn} />}
+    </div>
+  );
+}
+
 /** Een eerder geladen lijst nummers, op volledige lengte. */
 function ListPage({ ctx, page }: { ctx: Ctx; page: Page }) {
   const items = page.items ?? [];
+  if (items[0] && items[0].kind !== 'track' && items[0].kind !== 'episode') {
+    return (
+      <div className="detail">
+        <h1 className="detail-title">{page.title}</h1>
+        <div className="grid">
+          {items.map((it) => (
+            <button key={it.uri} className={`tile tile-${it.kind}`} onClick={() => ctx.open(it)}>
+              {it.image ? <img className="tile-art" src={it.image} alt="" loading="lazy" /> : <span className="tile-art blank" />}
+              <span className="tile-name">{it.name}</span>
+              <span className="tile-sub">{releaseSub(it)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="detail">
       <h1 className="detail-title">{page.title}</h1>
