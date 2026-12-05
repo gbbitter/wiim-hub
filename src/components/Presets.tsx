@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { Station } from '../lib/store';
 import { StationLogo } from './Logo';
 
@@ -21,6 +21,19 @@ interface Props {
 
 export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, onRemove, mix }: Props) {
   const [edit, setEdit] = useState(false);
+  // Slepen in 'Wijzig': greep vasthouden en over een andere zender schuiven = plaatsen ruilen.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const order = useRef(stations.map((s) => s.id));
+  order.current = stations.map((s) => s.id);
+  const dragMove = (e: React.PointerEvent) => {
+    if (!dragId) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-key-id]')?.dataset.keyId;
+    if (!over || over === dragId) return;
+    const i = order.current.indexOf(dragId);
+    const j = order.current.indexOf(over);
+    if (i < 0 || j < 0) return;
+    onMove(dragId, j > i ? 1 : -1);
+  };
   const mixKey = mix && !edit ? (
           <div className={`key ${mix.on ? 'on' : ''}`}>
             <button className="key-hit" onClick={mix.play} disabled={mix.busy} aria-pressed={mix.on} aria-label="BitterFM-mix afspelen">
@@ -56,7 +69,7 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
           return (
             <Fragment key={s.id}>
             {i === 2 && mixKey}
-            <div className={`key ${on ? 'on' : ''} ${edit ? 'editing' : ''}`}>
+            <div className={`key ${on ? 'on' : ''} ${edit ? 'editing' : ''} ${dragId === s.id ? 'dragging' : ''}`} data-key-id={s.id}>
               <button className="key-hit" onClick={() => !edit && onPlay(s)} aria-pressed={on} aria-label={`${s.name} afspelen`}>
                 <span className="key-n">
                   {n}
@@ -69,6 +82,19 @@ export function Presets({ stations, activeId, playing, onPlay, onAdd, onMove, on
               </button>
               {edit && (
                 <span className="key-edit">
+                  <button
+                    className="key-grip"
+                    aria-label={`${s.name} slepen`}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setDragId(s.id);
+                    }}
+                    onPointerMove={dragMove}
+                    onPointerUp={() => setDragId(null)}
+                    onPointerCancel={() => setDragId(null)}
+                  >
+                    ≡
+                  </button>
                   <button onClick={() => onMove(s.id, -1)} disabled={i === 0} aria-label={`${s.name} omhoog`}>
                     ↑
                   </button>

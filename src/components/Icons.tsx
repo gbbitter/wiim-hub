@@ -31,3 +31,31 @@ export function RemoveIcon() {
     </svg>
   );
 }
+
+const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+export function PlusIcon() {
+  return (
+    <svg {...base} className="icon">
+      <path d="M12 5v14M5 12h14" {...line} strokeWidth={2} />
+    </svg>
+  );
+}
+
+export function PersonIcon() {
+  return (
+    <svg {...base} className="icon">
+      <circle cx="12" cy="8.5" r="3.8" {...line} />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" {...line} />
+    </svg>
+  );
+}
+
+export function DiscIcon() {
+  return (
+    <svg {...base} className="icon">
+      <circle cx="12" cy="12" r="8.5" {...line} />
+      <circle cx="12" cy="12" r="2.2" {...line} />
+    </svg>
+  );
+}

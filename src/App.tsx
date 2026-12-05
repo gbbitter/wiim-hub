@@ -122,6 +122,8 @@ export function App() {
   const [searchDepth, setSearchDepth] = useState(0);
   /** Zoekveld aangetikt: schermvullend zoeken zoals Spotify (geen kop, geen speler onderin). */
   const [searchFull, setSearchFull] = useState(false);
+  /** Vanuit de grote speler naar een artiestpagina (via Zoeken). */
+  const [openReq, setOpenReq] = useState<sp.Item | null>(null);
   useEffect(() => {
     if (tab !== 'search') setSearchFull(false);
   }, [tab]);
@@ -1245,6 +1247,24 @@ export function App() {
     if (mode !== 'spotify') updateSettings({ mode: 'spotify' });
     refreshSoon();
   };
+  // Artiest van wat er speelt (ook radio) opzoeken op Spotify en die pagina openen.
+  const openArtist = async (raw: string) => {
+    const name = raw.split(/\s+(?:feat\.?|ft\.?|featuring|x|&|vs\.?)\s+|,\s*/i)[0].trim();
+    if (!name) return;
+    try {
+      const found = await sp.searchType(name, 'artist');
+      const n = (x: string) => x.toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '');
+      const a = found.find((x) => n(x.name) === n(name)) ?? found[0];
+      if (!a) return say(`${name} niet gevonden op Spotify`, 'err');
+      setPlayerOpen(false);
+      setFilter('spotify');
+      setSearchQ(a.name);
+      setOpenReq(a);
+      setTab('search');
+    } catch (e) {
+      say((e as Error).message, 'err');
+    }
+  };
   const spotifyFavs = stations.filter((s): s is Station & { kind: 'spotify' } => s.kind === 'spotify');
 
   return (
@@ -1256,6 +1276,12 @@ export function App() {
               <img className="brand-logo" src={logo} alt="BitterFM" />
             </h1>
             <div className="head-right">
+              {/* Begroetingsregel weg (ruimte); Vondsten staat nu klein in de kop. */}
+              {isVriend() && (
+                <button className="vondsten-link" onClick={() => setVondsten(true)} aria-label="Pinguin-vondsten openen">
+                  🐧{vondstenNew && <i className="vondsten-dot" aria-label="nieuw" />}
+                </button>
+              )}
               <div className="sw" role="radiogroup" aria-label="Afspelen op">
                 {(
                   [
@@ -1280,14 +1306,6 @@ export function App() {
               </div>
             </div>
           </header>
-          <div className="greeting-row">
-            <p className="greeting">Draait door, ook als jij stopt</p>
-            {isVriend() && (
-              <button className="vondsten-link" onClick={() => setVondsten(true)} aria-label="Pinguin-vondsten openen">
-                🐧 Vondsten{vondstenNew && <i className="vondsten-dot" aria-label="nieuw" />}
-              </button>
-            )}
-          </div>
 
           {/* Speelt er iets, dan staat dat al in de speler onderin; Display alleen bij stand-by of geen WiiM. */}
           {!showMini && <Display main={dMain} artist={dArtist} left={dLeft} right={dRight} online={status.online} />}
@@ -1371,16 +1389,15 @@ export function App() {
                       <i className="lamp g" aria-hidden />
                       Spotify-favorieten
                     </h2>
-                    {loggedIn && (
+                    {/* BitterFM-mix staat als eerste tegel in hetzelfde rooster als je favorieten. */}
+                    {(loggedIn || spotifyFavs.length > 0) && (
                       <div className="quick">
-                        <button className={`quick-item ${mixOn ? 'on' : ''}`} onClick={() => void playMix()} disabled={mixBusy}>
-                          <img src="/icon-192.png" alt="" className="mix-logo" />
-                          <span>{mixBusy ? 'Even kiezen…' : 'BitterFM-mix'}</span>
-                        </button>
-                      </div>
-                    )}
-                    {spotifyFavs.length > 0 ? (
-                      <div className="quick">
+                        {loggedIn && (
+                          <button className={`quick-item ${mixOn ? 'on' : ''}`} onClick={() => void playMix()} disabled={mixBusy}>
+                            <img src="/icon-192.png" alt="" className="mix-logo" />
+                            <span>{mixBusy ? 'Even kiezen…' : 'BitterFM-mix'}</span>
+                          </button>
+                        )}
                         {spotifyFavs.map((f) => (
                           <button key={f.id} className={`quick-item ${f.id === activeId && status.source === 'spotify' ? 'on' : ''}`} onClick={() => void playStation(f)}>
                             {f.image ? <img src={f.image} alt="" loading="lazy" /> : <span className="quick-blank" />}
@@ -1388,7 +1405,8 @@ export function App() {
                           </button>
                         ))}
                       </div>
-                    ) : (
+                    )}
+                    {spotifyFavs.length === 0 && (
                       <button className="empty-cta" onClick={() => openSearch('spotify')}>
                         Zoek een playlist of album en tik op ☆ om hem hier te zetten.
                       </button>
@@ -1407,6 +1425,11 @@ export function App() {
           </header>
           <SearchView
             hideBar={searchDepth > 0}
+            canRecent={loggedIn}
+            onPickRecent={(it) => {
+              setSearchQ(it.kind === 'track' ? `${it.name} ${it.artistName ?? ''}`.trim() : it.name);
+              setOpenReq(it);
+            }}
             full={searchFull}
             onFull={(on) => {
               setSearchFull(on);
@@ -1433,6 +1456,8 @@ export function App() {
                   say={say}
                   registerBack={registerSearchBack}
                   onDepth={setSearchDepth}
+                  openItem={openReq}
+                  onItemOpened={() => setOpenReq(null)}
                   query={searchQ}
                 />
               ) : (
@@ -1508,6 +1533,7 @@ export function App() {
           onNext={next}
           onSeek={seek}
           onVolume={setVol}
+          onArtist={loggedIn ? () => void openArtist(nowInfo.artist) : undefined}
         />
       )}
 

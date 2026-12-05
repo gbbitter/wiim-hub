@@ -3608,3 +3608,144 @@ body::before {
 .app .dock .mini-toggle {
   width: 40px;
 }
+
+/* ⋯-menu bij een nummer (zoals Spotify) */
+.track-more {
+  font-size: 22px;
+  letter-spacing: 1px;
+}
+
+.action-sheet {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px calc(env(safe-area-inset-bottom) + 12px);
+  border-radius: 14px 14px 0 0;
+  background: #242424;
+  animation: sheet-in 180ms ease-out;
+}
+
+.action-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--groove);
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--panel-font);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.action .icon {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.action:disabled {
+  opacity: 0.5;
+}
+
+.action.cancel {
+  justify-content: center;
+  margin-top: 4px;
+  color: var(--ink-soft);
+}
+
+.sheet-artist.artist-link {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.head-right .vondsten-link {
+  font-size: 20px;
+  padding: 4px 6px;
+}
+
+/* Laden: grijze vlakken met een zachte glans */
+.skel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skel-head,
+.skel-art,
+.skel-lines span {
+  background: linear-gradient(90deg, #262626 0%, #333 50%, #262626 100%);
+  background-size: 200% 100%;
+  animation: skel 1.2s ease-in-out infinite;
+  border-radius: 4px;
+}
+
+.skel-head {
+  height: 200px;
+  margin-bottom: 6px;
+}
+
+.skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.skel-art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skel-lines span {
+  display: block;
+  height: 11px;
+}
+
+@keyframes skel {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Zenders slepen in 'Wijzig' */
+.key-edit .key-grip {
+  touch-action: none;
+  cursor: grab;
+  font-size: 20px;
+}
+
+.key.editing .key-t {
+  padding-right: 150px;
+}
+
+.key.dragging {
+  opacity: 0.85;
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}

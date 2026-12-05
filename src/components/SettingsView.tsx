@@ -148,7 +148,7 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       <h2 className="engraved set-head">Luisteren</h2>
       <div className="set-group">
         <details className="set-item">
-          {sub('Zenders op de knop', `${stations.length} ${stations.length === 1 ? 'zender' : 'zenders'} · volgorde en verwijderen`)}
+          {sub('Zenders op de knop', `${stations.length} ${stations.length === 1 ? 'zender' : 'zenders'} · volgorde en verwijderen (ook Spotify-favorieten)`)}
           <ul className="rows compact">
             {stations.map((s, i) => (
               <li key={s.id} className="row">
@@ -157,16 +157,16 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
                   <span className="row-sub">{s.kind === 'spotify' ? 'Spotify' : 'Radio'}</span>
                 </span>
                 <span className="row-actions">
-                  <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${s.name} naar links`}>
-                    ‹
+                  <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${s.name} omhoog`}>
+                    ↑
                   </button>
                   <button
                     className="icon-btn"
                     onClick={() => move(i, 1)}
                     disabled={i === stations.length - 1}
-                    aria-label={`${s.name} naar rechts`}
+                    aria-label={`${s.name} omlaag`}
                   >
-                    ›
+                    ↓
                   </button>
                   <button
                     className="icon-btn"

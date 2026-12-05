@@ -255,6 +255,21 @@ async function accessToken(): Promise<string> {
   return next.access;
 }
 
+/** Spotify-foutmeldingen in gewoon Nederlands (status en reason blijven op de fout staan). */
+function dutchError(status: number, reason?: string, message?: string): string {
+  const m = (message ?? '').toLowerCase();
+  if (status === 429) return 'Spotify vraagt even rustig aan te doen. Probeer het zo opnieuw.';
+  if (reason === 'NO_ACTIVE_DEVICE' || m.includes('no active device')) return 'Geen actief Spotify-apparaat. Probeer het zo nog eens.';
+  if (reason === 'PREMIUM_REQUIRED' || m.includes('premium')) return 'Hiervoor is Spotify Premium nodig.';
+  if (m.includes('device not found')) return 'Spotify vindt het apparaat even niet. Probeer het zo nog eens.';
+  if (m.includes('restriction violated') || (reason === 'UNKNOWN' && status === 403)) return 'Dat kan nu niet in Spotify.';
+  if (status === 401) return 'Spotify-sessie verlopen, log opnieuw in.';
+  if (status === 403) return 'Spotify staat dit niet toe.';
+  if (status === 404) return 'Niet gevonden op Spotify.';
+  if (status >= 500) return 'Spotify heeft even een storing. Probeer het zo opnieuw.';
+  return message || `Spotify gaf foutcode ${status}`;
+}
+
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await accessToken();
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
@@ -278,10 +293,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (res.status === 400 && /invalid limit/i.test(body?.error?.message ?? '') && /[?&]limit=(?!10\b)\d+/.test(path)) {
       return api<T>(path.replace(/([?&]limit=)\d+/, (_m, p1: string) => `${p1}10`), init);
     }
-    const msg =
-      res.status === 429
-        ? 'Spotify vraagt even rustig aan te doen. Probeer het zo opnieuw.'
-        : body?.error?.message ?? `Spotify gaf foutcode ${res.status}`;
+    const msg = dutchError(res.status, body?.error?.reason, body?.error?.message);
     const err = new Error(msg) as Error & { status?: number; reason?: string };
     err.status = res.status;
     err.reason = body?.error?.reason;
@@ -305,6 +317,7 @@ export interface Item {
   /** Voor nummers: het album, zodat afspelen daarna doorloopt. */
   albumUri?: string;
   albumId?: string;
+  albumName?: string;
   artistId?: string;
   artistName?: string;
   explicit?: boolean;
@@ -338,6 +351,7 @@ export function toTrack(t: Raw): Item {
     durationMs: t.duration_ms,
     albumUri: t.album?.uri,
     albumId: t.album?.id,
+    albumName: t.album?.name,
     artistId: t.artists?.[0]?.id,
     artistName: t.artists?.[0]?.name,
     explicit: t.explicit,

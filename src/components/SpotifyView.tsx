@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as sp from '../lib/spotify';
-import { HeartIcon, RemoveIcon } from './Icons';
+import { DiscIcon, HeartIcon, PersonIcon, PlusIcon, RemoveIcon } from './Icons';
 import type { Item, Kind } from '../lib/spotify';
 import type { Station } from '../lib/store';
+import { addRecent } from '../lib/recent';
 
 /*
  * Bladeren door Spotify: je bibliotheek, zoeken, en doorklikken naar
@@ -27,6 +28,9 @@ interface Props {
   header?: React.ReactNode;
   /** Meldt hoe diep je bent doorgeklikt (0 = zoekresultaten/bibliotheek). */
   onDepth?: (depth: number) => void;
+  /** Open meteen dit item (artiest vanuit de grote speler, of iets uit 'Recent gezocht'). */
+  openItem?: Item | null;
+  onItemOpened?: () => void;
 }
 
 type Page = { kind: Kind | 'liked' | 'list'; id: string; title: string; items?: Item[]; scrollY?: number };
@@ -63,6 +67,17 @@ export function SpotifyView(props: Props) {
   }, [active, stack.length, registerBack, pop]);
 
   useEffect(() => onDepth?.(stack.length), [stack.length, onDepth]);
+
+  const { openItem, onItemOpened } = props;
+  useEffect(() => {
+    if (!openItem) return;
+    onItemOpened?.();
+    if (props.query !== undefined) addRecent(openItem);
+    if (openItem.kind === 'track' || openItem.kind === 'episode') return open(openItem);
+    setStack([{ kind: openItem.kind, id: openItem.id, title: openItem.name, scrollY: 0 }]);
+    window.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openItem]);
   useEffect(() => () => onDepth?.(0), [onDepth]);
 
   const isPinned = (uri: string) => stations.some((s) => s.kind === 'spotify' && s.uri === uri);
@@ -84,6 +99,8 @@ export function SpotifyView(props: Props) {
   );
 
   const open = (item: Item) => {
+    // Vanuit de zoekresultaten: onthouden voor 'Recent gezocht'.
+    if (props.query !== undefined && stack.length === 0) addRecent(item);
     if (item.kind === 'track' || item.kind === 'episode') {
       void run(() =>
         sp.play(item.kind === 'track' && item.albumUri ? { contextUri: item.albumUri, offsetUri: item.uri } : { uris: [item.uri] }, dest),
@@ -242,7 +259,7 @@ function Home({
       {error && <p className="error">{error}</p>}
       {q.trim() ? (
         searching && !results ? (
-          <p className="hint">Zoeken…</p>
+          <Skeleton rows={6} />
         ) : results ? (
           <SearchResultsView ctx={ctx} r={results} q={resQ} />
         ) : null
@@ -510,6 +527,24 @@ function LoadShelf({ ctx, title, load }: { ctx: Ctx; title: string; load: { item
 
 /* ---------------- Bouwstenen ---------------- */
 
+/** Grijze vlakken op de plek van wat er komt, zodat het scherm niet verspringt. */
+function Skeleton({ rows, head }: { rows: number; head?: boolean }) {
+  return (
+    <div className="skel" aria-label="Laden" role="status">
+      {head && <span className="skel-head" />}
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="skel-row">
+          <span className="skel-art" />
+          <span className="skel-lines">
+            <span style={{ width: `${70 - ((i * 13) % 30)}%` }} />
+            <span style={{ width: `${45 - ((i * 7) % 20)}%` }} />
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Block({ title, children, onMore, moreLabel }: { title: string; children: React.ReactNode; onMore?: () => void; moreLabel?: string }) {
   return (
     <div className="block">
@@ -557,6 +592,7 @@ function TrackList({
   showArt,
   numbered,
   onRemove,
+  albumId,
 }: {
   ctx: Ctx;
   items: Item[];
@@ -565,74 +601,132 @@ function TrackList({
   numbered?: boolean;
   /** Alleen bij eigen playlists: nummer eruit halen. */
   onRemove?: (t: Item) => void;
+  /** Op een albumpagina: geen 'Ga naar album' naar hetzelfde album. */
+  albumId?: string;
 }) {
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
-  const key = items.map((i) => i.uri).join();
+  const [menu, setMenu] = useState<Item | null>(null);
 
+  return (
+    <>
+      <ol className="tracks">
+        {items.map((t, i) => (
+          <li key={`${t.uri}-${i}`} className="track">
+            <button className="track-main" onClick={() => play(t, i)}>
+              {numbered && <span className="track-no">{i + 1}</span>}
+              {showArt && (t.image ? <img className="track-art" src={t.image} alt="" loading="lazy" /> : <span className="track-art blank" />)}
+              <span className="row-text">
+                <span className="row-title">
+                  {t.name}
+                  {t.explicit && <span className="explicit" title="Expliciet">E</span>}
+                </span>
+                <span className="row-sub">{[t.subtitle, fmt(t.durationMs)].filter(Boolean).join(', ')}</span>
+              </span>
+            </button>
+            <button className="track-act track-more" onClick={() => setMenu(t)} aria-label={`Meer opties voor ${t.name}`}>
+              ⋯
+            </button>
+          </li>
+        ))}
+      </ol>
+      {menu && (
+        <TrackMenu
+          ctx={ctx}
+          t={menu}
+          albumId={albumId}
+          onRemove={onRemove}
+          onClose={() => setMenu(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** Zoals Spotify's ⋯-menu: opslaan, wachtrij, naar artiest of album. */
+function TrackMenu({
+  ctx,
+  t,
+  albumId,
+  onRemove,
+  onClose,
+}: {
+  ctx: Ctx;
+  t: Item;
+  albumId?: string;
+  onRemove?: (t: Item) => void;
+  onClose: () => void;
+}) {
+  const [saved, setSaved] = useState<boolean | null>(null);
   useEffect(() => {
-    const uris = items.filter((i) => i.kind === 'track').map((i) => i.uri).slice(0, 120);
-    if (!uris.length) return;
+    if (t.kind !== 'track') return;
     let alive = true;
-    sp.savedState(uris)
-      .then((r) => alive && setSaved((s) => ({ ...s, ...r })))
+    sp.savedState([t.uri])
+      .then((r) => alive && setSaved(!!r[t.uri]))
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [t]);
 
-  const toggle = async (t: Item) => {
-    const next = !saved[t.uri];
-    setSaved((s) => ({ ...s, [t.uri]: next }));
-    const ok = await ctx.run(
-      () => sp.setSaved(t.uri, next),
-      next ? `“${t.name}” opgeslagen` : `“${t.name}” verwijderd uit je opgeslagen nummers`,
-      false,
-    );
-    if (!ok) setSaved((s) => ({ ...s, [t.uri]: !next }));
+  const act = (fn: () => void) => () => {
+    onClose();
+    fn();
   };
+  const go = (item: Item) => act(() => ctx.open(item));
 
   return (
-    <ol className="tracks">
-      {items.map((t, i) => (
-        <li key={`${t.uri}-${i}`} className="track">
-          <button className="track-main" onClick={() => play(t, i)}>
-            {numbered && <span className="track-no">{i + 1}</span>}
-            {showArt && (t.image ? <img className="track-art" src={t.image} alt="" loading="lazy" /> : <span className="track-art blank" />)}
-            <span className="row-text">
-              <span className="row-title">
-                {t.name}
-                {t.explicit && <span className="explicit" title="Expliciet">E</span>}
-              </span>
-              <span className="row-sub">{[t.subtitle, fmt(t.durationMs)].filter(Boolean).join(', ')}</span>
-            </span>
-          </button>
-          {t.kind === 'track' && (
-            <button
-              className={`track-act heart-sm ${saved[t.uri] ? 'on' : ''}`}
-              onClick={() => toggle(t)}
-              aria-pressed={!!saved[t.uri]}
-              aria-label={saved[t.uri] ? `${t.name} niet meer opslaan` : `${t.name} opslaan`}
-            >
-              <HeartIcon filled={!!saved[t.uri]} />
-            </button>
-          )}
-          {onRemove && (
-            <button className="track-act" onClick={() => onRemove(t)} aria-label={`${t.name} uit deze playlist halen`}>
-              <RemoveIcon />
-            </button>
-          )}
+    <div className="scrim" onClick={onClose}>
+      <div className="action-sheet" role="dialog" aria-label={`Opties voor ${t.name}`} onClick={(e) => e.stopPropagation()}>
+        <div className="action-head">
+          {t.image ? <img className="track-art" src={t.image} alt="" /> : <span className="track-art blank" />}
+          <span className="row-text">
+            <span className="row-title">{t.name}</span>
+            <span className="row-sub">{t.subtitle}</span>
+          </span>
+        </div>
+        {t.kind === 'track' && (
           <button
-            className="track-act"
-            onClick={() => ctx.run(() => sp.addToQueue(t.uri, ctx.dest), `“${t.name}” staat in de wachtrij`)}
-            aria-label={`${t.name} in de wachtrij zetten`}
+            className="action"
+            disabled={saved === null}
+            onClick={act(() => {
+              const next = !saved;
+              void ctx.run(
+                () => sp.setSaved(t.uri, next),
+                next ? `“${t.name}” opgeslagen` : `“${t.name}” verwijderd uit je opgeslagen nummers`,
+                false,
+              );
+            })}
           >
-            +
+            <HeartIcon filled={!!saved} />
+            {saved ? 'Niet meer opslaan' : 'Opslaan bij Nummers die je leuk vindt'}
           </button>
-        </li>
-      ))}
-    </ol>
+        )}
+        <button className="action" onClick={act(() => void ctx.run(() => sp.addToQueue(t.uri, ctx.dest), `“${t.name}” staat in de wachtrij`, false))}>
+          <PlusIcon />
+          In de wachtrij
+        </button>
+        {t.artistId && t.artistName && (
+          <button className="action" onClick={go({ kind: 'artist', id: t.artistId, uri: `spotify:artist:${t.artistId}`, name: t.artistName, subtitle: '' })}>
+            <PersonIcon />
+            Ga naar artiest
+          </button>
+        )}
+        {t.albumId && t.albumId !== albumId && (
+          <button className="action" onClick={go({ kind: 'album', id: t.albumId, uri: t.albumUri ?? `spotify:album:${t.albumId}`, name: t.albumName ?? 'Album', subtitle: '' })}>
+            <DiscIcon />
+            Ga naar album
+          </button>
+        )}
+        {onRemove && (
+          <button className="action" onClick={act(() => onRemove(t))}>
+            <RemoveIcon />
+            Uit deze playlist halen
+          </button>
+        )}
+        <button className="action cancel" onClick={onClose}>
+          Sluiten
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -649,7 +743,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
   }, [kind, id]);
 
   if (error) return <p className="error">{error}</p>;
-  if (!d) return <p className="hint">Laden…</p>;
+  if (!d) return <Skeleton head rows={6} />;
 
   const h = d.head;
   const remove = async (t: Item) => {
@@ -709,6 +803,7 @@ function DetailPage({ ctx, kind, id }: { ctx: Ctx; kind: Kind; id: string }) {
           ctx={ctx}
           items={d.tracks}
           numbered={kind === 'album'}
+          albumId={kind === 'album' ? id : undefined}
           showArt={kind === 'playlist'}
           onRemove={kind === 'playlist' && d.editable ? remove : undefined}
           play={(t) =>
@@ -766,7 +861,7 @@ function ArtistPage({ ctx, id, onOpenList }: { ctx: Ctx; id: string; onOpenList:
   }, [id]);
 
   if (error) return <p className="error">{error}</p>;
-  if (!d) return <p className="hint">Laden…</p>;
+  if (!d) return <Skeleton head rows={6} />;
 
   const h = d.head;
   const popular = d.popular.slice(0, allPopular ? 10 : 5);

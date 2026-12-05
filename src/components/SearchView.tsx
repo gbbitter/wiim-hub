@@ -2,6 +2,17 @@ import { useEffect, useState } from 'react';
 import { qualityLabel, searchStations, type RadioResult } from '../lib/radio';
 import type { Station } from '../lib/store';
 import { Img, logoSources } from './Logo';
+import type { Item, Kind } from '../lib/spotify';
+import { clearRecent, recentItems, removeRecent } from '../lib/recent';
+
+const RECENT_KIND: Record<Kind, string> = {
+  artist: 'Artiest',
+  track: 'Nummer',
+  album: 'Album',
+  playlist: 'Playlist',
+  show: 'Podcast',
+  episode: 'Aflevering',
+};
 
 /** Eén zoekbalk voor radio én Spotify. Amber lampje = radio, groen = Spotify. */
 
@@ -22,9 +33,18 @@ interface Props {
   /** Schermvullend zoeken (zoekveld aangetikt), met 'Annuleren' ernaast. */
   full?: boolean;
   onFull?: (on: boolean) => void;
+  /** 'Recent gezocht' tonen (alleen met Spotify gekoppeld). */
+  canRecent?: boolean;
+  onPickRecent?: (it: Item) => void;
 }
 
-export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify, hideBar, full, onFull }: Props) {
+export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayRadio, onToggleRadioPin, spotify, hideBar, full, onFull, canRecent, onPickRecent }: Props) {
+  const [recent, setRecent] = useState<Item[]>(() => recentItems());
+  // Opnieuw lezen als je terugkomt in een leeg zoekveld.
+  useEffect(() => {
+    if (!query.trim()) setRecent(recentItems());
+  }, [query, hideBar]);
+  const showRecent = canRecent && !query.trim() && filter !== 'radio' && recent.length > 0;
   const [radio, setRadio] = useState<RadioResult[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -89,7 +109,50 @@ export function SearchView({ filter, onFilter, query, onQuery, stations, onPlayR
         ))}
       </div>
 
-      {!query.trim() && (
+      {showRecent && (
+        <div className="block">
+          <div className="block-head">
+            <h2 className="engraved">Recent gezocht</h2>
+            <button
+              className="link"
+              onClick={() => {
+                clearRecent();
+                setRecent([]);
+              }}
+            >
+              Wissen
+            </button>
+          </div>
+          <ul className="rows">
+            {recent.map((it) => (
+              <li key={it.uri} className="row">
+                <button className="row-main" onClick={() => onPickRecent?.(it)}>
+                  {it.image ? (
+                    <img className={`row-art ${it.kind === 'artist' ? 'round' : ''}`} src={it.image} alt="" loading="lazy" />
+                  ) : (
+                    <span className={`row-art blank ${it.kind === 'artist' ? 'round' : ''}`} />
+                  )}
+                  <span className="row-text">
+                    <span className="row-title">{it.name}</span>
+                    <span className="row-sub">{it.kind === 'album' ? it.subtitle : `${RECENT_KIND[it.kind]}${it.kind !== 'artist' && it.subtitle ? ` · ${it.subtitle}` : ''}`}</span>
+                  </span>
+                </button>
+                <button
+                  className="track-act"
+                  onClick={() => {
+                    removeRecent(it.uri);
+                    setRecent(recentItems());
+                  }}
+                  aria-label={`${it.name} uit Recent gezocht halen`}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!query.trim() && !showRecent && (
         <p className="hint">
           {filter === 'radio'
             ? 'Zoek een zender en zet hem met ☆ op je voorkeuzetoetsen.'

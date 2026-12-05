@@ -197,6 +197,52 @@ interface SheetProps {
   onNext: () => void;
   onSeek: (ms: number) => void;
   onVolume: (v: number) => void;
+  /** Artiestnaam aantikken: naar de artiestpagina op Spotify. */
+  onArtist?: () => void;
+}
+
+/** Naar beneden vegen sluit het scherm, zoals in Spotify (alleen als je bovenaan staat). */
+function useSwipeDown(onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const t = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const set = (y: number, anim: boolean) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.transition = anim ? 'transform 180ms ease-out' : 'none';
+    el.style.transform = y ? `translateY(${y}px)` : '';
+  };
+  return {
+    ref,
+    onTouchStart: (e: React.TouchEvent) => {
+      const el = ref.current;
+      // Niet als je in de lijst gescrold bent of op de volume-/tijdschuif begint.
+      const tgt = e.target as HTMLElement;
+      if (!el || el.scrollTop > 0 || tgt.closest('input, .calm-fader, .eq')) return;
+      t.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false };
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const s = t.current;
+      if (!s) return;
+      const dy = e.touches[0].clientY - s.y;
+      const dx = e.touches[0].clientX - s.x;
+      if (!s.on) {
+        if (dy < -6 || Math.abs(dx) > Math.abs(dy)) return void (t.current = null);
+        if (dy < 12) return;
+        s.on = true;
+      }
+      set(Math.max(0, dy - 12), false);
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const s = t.current;
+      t.current = null;
+      if (!s?.on) return;
+      const dy = e.changedTouches[0].clientY - s.y;
+      if (dy > 120) {
+        set(window.innerHeight, true);
+        setTimeout(onClose, 170);
+      } else set(0, true);
+    },
+  };
 }
 
 export function PlayerSheet(p: SheetProps) {
@@ -204,9 +250,20 @@ export function PlayerSheet(p: SheetProps) {
   const { pos, dur, live } = useProgress(status);
   const [scrub, setScrub] = useState<number | null>(null);
   const shown = scrub ?? pos;
+  const swipe = useSwipeDown(p.onClose);
 
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label="Nu aan het spelen">
+    <div
+      className="sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nu aan het spelen"
+      ref={swipe.ref}
+      onTouchStart={swipe.onTouchStart}
+      onTouchMove={swipe.onTouchMove}
+      onTouchEnd={swipe.onTouchEnd}
+      onTouchCancel={swipe.onTouchEnd}
+    >
       <div className="sheet-top">
         <button className="sheet-close" onClick={p.onClose} aria-label="Speler sluiten">
           <ChevronDownIcon />
@@ -223,7 +280,13 @@ export function PlayerSheet(p: SheetProps) {
       <div className="sheet-meta">
         <div className="sheet-text">
           <h1 className="sheet-title">{info.title || 'Niets aan het spelen'}</h1>
-          <p className="sheet-artist">{info.artist}</p>
+          {p.onArtist && info.artist ? (
+            <button className="sheet-artist artist-link" onClick={p.onArtist} aria-label={`Naar ${info.artist} op Spotify`}>
+              {info.artist} ›
+            </button>
+          ) : (
+            <p className="sheet-artist">{info.artist}</p>
+          )}
           {info.album && <p className="sheet-album">{info.album}</p>}
           {p.ban && (
             <button className="link-btn sheet-ban" onClick={p.ban.onClick}>
