@@ -1307,6 +1307,8 @@ export function App() {
             </div>
           </header>
 
+          <p className="greeting">Draait door, ook als jij stopt</p>
+
           {/* Speelt er iets, dan staat dat al in de speler onderin; Display alleen bij stand-by of geen WiiM. */}
           {!showMini && <Display main={dMain} artist={dArtist} left={dLeft} right={dRight} online={status.online} />}
 
