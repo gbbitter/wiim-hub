@@ -67,8 +67,15 @@ async function cover(artist, title) {
 }
 
 export default async function handler(req, res) {
-  const url = new URL(req.url, 'http://x').searchParams.get('url') || '';
+  const params = new URL(req.url, 'http://x').searchParams;
+  const url = params.get('url') || '';
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  // Alleen een hoes zoeken (de hoes van de WiiM ontbrak of kon de knop niet lezen).
+  if (params.get('artist') && params.get('title')) {
+    const art = await cover(params.get('artist'), params.get('title'));
+    res.setHeader('Cache-Control', 'public, s-maxage=86400');
+    return res.status(200).send(JSON.stringify({ title: params.get('title'), artist: params.get('artist'), art }));
+  }
   if (!/^https?:\/\//.test(url)) return res.status(400).send('{"error":"url ontbreekt"}');
   const raw = await icyTitle(url);
   const s = split(raw);

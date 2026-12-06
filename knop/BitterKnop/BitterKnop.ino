@@ -255,11 +255,12 @@ static int jpegDraw(JPEGDRAW *p) {
 static bool loadArt(const String &url, uint16_t *dst) {
   WiFiClientSecure tls;
   tls.setInsecure();
+  WiFiClient plain;  // sommige bronnen geven een http-adres voor de hoes
   HTTPClient h;
   h.useHTTP10(true);  // geen chunked antwoord
   h.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   h.setTimeout(6000);
-  if (!h.begin(tls, url)) return false;
+  if (!(url.startsWith("http:") ? h.begin(plain, url) : h.begin(tls, url))) return false;
   if (h.GET() != 200) {
     h.end();
     return false;
@@ -333,8 +334,11 @@ static void checkUpdate(bool busy) {
     updStatus = "versie-check mislukt (" + String(code) + ")";
     return;
   }
-  updStatus = "online versie " + String(v);
-  if (v <= FW_VERSION) return;
+  if (v <= FW_VERSION) {
+    updStatus = "dit is de nieuwste versie (online: " + String(v) + ")";
+    return;
+  }
+  updStatus = "versie " + String(v) + " staat klaar" + (busy && !forceUpdate ? ": installeert zodra er niets speelt" : "");
   if (busy && !forceUpdate) return;  // muziek speelt: later opnieuw proberen
   forceUpdate = false;
   updating = true;
@@ -504,6 +508,24 @@ static void radioNow(const String &uri, String &title, String &artist, String &a
   h.end();
 }
 
+/** Hoes via iTunes (altijd een gewone JPEG van 480x480), als de hoes van de WiiM ontbreekt of niet te lezen is. */
+static String coverLookup(const String &artist, const String &title) {
+  if (artist.isEmpty() || title.isEmpty()) return "";
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.useHTTP10(true);
+  h.setTimeout(8000);
+  String art;
+  if (!h.begin(tls, "https://radio.gijsbitter.nl/api/knop-nu?artist=" + urlencode(artist) + "&title=" + urlencode(title))) return "";
+  if (h.GET() == 200) {
+    JsonDocument d;
+    if (!deserializeJson(d, h.getStream())) art = d["art"] | "";
+  }
+  h.end();
+  return art;
+}
+
 /* ------------------------------------------------------------------ kiezen: zenders en Spotify */
 
 static void savePicks() {
@@ -647,7 +669,7 @@ static void netTask(void *) {
   bool timeSet = false, mdns = false;
   uint32_t lastAgenda = 0;
   int fails = 0;
-  String lastArt, lastKey, radioUri, radioTitle, radioArtist, radioArt;
+  String lastArt, lastArtKey, lastKey, radioUri, radioTitle, radioArtist, radioArt;
   uint32_t lastRadio = 0;
   int sentVol = -1;
 
@@ -798,18 +820,23 @@ static void netTask(void *) {
         if (volFresh) sentVol = vol;
 
         // Nieuwe hoes ophalen.
-        if (art != lastArt) {
+        // Zonder hoes-adres per nummer opnieuw zoeken (via iTunes), anders per adres.
+        String artKey = art.length() ? art : artist + "|" + title;
+        if (artKey != lastArtKey) {
+          lastArtKey = artKey;
           lastArt = art;
-          if (art.isEmpty()) {
-            artNone = true;
+          int slot = artShown == 0 ? 1 : 0;
+          bool ok = art.length() && loadArt(art, artBuf[slot]);
+          if (!ok && artist.length()) {
+            // Geen of onleesbare hoes (bijv. progressieve JPEG of PNG): dezelfde plaat via iTunes.
+            String alt = coverLookup(artist, title);
+            ok = alt.length() && alt != art && loadArt(alt, artBuf[slot]);
+          }
+          if (ok) {
+            artNone = false;
+            artReady = slot;
           } else {
-            int slot = artShown == 0 ? 1 : 0;
-            if (loadArt(art, artBuf[slot])) {
-              artNone = false;
-              artReady = slot;
-            } else {
-              artNone = true;
-            }
+            artNone = true;
           }
         }
       }
@@ -1778,13 +1805,13 @@ void setup() {
   });
   web.on("/bijwerken", HTTP_POST, []() {
     forceUpdate = true;
-    webPage("Zoeken naar een nieuwe versie... Is die er, dan start de knop zo opnieuw.");
+    webPage("Zoeken naar een nieuwe versie... Is die er, dan toont het scherm BIJWERKEN en start de knop zo opnieuw. Deze pagina ververst zichzelf over 25 seconden.<meta http-equiv=refresh content='25;url=/'>");
   });
   // Vanuit de app of de link op radio.gijsbitter.nl/knop (gewone link = GET).
   web.on("/bijwerken", HTTP_GET, []() {
     forceUpdate = true;
     if (web.hasArg("app")) web.send(200, "text/plain", "ok " + updStatus);
-    else webPage("Zoeken naar een nieuwe versie... Is die er, dan start de knop zo opnieuw.");
+    else webPage("Zoeken naar een nieuwe versie... Is die er, dan toont het scherm BIJWERKEN en start de knop zo opnieuw. Deze pagina ververst zichzelf over 25 seconden.<meta http-equiv=refresh content='25;url=/'>");
   });
   web.begin();
 
