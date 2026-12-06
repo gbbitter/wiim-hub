@@ -318,6 +318,10 @@ static volatile bool updating = false;
 static volatile bool screenLit = true;  // voor de netwerktaak: rustiger uitlezen als het scherm uit is
 
 static volatile bool forceUpdate = false;
+// Vorige keer vastgelopen (crash/waakhond)? Dan eerst 90 s niet tekenen en meteen naar een update zoeken:
+// een kapotte versie kan zich zo altijd zelf herstellen, zonder USB.
+static const bool safeBoot = esp_reset_reason() == ESP_RST_PANIC || esp_reset_reason() == ESP_RST_INT_WDT ||
+                             esp_reset_reason() == ESP_RST_TASK_WDT || esp_reset_reason() == ESP_RST_WDT;
 static String updStatus = "nog niet gecontroleerd";  // voor de instellingenpagina  // knop 'Nu bijwerken' op de instellingenpagina
 
 /** Kijkt of er een nieuwere versie is; installeert als er niets speelt (of als het gevraagd is). */
@@ -903,10 +907,13 @@ static void netTask(void *) {
 
     // 5. Update zoeken: 1 minuut na opstarten, daarna elke 10 minuten (of meteen op verzoek).
     //    Installeren (scherm 15 s weg) alleen als er niets speelt, tenzij gevraagd.
-    if (forceUpdate || (lastUpdate == 0 && now > 60000) || (lastUpdate && now - lastUpdate > 10UL * 60 * 1000)) {
+    // Vangnet: liep hij de vorige keer vast (crash/waakhond), dan meteen zoeken en installeren, ook als er muziek speelt.
+    // Zo kan een kapotte versie zichzelf altijd herstellen met een nieuwe, zonder USB.
+    const bool crashed = safeBoot;
+    if (forceUpdate || (lastUpdate == 0 && now > (crashed ? 8000UL : 60000UL)) || (lastUpdate && now - lastUpdate > (crashed ? 60000UL : 10UL * 60 * 1000))) {
       lastUpdate = now;
       xSemaphoreTake(lock, portMAX_DELAY);
-      bool busy = st.online && (!strcmp(st.state, "play") || !strcmp(st.state, "load"));
+      bool busy = !crashed && st.online && (!strcmp(st.state, "play") || !strcmp(st.state, "load"));
       xSemaphoreGive(lock);
       // Mislukt? Over 1 minuut opnieuw in plaats van 10.
       if (!checkUpdate(busy)) lastUpdate = now - 9UL * 60 * 1000;
@@ -1033,7 +1040,8 @@ static void touchRead(lv_indev_t *, lv_indev_data_t *d) {
 }
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *p) {
-  gfx->draw16bitRGBBitmap(a->x1, a->y1, (uint16_t *)p, a->x2 - a->x1 + 1, a->y2 - a->y1 + 1);
+  // Direct in de beeldbuffers getekend: na het laatste stukje deze buffer tonen, wisselen op het volgende beeld.
+  if (lv_display_flush_is_last(d)) panelShow((uint16_t *)p);
   lv_display_flush_ready(d);
 }
 
@@ -1790,13 +1798,10 @@ void setup() {
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
-  // Tekenbuffers in PSRAM. NIET in intern geheugen (fw 12): dan bleef te weinig over voor https (weer, agenda, hoezen).
-  const size_t bytes = 480 * 40 * 2;
-  auto buf = [](size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); };
+  // Tekenen direct in de twee beeldbuffers van het paneel (zie board.h): LVGL houdt ze zelf gelijk.
   lv_display_t *disp = lv_display_create(480, 480);
   lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
-  lv_display_set_buffers(disp, buf(bytes), buf(bytes),
-                         bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  lv_display_set_buffers(disp, fb[0], fb[1], 480 * 480 * 2, LV_DISPLAY_RENDER_MODE_DIRECT);
   lv_display_set_flush_cb(disp, flush);
   lv_indev_t *ind = lv_indev_create();
   lv_indev_set_type(ind, LV_INDEV_TYPE_POINTER);
@@ -1883,6 +1888,10 @@ void loop() {
   improv::poll();
   web.handleClient();
   uint32_t now = millis();
+  if (safeBoot && now < 90000) {  // zie safeBoot: eerst de netwerktaak de kans geven om bij te werken
+    delay(5);
+    return;
+  }
 
   // Draaiknop: volume, kiezen of bladeren, afhankelijk van het scherm.
   noInterrupts();

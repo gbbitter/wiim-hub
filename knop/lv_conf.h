@@ -65,7 +65,7 @@
  *====================*/
 
 /*Default display refresh, input device read and animation step period.*/
-#define LV_DEF_REFR_PERIOD  22      /*[ms]  = het paneel zelf (12 MHz, 514x514 = 45 Hz): elk beeldje 1 px verder */
+#define LV_DEF_REFR_PERIOD  15      /*[ms]  tempo komt van het paneel zelf (vsync, 45 Hz): elk beeld 1 px verder */
 
 /*Default Dot Per Inch. Used to initialize default sizes such as widgets sized, style paddings.
  *(Not so important, you can adjust it to modify default sizes and spaces)*/
