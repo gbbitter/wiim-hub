@@ -506,6 +506,65 @@ static String urlencode(const String &v) {
 
 static String radioDiag = "nog niets";  // voor de instellingenpagina
 
+/**
+ * Pinguin Radio: hun streamtitel blijft vaak hangen (dagen 'Grandmas House'). Net als de app (PinguinSite.java)
+ * het nummer uit de lijst van hun eigen site lezen; Gijs koos hiervoor (4 en 6 dec). Id's uit pinguinradio.com/api/streams-web.
+ */
+static const char *pinguinId(String u) {
+  u.toLowerCase();
+  if (u.indexOf("streams.pinguinradio.com/") >= 0) {
+    if (u.indexOf("/pinguinradio") >= 0) return "pinguinindie";
+    if (u.indexOf("/pinguinclassics") >= 0) return "pinguinclassic";
+    if (u.indexOf("/pinguinontherocks") >= 0) return "pinguinrock";
+    if (u.indexOf("/aardschok") >= 0) return "pinguinaardschok";
+    return nullptr;
+  }
+  if (u.indexOf("samcloud.spacial.com") >= 0) {
+    if (u.indexOf("sid=98586") >= 0) return "pinguinpop";
+    if (u.indexOf("sid=98587") >= 0) return "pinguingroove";
+    if (u.indexOf("sid=98569") >= 0) return "pinguinpluche";
+    if (u.indexOf("sid=93462") >= 0) return "pinguinblues";
+    if (u.indexOf("sid=98570") >= 0) return "pinguinworld";
+    if (u.indexOf("sid=110690") >= 0) return "pinguinshowcase";
+    if (u.indexOf("sid=131111") >= 0) return "vintage";
+  }
+  return nullptr;
+}
+
+static bool pinguinNow(const char *id, String &artist, String &title) {
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.useHTTP10(true);
+  h.setTimeout(6000);
+  String url = String("https://firestore.googleapis.com/v1/projects/pinguin-radio-d46f3/databases/(default)/documents/streams/") +
+               id + "?key=AIzaSyDJwnxuIhc8Kr3IBv5hz3TBPUJ_GBlinsA";
+  if (!h.begin(tls, url)) return false;
+  int code = h.GET();
+  bool ok = false;
+  if (code == 200) {
+    JsonDocument filter;
+    filter["fields"]["artist_name"]["stringValue"] = true;
+    filter["fields"]["track_title"]["stringValue"] = true;
+    JsonDocument d;
+    if (!deserializeJson(d, h.getStream(), DeserializationOption::Filter(filter))) {
+      String a = d["fields"]["artist_name"]["stringValue"] | "", t = d["fields"]["track_title"]["stringValue"] | "";
+      a.trim();
+      t.trim();
+      if (a.length() && t.length()) {
+        artist = a;
+        title = t;
+        ok = true;
+      }
+    }
+  }
+  h.end();
+  xSemaphoreTake(lock, portMAX_DELAY);
+  radioDiag += String(" | Pinguin-lijst: ") + (ok ? String(artist + " - " + title) : String("HTTP ") + String(code));
+  xSemaphoreGive(lock);
+  return ok;
+}
+
 static void radioNow(const String &uri, String &title, String &artist, String &art, String &station) {
   WiFiClientSecure tls;
   tls.setInsecure();
@@ -822,6 +881,15 @@ static void netTask(void *) {
             radioUri = uri;
             lastRadio = now;
             radioNow(uri, radioTitle, radioArtist, radioArt, radioStation);
+            // Pinguin: hun eigen nummerlijst gaat voor (stream hangt vaak); hoes erbij via iTunes.
+            if (const char *pid = pinguinId(uri)) {
+              String pa, pt;
+              if (pinguinNow(pid, pa, pt) && (pa != radioArtist || pt != radioTitle)) {
+                radioArtist = pa;
+                radioTitle = pt;
+                radioArt = coverLookup(pa, pt);
+              }
+            }
           }
           if (radioTitle.length()) {
             title = radioTitle;
