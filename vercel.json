@@ -6,6 +6,19 @@
   "outputDirectory": "dist",
   "headers": [
     {
+      "source": "/knop/versie.txt",
+      "headers": [
+        {
+          "key": "Connection",
+          "value": "close"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
       "source": "/update.json",
       "headers": [
         {
