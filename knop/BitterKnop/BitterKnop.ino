@@ -284,7 +284,8 @@ static bool loadArt(const String &url, uint16_t *dst) {
 static volatile bool updating = false;
 static volatile bool screenLit = true;  // voor de netwerktaak: rustiger uitlezen als het scherm uit is
 
-static volatile bool forceUpdate = false;  // knop 'Nu bijwerken' op de instellingenpagina
+static volatile bool forceUpdate = false;
+static String updStatus = "nog niet gecontroleerd";  // voor de instellingenpagina  // knop 'Nu bijwerken' op de instellingenpagina
 
 /** Kijkt of er een nieuwere versie is; installeert als er niets speelt (of als het gevraagd is). */
 static void checkUpdate(bool busy) {
@@ -297,6 +298,11 @@ static void checkUpdate(bool busy) {
   String body = code == 200 ? h.getString() : "";
   h.end();
   long v = body.toInt();
+  if (code != 200) {
+    updStatus = "versie-check mislukt (" + String(code) + ")";
+    return;
+  }
+  updStatus = "online versie " + String(v);
   if (v <= FW_VERSION) return;
   if (busy && !forceUpdate) return;  // muziek speelt: later opnieuw proberen
   forceUpdate = false;
@@ -304,8 +310,15 @@ static void checkUpdate(bool busy) {
   WiFiClientSecure tls2;
   tls2.setInsecure();
   httpUpdate.rebootOnUpdate(true);
-  httpUpdate.update(tls2, String(UPDATE_BASE) + "firmware.bin");
+  t_httpUpdate_return r = httpUpdate.update(tls2, String(UPDATE_BASE) + "firmware.bin");
   updating = false;  // alleen bij een mislukte update
+  if (r == HTTP_UPDATE_FAILED) {
+    updStatus = "update naar " + String(v) + " mislukt: " + httpUpdate.getLastErrorString();
+    Preferences p;
+    p.begin("knop", false);
+    p.putString("upderr", updStatus);
+    p.end();
+  }
 }
 
 /* ------------------------------------------------------------------ weer */
@@ -669,7 +682,7 @@ static void webPage(const char *note) {
   h += F("'><small>Hoeft meestal niet: de knop zoekt de WiiM zelf.</small><br><button>Opslaan</button></form>");
   h += F("<form method=post action=/bijwerken><button>Nu bijwerken</button></form>"
          "<p><small>Nieuwe versies komen vanzelf binnen zodra er niets speelt. Met deze knop meteen.</small></p>");
-  h += "<p><small>Versie " + String(FW_VERSION) + "</small></p>";
+  h += "<p><small>Versie " + String(FW_VERSION) + " &middot; " + esc(updStatus) + "</small></p>";
   web.send(200, "text/html; charset=utf-8", h);
 }
 
