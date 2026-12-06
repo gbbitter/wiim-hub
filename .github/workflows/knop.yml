@@ -42,18 +42,24 @@ jobs:
           cp knop/lv_conf.h ~/Arduino/libraries/lv_conf.h
           arduino-cli lib install ArduinoJson@7.2.0 JPEGDEC
 
-      # Lettertype met accenten (é, ë, ø ...): de ingebouwde Montserrat kent alleen ASCII.
+      # Lettertypes in BitterFM-stijl: Anton (koppen, klok), Barlow Condensed (tekst), FontAwesome (iconen).
       - name: Lettertypes maken
         run: |
-          TTF=~/Arduino/libraries/lvgl/scripts/built_in_font/Montserrat-Medium.ttf
-          R=0x20-0x7E,0xA0-0x17F,0x2013-0x2014,0x2018-0x201E,0x2022,0x2026
-          for s in 22 30; do
-            npx -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 4 --size $s --font "$TTF" -r "$R" \
-              --format lvgl --lv-include lvgl.h --lv-font-name bfm_$s -o knop/BitterKnop/bfm_$s.c
-          done
-          # Grote klokcijfers: alleen cijfers, ':' en '-'.
-          npx -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 4 --size 100 --font "$TTF" -r 0x20,0x2D,0x30-0x3A \
-            --format lvgl --lv-include lvgl.h --lv-font-name bfm_100 -o knop/BitterKnop/bfm_100.c
+          G=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL -o anton.ttf $G/anton/Anton-Regular.ttf
+          curl -fsSL -o bc.ttf $G/barlowcondensed/BarlowCondensed-Bold.ttf
+          FA=~/Arduino/libraries/lvgl/scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff
+          R=0x20-0x7E,0xA0-0xFF,0x152-0x153,0x160-0x161,0x178,0x17D-0x17E,0x2013-0x2014,0x2018-0x201E,0x2022,0x2026,0x2039
+          conv() { npx -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 4 --format lvgl --lv-include lvgl.h \
+            --lv-font-name $1 -o knop/BitterKnop/$1.c --size $2 --font "$3" -r "$4"; }
+          conv ant_140 140 anton.ttf 0x20,0x2D,0x30-0x3A
+          conv ant_48 48 anton.ttf "$R"
+          conv ant_28 28 anton.ttf "$R"
+          conv bc_30 30 bc.ttf "$R"
+          conv bc_22 22 bc.ttf "$R"
+          I=0xf001,0xf073,0xf6c4,0xf185,0xf0c2,0xf73d,0xf740,0xf2dc,0xf0e7,0xf75f,0xf743,0xf04b,0xf04c,0xf051,0xf048,0xf053,0xf1bc
+          conv fa_40 40 "$FA" "$I"
+          conv fa_24 24 "$FA" "$I"
 
       - name: Firmware bouwen
         run: |

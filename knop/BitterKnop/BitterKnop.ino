@@ -21,9 +21,14 @@
 #include <ESPmDNS.h>
 #include "improv.h"
 
-LV_FONT_DECLARE(bfm_30);
-LV_FONT_DECLARE(bfm_22);
-LV_FONT_DECLARE(bfm_100);  // alleen cijfers, : en ° (klok)
+// Huisstijl (BitterFM-logo): Anton voor titels/cijfers, Barlow Condensed voor de rest, FontAwesome-iconen.
+LV_FONT_DECLARE(ant_140);  // alleen cijfers en ':' (klok, volume)
+LV_FONT_DECLARE(ant_48);
+LV_FONT_DECLARE(ant_28);
+LV_FONT_DECLARE(bc_30);
+LV_FONT_DECLARE(bc_22);
+LV_FONT_DECLARE(fa_40);
+LV_FONT_DECLARE(fa_24);
 
 static const char *UPDATE_BASE = "https://radio.gijsbitter.nl/knop/";
 static const char *DEFAULT_WIIM = "192.168.2.172";
@@ -48,6 +53,8 @@ struct Status {
   char title[160] = "";
   char artist[160] = "";
   char art[320] = "";
+  char uri[200] = "";
+  int pos = 0, dur = 0;  // seconden (Spotify)
   uint32_t seq = 0;  // telt op bij elke wijziging
 };
 
@@ -63,6 +70,9 @@ struct Weather {
   int hour[4];           // uur van de komende tijdvakken
   float temp[4];
   int hrain[4];
+  int dcode[5];          // komende dagen (morgen = 0)
+  float dlo[5], dhi[5];
+  int dwday[5];
   uint32_t seq = 0;
 };
 static Weather wx;
@@ -88,6 +98,25 @@ static volatile bool agendaDirty = true;
 static String pendingWiim;              // nieuw WiiM-adres van de instellingenpagina
 static volatile bool wiimDirty = false;
 static WebServer web(80);  // instellingenpagina
+
+// Kiezen: zenders en Spotify-favorieten, gestuurd vanuit de BitterFM-app (Instellingen > Muurknop).
+struct PickItem {
+  char kind = 'r';  // r = radio (url), s = Spotify (uri), m = BitterFM-mix (Spotify-playlist)
+  char name[48] = "";
+  char ref[200] = "";
+};
+static PickItem picks[40];
+static int pickN = 0;
+static PickItem pendingPicks[40];
+static int pendingN = 0;
+static volatile bool picksDirty = true;   // lijst opnieuw tonen
+static String spRefresh, spClient;        // eigen Spotify-koppeling van de knop
+static PickItem playReq;                  // gekozen item (kopie), af te spelen door de netwerktaak
+static volatile bool playWanted = false;
+static String newSpR, newSpC;             // nieuwe Spotify-koppeling van de app
+static volatile bool spDirty = false;
+static String playMsg;                    // foutmelding na afspelen (voor het scherm)
+static volatile uint32_t playMsgSeq = 0;
 
 // Opdrachten van het scherm naar de netwerktaak.
 static volatile int wantVol = -1;           // laatste gewenste volume
@@ -331,8 +360,8 @@ static void fetchWeather() {
   h.setTimeout(6000);
   String url = String("https://api.open-meteo.com/v1/forecast?latitude=") + WEATHER_LAT + "&longitude=" + WEATHER_LON +
                "&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability"
-               "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-               "&timezone=Europe%2FAmsterdam&forecast_days=2";
+               "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"
+               "&timezone=Europe%2FAmsterdam&forecast_days=6";
   if (!h.begin(tls, url)) return;
   if (h.GET() != 200) {
     h.end();
@@ -358,6 +387,21 @@ static void fetchWeather() {
     w.hour[i] = idx % 24;
     w.temp[i] = ht[idx] | 0.0f;
     w.hrain[i] = hr[idx] | 0;
+  }
+  JsonArray dc = doc["daily"]["weather_code"], dmx = doc["daily"]["temperature_2m_max"], dmn = doc["daily"]["temperature_2m_min"];
+  JsonArray dt = doc["daily"]["time"];
+  for (int i = 0; i < 5; i++) {
+    w.dcode[i] = dc[i + 1] | 0;
+    w.dhi[i] = dmx[i + 1] | 0.0f;
+    w.dlo[i] = dmn[i + 1] | 0.0f;
+    String d = dt[i + 1] | "2026-01-01";
+    struct tm tm = {};
+    tm.tm_year = d.substring(0, 4).toInt() - 1900;
+    tm.tm_mon = d.substring(5, 7).toInt() - 1;
+    tm.tm_mday = d.substring(8, 10).toInt();
+    tm.tm_hour = 12;
+    mktime(&tm);
+    w.dwday[i] = tm.tm_wday;
   }
   xSemaphoreTake(lock, portMAX_DELAY);
   w.seq = wx.seq + 1;
@@ -458,6 +502,141 @@ static void radioNow(const String &uri, String &title, String &artist, String &a
   h.end();
 }
 
+/* ------------------------------------------------------------------ kiezen: zenders en Spotify */
+
+static void savePicks() {
+  String b;
+  for (int i = 0; i < pickN; i++) b += String(picks[i].kind) + "\t" + picks[i].name + "\t" + picks[i].ref + "\n";
+  Preferences p;
+  p.begin("knop", false);
+  p.putBytes("picks", b.c_str(), b.length());
+  p.end();
+}
+
+static void loadPicks() {
+  Preferences p;
+  p.begin("knop", true);
+  size_t n = p.getBytesLength("picks");
+  String b;
+  if (n > 0 && n < 12000) {
+    char *buf = (char *)malloc(n + 1);
+    p.getBytes("picks", buf, n);
+    buf[n] = 0;
+    b = buf;
+    free(buf);
+  }
+  spRefresh = p.getString("spr", "");
+  spClient = p.getString("spc", "");
+  p.end();
+  pickN = 0;
+  int at = 0;
+  while (at < (int)b.length() && pickN < 40) {
+    int nl = b.indexOf('\n', at);
+    if (nl < 0) break;
+    String line = b.substring(at, nl);
+    at = nl + 1;
+    int t1 = line.indexOf('\t'), t2 = line.indexOf('\t', t1 + 1);
+    if (t1 != 1 || t2 < 0) continue;
+    PickItem &it = picks[pickN++];
+    it.kind = line[0];
+    strlcpy(it.name, line.substring(2, t2).c_str(), sizeof(it.name));
+    strlcpy(it.ref, line.substring(t2 + 1).c_str(), sizeof(it.ref));
+  }
+}
+
+static String spAccess;
+static uint32_t spExpires = 0;
+static String spDevice;
+
+static void setPlayMsg(const String &m) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  playMsg = m;
+  playMsgSeq++;
+  xSemaphoreGive(lock);
+}
+
+/** Geldige Spotify-toegang (ververst zo nodig; Spotify geeft dan ook een nieuwe verversingssleutel). */
+static bool spToken() {
+  if (spRefresh.isEmpty() || spClient.isEmpty()) return false;
+  if (spAccess.length() && millis() < spExpires) return true;
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.setTimeout(8000);
+  if (!h.begin(tls, "https://accounts.spotify.com/api/token")) return false;
+  h.addHeader("Content-Type", "application/x-www-form-urlencoded");
+  int code = h.POST("grant_type=refresh_token&refresh_token=" + urlencode(spRefresh) + "&client_id=" + urlencode(spClient));
+  String body = h.getString();
+  h.end();
+  if (code != 200) return false;
+  JsonDocument d;
+  if (deserializeJson(d, body)) return false;
+  spAccess = d["access_token"] | "";
+  spExpires = millis() + ((int)(d["expires_in"] | 3600) - 120) * 1000UL;
+  String nr = d["refresh_token"] | "";
+  if (nr.length() && nr != spRefresh) {
+    spRefresh = nr;
+    Preferences p;
+    p.begin("knop", false);
+    p.putString("spr", spRefresh);
+    p.end();
+  }
+  return spAccess.length() > 0;
+}
+
+static int spCall(const char *method, const String &path, const String &body, String *out = nullptr) {
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.setTimeout(8000);
+  if (!h.begin(tls, "https://api.spotify.com/v1" + path)) return -1;
+  h.addHeader("Authorization", "Bearer " + spAccess);
+  h.addHeader("Content-Type", "application/json");
+  int code = h.sendRequest(method, body);
+  if (out) *out = h.getString();
+  h.end();
+  return code;
+}
+
+/** De WiiM in de lijst Spotify Connect-apparaten. */
+static bool spFindWiim() {
+  String r;
+  if (spCall("GET", "/me/player/devices", "", &r) != 200) return false;
+  JsonDocument d;
+  if (deserializeJson(d, r)) return false;
+  for (JsonObject o : d["devices"].as<JsonArray>()) {
+    String n = o["name"] | "";
+    n.toLowerCase();
+    if (n.indexOf("wiim") >= 0) {
+      spDevice = o["id"] | "";
+      return true;
+    }
+  }
+  return false;
+}
+
+static void playItem(const PickItem &it) {
+  if (it.kind == 'r') {
+    String u = it.ref;
+    u.replace("&", "%26");
+    u.replace("#", "%23");
+    u.replace(" ", "%20");
+    String l = u;
+    l.toLowerCase();
+    bool list = l.indexOf(".m3u") >= 0 && l.indexOf(".m3u8") < 0 || l.indexOf(".pls") >= 0;
+    wiimCmd(list ? "setPlayerCmd:m3u:play:" + u : "setPlayerCmd:play:" + u);
+    return;
+  }
+  if (!spToken()) return setPlayMsg("Spotify niet gekoppeld");
+  if (spDevice.isEmpty() && !spFindWiim()) return setPlayMsg("Spotify ziet de WiiM niet");
+  String ref = it.ref;
+  String body = ref.startsWith("spotify:track:") || ref.startsWith("spotify:episode:") ? "{\"uris\":[\"" + ref + "\"]}"
+                                                                                       : "{\"context_uri\":\"" + ref + "\"}";
+  int code = spCall("PUT", "/me/player/play?device_id=" + spDevice, body);
+  if (code == 404 && spFindWiim()) code = spCall("PUT", "/me/player/play?device_id=" + spDevice, body);
+  if (code >= 300) setPlayMsg("Spotify: fout " + String(code));
+}
+
 /* ------------------------------------------------------------------ netwerktaak (core 0) */
 
 static void netTask(void *) {
@@ -488,6 +667,29 @@ static void netTask(void *) {
     if (v >= 0 && v != sentVol) {
       wiimCmd("setPlayerCmd:vol:" + String(v));
       sentVol = v;
+    }
+
+    // 1b. Gekozen zender of playlist afspelen.
+    if (spDirty) {
+      xSemaphoreTake(lock, portMAX_DELAY);
+      spRefresh = newSpR;
+      spClient = newSpC;
+      spDirty = false;
+      xSemaphoreGive(lock);
+      spAccess = "";
+      spDevice = "";
+      Preferences p;
+      p.begin("knop", false);
+      p.putString("spr", spRefresh);
+      p.putString("spc", spClient);
+      p.end();
+    }
+    if (playWanted) {
+      xSemaphoreTake(lock, portMAX_DELAY);
+      PickItem it = playReq;
+      playWanted = false;
+      xSemaphoreGive(lock);
+      playItem(it);
     }
 
     // 2. Overige opdrachten.
@@ -529,6 +731,7 @@ static void netTask(void *) {
         String title = clean(unhex(doc["Title"] | ""));
         String artist = clean(unhex(doc["Artist"] | ""));
         String art;
+        int pos = String(doc["curpos"] | "0").toInt() / 1000, dur = String(doc["totlen"] | "0").toInt() / 1000;
 
         // Rijkere gegevens (hoes) alleen buiten radio; bij radio meldt de WiiM niets extra's.
         bool radio = isRadio(mode.c_str());
@@ -576,13 +779,16 @@ static void netTask(void *) {
         bool volFresh = millis() - volTouchedAt > 2500;
         if (!st.online || !st.wifi || strcmp(st.state, state.c_str()) || strcmp(st.mode, mode.c_str()) ||
             strcmp(st.title, title.c_str()) || strcmp(st.artist, artist.c_str()) || strcmp(st.art, art.c_str()) ||
-            (volFresh && st.vol != vol)) {
+            (volFresh && st.vol != vol) || st.pos / 5 != pos / 5 || st.dur != dur) {
+          st.pos = pos;
+          st.dur = dur;
           st.wifi = st.online = st.everOnline = true;
           strlcpy(st.state, state.c_str(), sizeof(st.state));
           strlcpy(st.mode, mode.c_str(), sizeof(st.mode));
           strlcpy(st.title, title.c_str(), sizeof(st.title));
           strlcpy(st.artist, artist.c_str(), sizeof(st.artist));
           strlcpy(st.art, art.c_str(), sizeof(st.art));
+          strlcpy(st.uri, uri.c_str(), sizeof(st.uri));
           if (volFresh) st.vol = vol;
           st.seq++;
         }
@@ -707,24 +913,46 @@ static void webSave() {
 }
 
 /* ------------------------------------------------------------------ scherm (LVGL, core 1) */
+// Schermen: startscherm, muziek (wat er speelt), kiezen, weer (vandaag / komende dagen), agenda.
+// Alle invoer gaat via het scherm zelf (tikken met positie, vegen) en de draaiknop, zodat niets elkaar in de weg zit.
+// Posities zijn gekozen binnen de cirkel (koorde op hoogte y): niets valt buiten beeld of over elkaar.
 
-static lv_obj_t *artImg, *shade, *titleL, *artistL, *iconL, *msgL, *volArc, *volBox, *volL;
-static lv_obj_t *clockBox, *timeL, *dateL, *nowL, *dayL, *noteL, *hourL[4];
-static bool clockMode = false;  // klok of agenda in beeld (geen nummer)
-static int curView = 0;         // 0 = wat er speelt, 1 = klok/weer, 2 = agenda
-static int manualView = -1;     // gekozen met omhoog/omlaag vegen; -1 = automatisch
-static bool idleNow = true;     // er speelt niets (dan is er geen nummer om te tonen)
-static lv_obj_t *agendaBox, *agHead, *agMsg, *agTime[7], *agTitle[7], *agDot[7][4];
-static Agenda agView;
-static uint32_t agSeen = 0;
-static uint32_t lastPlayingAt = 0, wxSeen = 0;
+enum View { V_HOME, V_MUSIC, V_PICK, V_WEATHER, V_AGENDA };
+static View cur = V_HOME;
+static int homeSel = 0;      // 0 muziek, 1 agenda, 2 weer
+static int pickSel = 0;
+static int agOffset = 0;
+static int wxPage = 0;       // 0 vandaag, 1 komende dagen
+
+static lv_obj_t *pHome, *pMusic, *pPick, *pWeather, *pAgenda;
+static lv_obj_t *backL;
+// startscherm
+static lv_obj_t *hTime, *hTile[3], *hTileIcon[3], *hTileText[3], *hSubA, *hSubB;
+// muziek
+static lv_obj_t *artImg, *shade, *chipL, *titleL, *artistL, *progBg, *progFg, *mLogo;
+// overlays
+static lv_obj_t *volBg, *volArc, *volL, *volCap, *iconBg, *iconL, *msgBox, *msgH, *msgS;
+// kiezen
+static lv_obj_t *pkBar, *pkRow[4], *pkCat, *pkSel, *pkEmpty;
+// weer
+static lv_obj_t *wToday, *wDays, *dateL, *timeL, *wIcon, *wTemp, *wDesc, *hBar[4], *hTemp[4], *hHour[4], *pillBg, *pillL;
+static lv_obj_t *dHead, *dDay[5], *dIcon[5], *dDesc[5], *dLo[5], *dHi[5];
+// agenda
+static lv_obj_t *aHead, *aTime[6], *aTitle[6], *aDot[6][4], *aMsg;
+
+static Status view;
 static Weather wxView;
-static uint32_t lastInput = 0, volShownAt = 0, iconShownAt = 0, gestureAt = 0;
+static Agenda agView;
+static uint32_t seenSeq = 0, wxSeen = 0, agSeen = 0, msgSeen = 0;
+static uint32_t lastInput = 0, volShownAt = 0, iconShownAt = 0, gestureAt = 0, toastAt = 0, lastPlayingAt = 0;
 static bool screenOn = true, offByUser = false;
 static uint32_t offAt = 0;
-static uint32_t seenSeq = 0;
-static Status view;
 static int localVol = -1;
+static String toast;
+
+static const uint32_t C_BG = 0x0b0b09, C_DIM = 0x9a9d90, C_GREY = 0x6f7266, C_TILE = 0x1a1c15, C_LINE = 0x24261d;
+
+/* ---------- hulpjes ---------- */
 
 static void touchRead(lv_indev_t *, lv_indev_data_t *d) {
   uint16_t x, y;
@@ -749,213 +977,99 @@ static void setHidden(lv_obj_t *o, bool h) {
   else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void showIcon(const char *sym) {
-  lv_label_set_text(iconL, sym);
-  lv_obj_remove_flag(iconL, LV_OBJ_FLAG_HIDDEN);
-  iconShownAt = millis();
-}
-
-/** Eerste aanraking bij een donker scherm maakt het alleen wakker. */
-static bool wake() {
-  lastInput = millis();
-  offByUser = false;
-  if (screenOn) {
-    boardBacklight(BRIGHT);
-    return false;
+/** Hoofdletters, ook voor é/ë/ø enz. (UTF-8 C3-reeks). */
+static String upper(const char *s) {
+  String o;
+  for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+    if (*p >= 'a' && *p <= 'z') o += (char)(*p - 32);
+    else if (*p == 0xC3 && p[1] >= 0xA0 && p[1] <= 0xBE && p[1] != 0xB7) {
+      o += (char)0xC3;
+      o += (char)(p[1] - 0x20);
+      p++;
+    } else o += (char)*p;
   }
-  screenOn = true;
-  boardBacklight(BRIGHT);
-  return true;
+  return o;
 }
 
-static void togglePlay() {
-  bool playing = !strcmp(view.state, "play") || !strcmp(view.state, "load");
-  queueCmd(playing ? "setPlayerCmd:pause" : "setPlayerCmd:resume");
-  showIcon(playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
-  strlcpy(view.state, playing ? "pause" : "play", sizeof(view.state));
+static lv_obj_t *panel(lv_obj_t *parent) {
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_size(o, 480, 480);
+  lv_obj_center(o);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  return o;
 }
 
-static void onGesture(lv_event_t *) {
-  if (wake()) return;
-  lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
-  gestureAt = millis();
-  if (dir == LV_DIR_LEFT) {
-    queueCmd("setPlayerCmd:next");
-    showIcon(LV_SYMBOL_NEXT);
-  } else if (dir == LV_DIR_RIGHT) {
-    queueCmd("setPlayerCmd:prev");
-    showIcon(LV_SYMBOL_PREV);
-  } else if (dir == LV_DIR_TOP || dir == LV_DIR_BOTTOM) {
-    // Rondje: wat er speelt -> klok/weer -> agenda (omhoog), andersom (omlaag).
-    int step = dir == LV_DIR_TOP ? 1 : 2;
-    int v = (curView + step) % 3;
-    if (v == 0 && idleNow) v = (v + step) % 3;
-    manualView = v;
-  }
-}
-
-static void onClick(lv_event_t *) {
-  if (millis() - gestureAt < 400) return;
-  if (wake()) return;
-  togglePlay();
-}
-
-static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int y, int w) {
+/** Tekstlabel, midden op (x, y) t.o.v. het schermmidden. mode: lange tekst schuift of wordt afgekapt. */
+static lv_obj_t *text(lv_obj_t *parent, const lv_font_t *f, uint32_t color, int w, int x, int y,
+                      lv_text_align_t align = LV_TEXT_ALIGN_CENTER, lv_label_long_mode_t mode = LV_LABEL_LONG_DOT) {
   lv_obj_t *l = lv_label_create(parent);
   lv_obj_set_width(l, w);
-  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_font(l, f, 0);
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
-  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_SCROLL_CIRCULAR);
-  lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, y);
+  lv_obj_set_style_text_align(l, align, 0);
+  lv_label_set_long_mode(l, mode);
+  lv_obj_align(l, LV_ALIGN_CENTER, x, y);
   lv_label_set_text(l, "");
+  lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
   return l;
 }
 
-static void buildUi() {
-  lv_obj_t *scr = lv_screen_active();
-  lv_obj_set_style_bg_color(scr, lv_color_hex(0x101010), 0);
-  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_event_cb(scr, onGesture, LV_EVENT_GESTURE, nullptr);
-  lv_obj_add_event_cb(scr, onClick, LV_EVENT_CLICKED, nullptr);
-
-  artImg = lv_image_create(scr);
-  lv_obj_center(artImg);
-  lv_obj_add_flag(artImg, LV_OBJ_FLAG_HIDDEN);
-
-  // Donkere overgang onderin, zodat de tekst leesbaar is op elke hoes.
-  shade = lv_obj_create(scr);
-  lv_obj_remove_style_all(shade);
-  lv_obj_set_size(shade, 480, 220);
-  lv_obj_align(shade, LV_ALIGN_BOTTOM_MID, 0, 0);
-  lv_obj_set_style_bg_opa(shade, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(shade, lv_color_hex(0x000000), 0);
-  lv_obj_set_style_bg_grad_color(shade, lv_color_hex(0x000000), 0);
-  lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
-  lv_obj_set_style_bg_main_opa(shade, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_bg_grad_opa(shade, LV_OPA_80, 0);
-  lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
-
-  titleL = label(scr, &bfm_30, 0xffffff, -92, 340);
-  artistL = label(scr, &bfm_22, LIME, -58, 300);
-
-  msgL = lv_label_create(scr);
-  lv_obj_set_width(msgL, 340);
-  lv_obj_set_style_text_font(msgL, &bfm_22, 0);
-  lv_obj_set_style_text_color(msgL, lv_color_hex(0xdddddd), 0);
-  lv_obj_set_style_text_align(msgL, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(msgL, LV_LABEL_LONG_WRAP);
-  lv_obj_align(msgL, LV_ALIGN_CENTER, 0, -40);
-  lv_label_set_text(msgL, "BitterFM");
-
-  // Klok met weer (als er niets speelt).
-  clockBox = lv_obj_create(scr);
-  lv_obj_remove_style_all(clockBox);
-  lv_obj_set_size(clockBox, 480, 480);
-  lv_obj_center(clockBox);
-  lv_obj_remove_flag(clockBox, LV_OBJ_FLAG_CLICKABLE);
-  auto cl = [](const lv_font_t *f, uint32_t c, int y) {
-    lv_obj_t *l = lv_label_create(clockBox);
-    lv_obj_set_style_text_font(l, f, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(c), 0);
-    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
-    lv_label_set_text(l, "");
-    return l;
-  };
-  dateL = cl(&bfm_22, 0xa3a796, -138);
-  timeL = cl(&bfm_100, 0xffffff, -68);
-  nowL = cl(&bfm_30, 0xffffff, 14);
-  dayL = cl(&bfm_22, LIME, 54);
-  for (int i = 0; i < 4; i++) {
-    hourL[i] = cl(&bfm_22, 0xdddddd, 0);
-    lv_obj_align(hourL[i], LV_ALIGN_CENTER, (i - 1.5) * 82, 118);
-  }
-  noteL = cl(&bfm_22, 0x8a8e7e, 182);
-  lv_obj_add_flag(clockBox, LV_OBJ_FLAG_HIDDEN);
-
-  // Agenda: vandaag (en morgen als er plek is).
-  agendaBox = lv_obj_create(scr);
-  lv_obj_remove_style_all(agendaBox);
-  lv_obj_set_size(agendaBox, 480, 480);
-  lv_obj_center(agendaBox);
-  lv_obj_remove_flag(agendaBox, LV_OBJ_FLAG_CLICKABLE);
-  auto al = [](const lv_font_t *f, uint32_t c, int w, lv_text_align_t a, int x, int y) {
-    lv_obj_t *l = lv_label_create(agendaBox);
-    lv_obj_set_width(l, w);
-    lv_obj_set_style_text_font(l, f, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(c), 0);
-    lv_obj_set_style_text_align(l, a, 0);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-    lv_obj_align(l, LV_ALIGN_CENTER, x, y);
-    lv_label_set_text(l, "");
-    return l;
-  };
-  agHead = al(&bfm_30, LIME, 300, LV_TEXT_ALIGN_CENTER, 0, -166);
-  agMsg = al(&bfm_22, 0xdddddd, 320, LV_TEXT_ALIGN_CENTER, 0, 0);
-  lv_label_set_long_mode(agMsg, LV_LABEL_LONG_WRAP);
-  for (int i = 0; i < 7; i++) {
-    int y = -112 + i * 38;
-    agTime[i] = al(&bfm_22, 0xa3a796, 64, LV_TEXT_ALIGN_RIGHT, -122, y);
-    agTitle[i] = al(&bfm_22, 0xffffff, 220, LV_TEXT_ALIGN_LEFT, 54, y);
-    for (int k = 0; k < 4; k++) {
-      lv_obj_t *d = lv_obj_create(agendaBox);
-      lv_obj_remove_style_all(d);
-      lv_obj_set_size(d, 8, 8);
-      lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
-      lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-      lv_obj_align(d, LV_ALIGN_CENTER, -76 + (k % 2) * 11, y - 5 + (k / 2) * 11);
-      lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
-      agDot[i][k] = d;
-    }
-  }
-  lv_obj_add_flag(agendaBox, LV_OBJ_FLAG_HIDDEN);
-
-  iconL = lv_label_create(scr);
-  lv_obj_set_style_text_font(iconL, &lv_font_montserrat_48, 0);
-  lv_obj_set_style_text_color(iconL, lv_color_hex(0xffffff), 0);
-  lv_obj_set_style_bg_color(iconL, lv_color_hex(0x000000), 0);
-  lv_obj_set_style_bg_opa(iconL, LV_OPA_60, 0);
-  lv_obj_set_style_pad_all(iconL, 28, 0);
-  lv_obj_set_style_radius(iconL, LV_RADIUS_CIRCLE, 0);
-  lv_obj_center(iconL);
-  lv_obj_add_flag(iconL, LV_OBJ_FLAG_HIDDEN);
-
-  volArc = lv_arc_create(scr);
-  lv_obj_set_size(volArc, 470, 470);
-  lv_obj_center(volArc);
-  lv_arc_set_rotation(volArc, 135);
-  lv_arc_set_bg_angles(volArc, 0, 270);
-  lv_arc_set_range(volArc, 0, 100);
-  lv_obj_remove_style(volArc, nullptr, LV_PART_KNOB);
-  lv_obj_remove_flag(volArc, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_arc_width(volArc, 14, LV_PART_MAIN);
-  lv_obj_set_style_arc_width(volArc, 14, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(volArc, lv_color_hex(0x333333), LV_PART_MAIN);
-  lv_obj_set_style_arc_color(volArc, lv_color_hex(LIME), LV_PART_INDICATOR);
-  lv_obj_add_flag(volArc, LV_OBJ_FLAG_HIDDEN);
-
-  volBox = lv_obj_create(scr);
-  lv_obj_remove_style_all(volBox);
-  lv_obj_set_size(volBox, 170, 170);
-  lv_obj_center(volBox);
-  lv_obj_set_style_radius(volBox, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(volBox, lv_color_hex(0x000000), 0);
-  lv_obj_set_style_bg_opa(volBox, LV_OPA_70, 0);
-  lv_obj_remove_flag(volBox, LV_OBJ_FLAG_CLICKABLE);
-  volL = lv_label_create(volBox);
-  lv_obj_set_style_text_font(volL, &lv_font_montserrat_48, 0);
-  lv_obj_set_style_text_color(volL, lv_color_hex(0xffffff), 0);
-  lv_obj_center(volL);
-  lv_obj_add_flag(volBox, LV_OBJ_FLAG_HIDDEN);
+static lv_obj_t *box(lv_obj_t *parent, int w, int h, uint32_t color, int radius) {
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_size(o, w, h);
+  lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(o, radius, 0);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  return o;
 }
 
-static void showVolume(int v) {
-  lv_arc_set_value(volArc, v);
-  lv_label_set_text_fmt(volL, "%d", v);
-  lv_obj_remove_flag(volArc, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_remove_flag(volBox, LV_OBJ_FLAG_HIDDEN);
-  volShownAt = millis();
+/** Het BitterFM-logo: BITTER in limoen en FM in een limoen blokje. */
+static lv_obj_t *logo(lv_obj_t *parent, int y) {
+  lv_obj_t *row = lv_obj_create(parent);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, 6, 0);
+  lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t *a = lv_label_create(row);
+  lv_obj_set_style_text_font(a, &ant_28, 0);
+  lv_obj_set_style_text_color(a, lv_color_hex(LIME), 0);
+  lv_label_set_text(a, "BITTER");
+  lv_obj_t *b = lv_label_create(row);
+  lv_obj_set_style_text_font(b, &ant_28, 0);
+  lv_obj_set_style_text_color(b, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_color(b, lv_color_hex(LIME), 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+  lv_obj_set_style_pad_hor(b, 6, 0);
+  lv_label_set_text(b, "FM");
+  lv_obj_align(row, LV_ALIGN_TOP_MID, 0, y);
+  return row;
+}
+
+static bool isPlaying() { return view.online && (!strcmp(view.state, "play") || !strcmp(view.state, "load")); }
+static bool isIdle() {
+  return !view.online || !strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0");
+}
+
+static const char *FA_MUSIC = "\xEF\x80\x81", *FA_CAL = "\xEF\x81\xB3", *FA_PLAY = "\xEF\x81\x8B", *FA_PAUSE = "\xEF\x81\x8C",
+                  *FA_NEXT = "\xEF\x81\x91", *FA_PREV = "\xEF\x81\x88";
+
+/** FontAwesome-teken + Nederlandse omschrijving bij een Open-Meteo-weercode. */
+static const char *wxIcon(int c) {
+  if (c == 0) return "\xEF\x86\x85";                       // sun f185
+  if (c <= 2) return "\xEF\x9B\x84";                       // cloud-sun f6c4
+  if (c == 3) return "\xEF\x83\x82";                       // cloud f0c2
+  if (c == 45 || c == 48) return "\xEF\x9D\x9F";           // smog f75f
+  if ((c >= 71 && c <= 77) || c == 85 || c == 86) return "\xEF\x8B\x9C";  // snowflake f2dc
+  if (c >= 95) return "\xEF\x83\xA7";                      // bolt f0e7
+  if (c == 65 || c == 82) return "\xEF\x9D\x80";           // cloud-showers-heavy f740
+  return "\xEF\x9C\xBD";                                    // cloud-rain f73d
 }
 
 static const char *weatherText(int c) {
@@ -977,25 +1091,6 @@ static const char *weatherText(int c) {
   return "";
 }
 
-static void updateClock() {
-  static const char *DAYS[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
-  static const char *MONTHS[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
-                                 "augustus", "september", "oktober", "november", "december"};
-  time_t t = time(nullptr);
-  struct tm tm;
-  localtime_r(&t, &tm);
-  bool known = tm.tm_year > 120;
-  lv_label_set_text_fmt(timeL, known ? "%02d:%02d" : "--:--", tm.tm_hour, tm.tm_min);
-  if (known) lv_label_set_text_fmt(dateL, "%s %d %s", DAYS[tm.tm_wday], tm.tm_mday, MONTHS[tm.tm_mon]);
-  if (wxView.ok) {
-    const char *txt = weatherText(wxView.code);
-    lv_label_set_text_fmt(nowL, "%d°%s%s", (int)lroundf(wxView.now), *txt ? "  " : "", txt);
-    lv_label_set_text_fmt(dayL, "Vandaag %d° tot %d° · %d%% regen", (int)lroundf(wxView.lo), (int)lroundf(wxView.hi), wxView.rain);
-    for (int i = 0; i < 4; i++)
-      lv_label_set_text_fmt(hourL[i], "%02d:00\n%d°", wxView.hour[i], (int)lroundf(wxView.temp[i]));
-  }
-}
-
 static String hhmm(int offsetMin) {
   time_t t = time(nullptr) + offsetMin * 60;
   struct tm tm;
@@ -1003,6 +1098,346 @@ static String hhmm(int offsetMin) {
   char b[6];
   snprintf(b, sizeof(b), "%02d:%02d", tm.tm_hour, tm.tm_min);
   return b;
+}
+
+static bool timeKnown() {
+  time_t t = time(nullptr);
+  struct tm tm;
+  localtime_r(&t, &tm);
+  return tm.tm_year > 120;
+}
+
+/* ---------- opbouw ---------- */
+
+static void buildHome(lv_obj_t *scr) {
+  pHome = panel(scr);
+  logo(pHome, 44);
+  hTime = text(pHome, &bc_22, C_DIM, 260, 0, -118);
+  static const char *names[3] = {"MUZIEK", "AGENDA", "WEER"};
+  const char *icons[3] = {FA_MUSIC, FA_CAL, "\xEF\x9B\x84"};
+  for (int i = 0; i < 3; i++) {
+    hTile[i] = box(pHome, 124, 124, C_TILE, LV_RADIUS_CIRCLE);
+    lv_obj_align(hTile[i], LV_ALIGN_CENTER, (i - 1) * 140, 0);
+    hTileIcon[i] = text(hTile[i], &fa_40, 0xffffff, 110, 0, -16);
+    lv_label_set_text(hTileIcon[i], icons[i]);
+    hTileText[i] = text(hTile[i], &ant_28, 0xffffff, 110, 0, 30);
+    lv_label_set_text(hTileText[i], names[i]);
+  }
+  hSubA = text(pHome, &bc_22, C_DIM, 300, 0, 112);
+  hSubB = text(pHome, &bc_30, 0xffffff, 320, 0, 146, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
+}
+
+static void buildMusic(lv_obj_t *scr) {
+  pMusic = panel(scr);
+  artImg = lv_image_create(pMusic);
+  lv_obj_center(artImg);
+  lv_obj_remove_flag(artImg, LV_OBJ_FLAG_CLICKABLE);
+  // Donkere overgang onder en boven: tekst blijft leesbaar op elke hoes.
+  shade = lv_obj_create(pMusic);
+  lv_obj_remove_style_all(shade);
+  lv_obj_set_size(shade, 480, 300);
+  lv_obj_align(shade, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_bg_opa(shade, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(shade, lv_color_hex(0), 0);
+  lv_obj_set_style_bg_grad_color(shade, lv_color_hex(0), 0);
+  lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
+  lv_obj_set_style_bg_main_opa(shade, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_bg_grad_opa(shade, 235, 0);
+  lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t *top = lv_obj_create(pMusic);
+  lv_obj_remove_style_all(top);
+  lv_obj_set_size(top, 480, 150);
+  lv_obj_align(top, LV_ALIGN_TOP_MID, 0, 0);
+  lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(top, lv_color_hex(0), 0);
+  lv_obj_set_style_bg_grad_color(top, lv_color_hex(0), 0);
+  lv_obj_set_style_bg_grad_dir(top, LV_GRAD_DIR_VER, 0);
+  lv_obj_set_style_bg_main_opa(top, 150, 0);
+  lv_obj_set_style_bg_grad_opa(top, LV_OPA_TRANSP, 0);
+  lv_obj_remove_flag(top, LV_OBJ_FLAG_CLICKABLE);
+
+  mLogo = logo(pMusic, 50);
+  chipL = text(pMusic, &bc_22, 0xffffff, LV_SIZE_CONTENT, 0, -138);
+  lv_obj_set_style_bg_color(chipL, lv_color_hex(0), 0);
+  lv_obj_set_style_bg_opa(chipL, 150, 0);
+  lv_obj_set_style_pad_hor(chipL, 12, 0);
+  lv_obj_set_style_pad_ver(chipL, 3, 0);
+  lv_obj_set_style_radius(chipL, 99, 0);
+  lv_obj_set_style_max_width(chipL, 260, 0);
+  titleL = text(pMusic, &ant_48, 0xffffff, 370, 0, 92, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  artistL = text(pMusic, &bc_30, LIME, 320, 0, 146, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  progBg = box(pMusic, 140, 5, 0x555555, 3);
+  lv_obj_align(progBg, LV_ALIGN_CENTER, 0, 190);
+  progFg = box(progBg, 0, 5, LIME, 3);
+  lv_obj_align(progFg, LV_ALIGN_LEFT_MID, 0, 0);
+}
+
+static void buildPick(lv_obj_t *scr) {
+  pPick = panel(scr);
+  pkBar = lv_obj_create(pPick);
+  lv_obj_remove_style_all(pkBar);
+  lv_obj_set_size(pkBar, 390, 100);
+  lv_obj_align(pkBar, LV_ALIGN_CENTER, 0, 4);
+  lv_obj_set_style_border_color(pkBar, lv_color_hex(LIME), 0);
+  lv_obj_set_style_border_width(pkBar, 2, 0);
+  lv_obj_set_style_border_side(pkBar, (lv_border_side_t)(LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM), 0);
+  lv_obj_remove_flag(pkBar, LV_OBJ_FLAG_CLICKABLE);
+  const int ys[4] = {-150, -84, 92, 158};
+  for (int i = 0; i < 4; i++) pkRow[i] = text(pPick, &bc_30, C_GREY, 320, 0, ys[i]);
+  pkCat = text(pPick, &bc_22, LIME, 300, 0, -24);
+  pkSel = text(pPick, &ant_48, 0xffffff, 360, 0, 18, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  pkEmpty = text(pPick, &bc_30, 0xdddddd, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
+}
+
+static void buildWeather(lv_obj_t *scr) {
+  pWeather = panel(scr);
+  wToday = panel(pWeather);
+  dateL = text(wToday, &bc_22, LIME, 300, 0, -170);
+  timeL = text(wToday, &ant_140, 0xffffff, 400, 0, -82);
+  wIcon = text(wToday, &fa_40, 0xffffff, 60, -128, 22);
+  wTemp = text(wToday, &ant_48, 0xffffff, 90, -52, 22, LV_TEXT_ALIGN_RIGHT);
+  wDesc = text(wToday, &bc_22, 0xffffff, 175, 88, 22, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_WRAP);
+  for (int i = 0; i < 4; i++) {
+    int x = (i * 2 - 3) * 49;
+    hBar[i] = box(wToday, 14, 4, LIME, 7);
+    lv_obj_align(hBar[i], LV_ALIGN_BOTTOM_MID, x, -(240 - 84));  // onderkant op y = 84 onder het midden
+    hTemp[i] = text(wToday, &ant_28, 0xffffff, 80, x, 104);
+    hHour[i] = text(wToday, &bc_22, C_DIM, 80, x, 138);
+  }
+  pillBg = box(wToday, 10, 34, LIME, 17);
+  lv_obj_align(pillBg, LV_ALIGN_CENTER, 0, 178);
+  pillL = text(pillBg, &bc_22, C_BG, LV_SIZE_CONTENT, 0, 0);
+  lv_obj_set_style_max_width(pillL, 230, 0);
+
+  wDays = panel(pWeather);
+  dHead = text(wDays, &ant_48, LIME, 320, 0, -150);
+  lv_label_set_text(dHead, "KOMENDE DAGEN");
+  for (int i = 0; i < 5; i++) {
+    int y = -86 + i * 50;
+    dDay[i] = text(wDays, &ant_28, 0xffffff, 60, -150, y, LV_TEXT_ALIGN_LEFT);
+    dIcon[i] = text(wDays, &fa_24, 0xffffff, 40, -92, y);
+    dDesc[i] = text(wDays, &bc_22, C_DIM, 130, 0, y, LV_TEXT_ALIGN_LEFT);
+    dLo[i] = text(wDays, &ant_28, LIME, 50, 110, y, LV_TEXT_ALIGN_RIGHT);
+    dHi[i] = text(wDays, &ant_28, 0xffffff, 50, 160, y, LV_TEXT_ALIGN_RIGHT);
+  }
+}
+
+static void buildAgenda(lv_obj_t *scr) {
+  pAgenda = panel(scr);
+  aHead = text(pAgenda, &ant_48, LIME, 300, 0, -152);
+  for (int i = 0; i < 6; i++) {
+    int y = -90 + i * 44;
+    aTime[i] = text(pAgenda, &ant_28, 0xffffff, 70, -150, y, LV_TEXT_ALIGN_RIGHT);
+    for (int k = 0; k < 4; k++) {
+      aDot[i][k] = box(pAgenda, 8, 8, 0xffffff, LV_RADIUS_CIRCLE);
+      lv_obj_align(aDot[i][k], LV_ALIGN_CENTER, -100 + k * 11, y);
+    }
+    aTitle[i] = text(pAgenda, &bc_30, 0xffffff, 225, 56, y, LV_TEXT_ALIGN_LEFT);
+  }
+  aMsg = text(pAgenda, &bc_30, 0xdddddd, 330, 0, 10, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
+}
+
+static void buildOverlays(lv_obj_t *scr) {
+  // Volume: zwart vlak, dikke limoen boog, groot getal.
+  volBg = box(scr, 480, 480, C_BG, LV_RADIUS_CIRCLE);
+  lv_obj_center(volBg);
+  volArc = lv_arc_create(volBg);
+  lv_obj_set_size(volArc, 456, 456);
+  lv_obj_center(volArc);
+  lv_arc_set_rotation(volArc, 135);
+  lv_arc_set_bg_angles(volArc, 0, 270);
+  lv_arc_set_range(volArc, 0, 100);
+  lv_obj_remove_style(volArc, nullptr, LV_PART_KNOB);
+  lv_obj_remove_flag(volArc, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_arc_width(volArc, 22, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(volArc, 22, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(volArc, lv_color_hex(0x26281f), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(volArc, lv_color_hex(LIME), LV_PART_INDICATOR);
+  volL = text(volBg, &ant_140, 0xffffff, 300, 0, -14);
+  volCap = text(volBg, &bc_22, LIME, 200, 0, 76);
+  lv_label_set_text(volCap, "VOLUME");
+  lv_obj_add_flag(volBg, LV_OBJ_FLAG_HIDDEN);
+
+  // Pauze/spelen/volgende: limoen rondje.
+  iconBg = box(scr, 150, 150, LIME, LV_RADIUS_CIRCLE);
+  lv_obj_center(iconBg);
+  iconL = text(iconBg, &fa_40, C_BG, 100, 4, 0);
+  lv_obj_add_flag(iconBg, LV_OBJ_FLAG_HIDDEN);
+
+  // Meldingen (verbinden, bijwerken, korte fout).
+  msgBox = box(scr, 480, 480, C_BG, LV_RADIUS_CIRCLE);
+  lv_obj_center(msgBox);
+  for (int i = 0; i < 3; i++) {
+    lv_obj_t *d = box(msgBox, 12, 12, LIME, LV_RADIUS_CIRCLE);
+    lv_obj_align(d, LV_ALIGN_CENTER, (i - 1) * 22, -62);
+    lv_obj_set_style_bg_opa(d, i == 0 ? LV_OPA_COVER : i == 1 ? 150 : 70, 0);
+  }
+  msgH = text(msgBox, &ant_48, 0xffffff, 360, 0, -6, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
+  msgS = text(msgBox, &bc_22, LIME, 330, 0, 52, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
+  lv_obj_add_flag(msgBox, LV_OBJ_FLAG_HIDDEN);
+
+  // Terug naar het startscherm (tikken bovenin of omlaag vegen).
+  backL = text(scr, &bc_22, C_DIM, 160, 0, -214);
+  lv_label_set_text(backL, "\xE2\x80\xB9 TERUG");
+}
+
+static void onGesture(lv_event_t *);
+static void onClick(lv_event_t *);
+
+static void buildUi() {
+  lv_obj_t *scr = lv_screen_active();
+  lv_obj_set_style_bg_color(scr, lv_color_hex(C_BG), 0);
+  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(scr, onGesture, LV_EVENT_GESTURE, nullptr);
+  lv_obj_add_event_cb(scr, onClick, LV_EVENT_CLICKED, nullptr);
+  buildHome(scr);
+  buildMusic(scr);
+  buildPick(scr);
+  buildWeather(scr);
+  buildAgenda(scr);
+  buildOverlays(scr);
+}
+
+/* ---------- vullen ---------- */
+
+/** Alleen echt nieuwe tekst zetten: anders begint lopende tekst steeds opnieuw. */
+static void setText(lv_obj_t *l, const char *t) {
+  if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
+}
+
+static void updateHome() {
+  String t = timeKnown() ? hhmm(0) : String("");
+  if (wxView.ok) {
+    if (t.length()) t += "  \xC2\xB7  ";
+    t += String((int)lroundf(wxView.now)) + "\xC2\xB0";
+  }
+  setText(hTime, t.c_str());
+  for (int i = 0; i < 3; i++) {
+    bool on = i == homeSel;
+    lv_obj_set_style_bg_color(hTile[i], lv_color_hex(on ? LIME : C_TILE), 0);
+    lv_obj_set_style_text_color(hTileIcon[i], lv_color_hex(on ? C_BG : 0xffffff), 0);
+    lv_obj_set_style_text_color(hTileText[i], lv_color_hex(on ? C_BG : 0xffffff), 0);
+  }
+  if (isPlaying()) {
+    setText(hSubA, "NU OP DE WIIM");
+    String s = upper(view.artist[0] ? view.artist : view.title);
+    setText(hSubB, s.c_str());
+  } else {
+    setText(hSubA, "");
+    setText(hSubB, "");
+  }
+}
+
+/** Naam van de zender die de WiiM nu speelt (uit de lijst van de app), anders RADIO of SPOTIFY. */
+static String sourceName() {
+  if (!strcmp(view.mode, "31")) return "SPOTIFY";
+  for (int i = 0; i < pickN; i++) {
+    if (picks[i].kind != 'r') continue;
+    String r = picks[i].ref, u = view.uri;
+    int q = r.indexOf('?');
+    if (q > 0) r = r.substring(0, q);
+    if (r.length() && u.startsWith(r)) return upper(picks[i].name);
+  }
+  return isRadio(view.mode) || String(view.uri).startsWith("http") ? "RADIO" : "";
+}
+
+static void updateMusic() {
+  String title = view.title, artist = view.artist;
+  if (title.isEmpty()) title = isRadio(view.mode) ? "Radio" : "BitterFM";
+  if (isIdle()) {
+    title = "Er speelt niets";
+    artist = pickN ? "Veeg omhoog om te kiezen" : "";
+  }
+  setText(titleL, upper(title.c_str()).c_str());
+  setText(artistL, upper(artist.c_str()).c_str());
+  String chip = isIdle() ? String("") : sourceName();
+  setText(chipL, chip.c_str());
+  setHidden(chipL, chip.isEmpty());
+  bool paused = !strcmp(view.state, "pause");
+  lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
+  setHidden(artImg, isIdle() || artShown < 0 || artNone);
+  bool prog = view.dur > 0 && !isIdle();
+  setHidden(progBg, !prog);
+  if (prog) lv_obj_set_width(progFg, constrain(140 * view.pos / max(1, view.dur), 0, 140));
+}
+
+static void updatePick() {
+  setHidden(pkEmpty, pickN > 0);
+  setHidden(pkBar, pickN == 0);
+  setHidden(pkCat, pickN == 0);
+  setHidden(pkSel, pickN == 0);
+  for (int i = 0; i < 4; i++) setHidden(pkRow[i], pickN == 0);
+  if (pickN == 0) {
+    String m = "Stuur je zenders vanuit de app:\nInstellingen, Muurknop";
+    setText(pkEmpty, m.c_str());
+    return;
+  }
+  pickSel = (pickSel % pickN + pickN) % pickN;
+  const int offs[4] = {-2, -1, 1, 2};
+  for (int i = 0; i < 4; i++) {
+    int j = pickSel + offs[i];
+    bool ok = j >= 0 && j < pickN;
+    setText(pkRow[i], ok ? upper(picks[j].name).c_str() : "");
+  }
+  const PickItem &it = picks[pickSel];
+  setText(pkCat, it.kind == 'r' ? "RADIO" : it.kind == 'm' ? "BITTERFM" : "SPOTIFY");
+  setText(pkSel, upper(it.name).c_str());
+}
+
+/** Eerstvolgende afspraak van vandaag met een tijd. */
+static String nextAppt() {
+  for (int i = 0; i < agView.n; i++) {
+    const AgItem &it = agView.it[i];
+    if (it.tomorrow) break;
+    if (it.t[0] && strcmp(it.t, hhmm(0).c_str()) >= 0) return String(it.t) + "  " + it.title;
+  }
+  return "";
+}
+
+static void updateWeather() {
+  static const char *DAYS[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+  static const char *SHORT[] = {"ZO", "MA", "DI", "WO", "DO", "VR", "ZA"};
+  static const char *MONTHS[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
+                                 "augustus", "september", "oktober", "november", "december"};
+  setHidden(wToday, wxPage != 0);
+  setHidden(wDays, wxPage != 1);
+  time_t t = time(nullptr);
+  struct tm tm;
+  localtime_r(&t, &tm);
+  bool known = timeKnown();
+  setText(timeL, known ? hhmm(0).c_str() : "--:--");
+  if (known) {
+    char b[48];
+    snprintf(b, sizeof(b), "%s %d %s", DAYS[tm.tm_wday], tm.tm_mday, MONTHS[tm.tm_mon]);
+    setText(dateL, upper(b).c_str());
+  }
+  if (wxView.ok) {
+    setText(wIcon, wxIcon(wxView.code));
+    lv_label_set_text_fmt(wTemp, "%d\xC2\xB0", (int)lroundf(wxView.now));
+    String d = upper(weatherText(wxView.code)) + "\n" + String((int)lroundf(wxView.lo)) + "\xC2\xB0 / " +
+               String((int)lroundf(wxView.hi)) + "\xC2\xB0  \xC2\xB7  " + String(wxView.rain) + "% REGEN";
+    setText(wDesc, d.c_str());
+    for (int i = 0; i < 4; i++) {
+      lv_obj_set_height(hBar[i], max(4, wxView.hrain[i] * 34 / 100));
+      lv_obj_align(hBar[i], LV_ALIGN_BOTTOM_MID, (i * 2 - 3) * 49, -(240 - 84));
+      lv_label_set_text_fmt(hTemp[i], "%d\xC2\xB0", (int)lroundf(wxView.temp[i]));
+      lv_label_set_text_fmt(hHour[i], "%02d:00", wxView.hour[i]);
+    }
+    for (int i = 0; i < 5; i++) {
+      setText(dDay[i], SHORT[wxView.dwday[i] % 7]);
+      setText(dIcon[i], wxIcon(wxView.dcode[i]));
+      setText(dDesc[i], upper(weatherText(wxView.dcode[i])).c_str());
+      lv_label_set_text_fmt(dLo[i], "%d\xC2\xB0", (int)lroundf(wxView.dlo[i]));
+      lv_label_set_text_fmt(dHi[i], "%d\xC2\xB0", (int)lroundf(wxView.dhi[i]));
+    }
+  }
+  // Pil onderin: wat er speelt, anders de volgende afspraak, anders WiiM-melding.
+  String pill = isPlaying() ? upper(view.title) : nextAppt().length() ? upper(nextAppt().c_str()) : String("");
+  if (!view.online && view.wifi) pill = view.everOnline ? "WIIM NIET BEREIKBAAR" : "WIIM ZOEKEN";
+  setText(pillL, pill.c_str());
+  lv_obj_update_layout(pillL);
+  lv_obj_set_width(pillBg, min(258, (int)lv_obj_get_width(pillL) + 28));
+  setHidden(pillBg, pill.isEmpty());
 }
 
 /** Afspraak van vandaag die al voorbij is? */
@@ -1013,88 +1448,228 @@ static bool agPast(const AgItem &it) {
 }
 
 static void updateAgenda() {
-  for (int i = 0; i < 7; i++) {
-    lv_label_set_text(agTime[i], "");
-    lv_label_set_text(agTitle[i], "");
-    for (int k = 0; k < 4; k++) lv_obj_add_flag(agDot[i][k], LV_OBJ_FLAG_HIDDEN);
+  for (int i = 0; i < 6; i++) {
+    setText(aTime[i], "");
+    setText(aTitle[i], "");
+    for (int k = 0; k < 4; k++) setHidden(aDot[i][k], true);
   }
-  lv_label_set_text(agHead, "Agenda");
+  setText(aHead, "VANDAAG");
   if (agView.state != 1) {
-    String m = agView.state == 0
-                 ? "Agenda koppelen: open op je telefoon\nhttp://bitterfm-knop.local\nof http://" + WiFi.localIP().toString()
-                 : String("Agenda niet bereikbaar");
-    lv_label_set_text(agMsg, m.c_str());
+    String m = agView.state == 0 ? String("Koppel de agenda op\nhttp://bitterfm-knop.local\nof http://") + WiFi.localIP().toString()
+                                 : String("Agenda niet bereikbaar");
+    setText(aMsg, m.c_str());
     return;
   }
-  lv_label_set_text(agMsg, "");
-  int row = 0;
-  bool anyToday = false, headMorgen = false;
-  for (int i = 0; i < agView.n && row < 7; i++) {
+  // Rijen opbouwen: komende afspraken van vandaag, dan MORGEN met die van morgen.
+  struct Row { const AgItem *it; const char *label; };
+  Row rows[24];
+  int n = 0;
+  bool today = false, morgen = false;
+  for (int i = 0; i < agView.n && n < 22; i++) {
     const AgItem &it = agView.it[i];
     if (agPast(it)) continue;
-    if (!it.tomorrow) anyToday = true;
-    if (it.tomorrow && !headMorgen) {
-      headMorgen = true;
-      if (!anyToday && row < 7) {
-        lv_obj_set_style_text_color(agTitle[row], lv_color_hex(0xa3a796), 0);
-        lv_label_set_text(agTitle[row++], "Niets meer vandaag");
-      }
-      if (row >= 6) break;
-      lv_obj_set_style_text_color(agTitle[row], lv_color_hex(LIME), 0);
-      lv_label_set_text(agTitle[row++], "Morgen");
+    if (!it.tomorrow) today = true;
+    if (it.tomorrow && !morgen) {
+      morgen = true;
+      if (!today) rows[n++] = {nullptr, "NIETS MEER VANDAAG"};
+      rows[n++] = {nullptr, "MORGEN"};
     }
-    lv_obj_set_style_text_color(agTitle[row], lv_color_hex(0xffffff), 0);
-    lv_label_set_text(agTime[row], it.t);
-    lv_label_set_text(agTitle[row], it.title);
-    for (int k = 0; k < it.nc; k++) {
-      lv_obj_set_style_bg_color(agDot[row][k], lv_color_hex(it.col[k]), 0);
-      lv_obj_remove_flag(agDot[row][k], LV_OBJ_FLAG_HIDDEN);
-    }
-    row++;
+    rows[n++] = {&it, nullptr};
   }
-  if (row == 0) lv_label_set_text(agMsg, "Niets gepland vandaag en morgen");
+  setText(aMsg, n ? "" : "Niets gepland vandaag en morgen");
+  agOffset = constrain(agOffset, 0, max(0, n - 6));
+  for (int r = 0; r < 6 && agOffset + r < n; r++) {
+    const Row &row = rows[agOffset + r];
+    if (!row.it) {
+      bool m = !strcmp(row.label, "MORGEN");
+      lv_obj_set_style_text_color(aTitle[r], lv_color_hex(m ? LIME : C_DIM), 0);
+      setText(aTitle[r], row.label);
+      continue;
+    }
+    lv_obj_set_style_text_color(aTitle[r], lv_color_hex(0xffffff), 0);
+    setText(aTime[r], row.it->t[0] ? row.it->t : "");
+    setText(aTitle[r], upper(row.it->title).c_str());
+    for (int k = 0; k < row.it->nc; k++) {
+      lv_obj_set_style_bg_color(aDot[r][k], lv_color_hex(row.it->col[k]), 0);
+      setHidden(aDot[r][k], false);
+    }
+  }
 }
 
-/** Eerstvolgende afspraak van vandaag met een tijd, voor onder de klok. */
-static String nextAppt() {
-  for (int i = 0; i < agView.n; i++) {
-    const AgItem &it = agView.it[i];
-    if (it.tomorrow) break;
-    if (it.t[0] && strcmp(it.t, hhmm(0).c_str()) >= 0) return String(it.t) + "  " + it.title;
-  }
-  return "";
+static void showMsg(const char *h, const char *s) {
+  setText(msgH, h);
+  setText(msgS, s);
+  setHidden(msgBox, false);
 }
 
 static void render() {
-  const char *msg = nullptr;
-  if (updating) msg = "Bijwerken...";
-  else if (!view.wifi) msg = WiFi.SSID().length() ? "Verbinden met wifi..." : "Stel wifi in via\nradio.gijsbitter.nl/knop";
-  else if (!view.online && !clockMode) msg = view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...";
-  if (clockMode && !updating && view.wifi) msg = nullptr;
+  setHidden(pHome, cur != V_HOME);
+  setHidden(pMusic, cur != V_MUSIC);
+  setHidden(pPick, cur != V_PICK);
+  setHidden(pWeather, cur != V_WEATHER);
+  setHidden(pAgenda, cur != V_AGENDA);
+  setHidden(backL, cur == V_HOME || cur == V_MUSIC);
+  // Muziek: logo bovenin, daar geen terug-label (omlaag vegen of tikken bovenin werkt wel).
+  switch (cur) {
+    case V_HOME: updateHome(); break;
+    case V_MUSIC: updateMusic(); break;
+    case V_PICK: updatePick(); break;
+    case V_WEATHER: updateWeather(); break;
+    case V_AGENDA: updateAgenda(); break;
+  }
+  // Meldingen die het hele scherm nodig hebben.
+  if (updating) showMsg("BIJWERKEN", "EVEN GEDULD");
+  else if (!view.wifi) showMsg(WiFi.SSID().length() ? "VERBINDEN" : "WIFI INSTELLEN",
+                              WiFi.SSID().length() ? "MET DE WIFI" : "VIA RADIO.GIJSBITTER.NL/KNOP");
+  else if (cur == V_MUSIC && !view.online) showMsg(view.everOnline ? "WIIM WEG" : "WIIM ZOEKEN", "EVEN GEDULD");
+  else if (toast.length() && millis() - toastAt < 3000) showMsg("OEPS", upper(toast.c_str()).c_str());
+  else setHidden(msgBox, true);
+}
 
-  bool radio = isRadio(view.mode);
-  String title = view.title, artist = view.artist;
-  if (!msg && title.isEmpty()) title = radio ? "Radio" : "BitterFM";
+static void go(View v) {
+  cur = v;
+  if (v == V_AGENDA) agOffset = 0;
+  if (v == V_WEATHER) wxPage = 0;
+  render();
+}
 
-  lv_label_set_text(msgL, msg ? msg : "");
-  setHidden(msgL, !msg);
-  bool hideSong = msg || (clockMode && view.wifi);
-  lv_label_set_text(titleL, hideSong ? "" : title.c_str());
-  lv_label_set_text(artistL, hideSong ? "" : artist.c_str());
-  setHidden(shade, hideSong);
-  setHidden(clockBox, !(curView == 1 && view.wifi && !updating));
-  setHidden(agendaBox, !(curView == 2 && view.wifi && !updating));
-  if (curView == 2) updateAgenda();
-  bool playingNow = !strcmp(view.state, "play") || !strcmp(view.state, "load");
-  String note = !view.online ? String(view.everOnline ? "WiiM niet bereikbaar" : "WiiM zoeken...")
-                             : playingNow ? String(view.title) : nextAppt();
-  lv_label_set_text(noteL, note.c_str());
-  lv_obj_set_width(noteL, 280);
-  lv_label_set_long_mode(noteL, LV_LABEL_LONG_SCROLL_CIRCULAR);
-  if (curView == 1) updateClock();
-  bool paused = !strcmp(view.state, "pause");
-  lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
-  setHidden(artImg, hideSong || artShown < 0 || artNone);
+/* ---------- invoer ---------- */
+
+/** Eerste aanraking bij een donker scherm maakt het alleen wakker. */
+static bool wake() {
+  lastInput = millis();
+  offByUser = false;
+  if (screenOn) {
+    boardBacklight(BRIGHT);
+    return false;
+  }
+  screenOn = true;
+  boardBacklight(BRIGHT);
+  return true;
+}
+
+static void showIcon(const char *sym) {
+  setText(iconL, sym);
+  setHidden(iconBg, false);
+  iconShownAt = millis();
+}
+
+static void togglePlay() {
+  bool playing = !strcmp(view.state, "play") || !strcmp(view.state, "load");
+  queueCmd(playing ? "setPlayerCmd:pause" : "setPlayerCmd:resume");
+  showIcon(playing ? FA_PAUSE : FA_PLAY);
+  strlcpy(view.state, playing ? "pause" : "play", sizeof(view.state));
+}
+
+static void openHome(int i) { go(i == 0 ? V_MUSIC : i == 1 ? V_AGENDA : V_WEATHER); }
+
+static void choosePick() {
+  if (pickN == 0) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  playReq = picks[pickSel];
+  playWanted = true;
+  xSemaphoreGive(lock);
+  showIcon(FA_PLAY);
+  go(V_MUSIC);
+}
+
+static void back() { go(cur == V_PICK ? V_MUSIC : V_HOME); }
+
+static void onGesture(lv_event_t *) {
+  if (wake()) return;
+  lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
+  gestureAt = millis();
+  if (dir == LV_DIR_BOTTOM) return back();
+  if (cur == V_MUSIC) {
+    if (dir == LV_DIR_LEFT) {
+      queueCmd("setPlayerCmd:next");
+      showIcon(FA_NEXT);
+    } else if (dir == LV_DIR_RIGHT) {
+      queueCmd("setPlayerCmd:prev");
+      showIcon(FA_PREV);
+    } else if (dir == LV_DIR_TOP) {
+      go(V_PICK);
+    }
+  } else if (cur == V_HOME && (dir == LV_DIR_LEFT || dir == LV_DIR_RIGHT)) {
+    homeSel = (homeSel + (dir == LV_DIR_LEFT ? 1 : 2)) % 3;
+    render();
+  } else if (cur == V_WEATHER && (dir == LV_DIR_TOP || dir == LV_DIR_LEFT || dir == LV_DIR_RIGHT)) {
+    wxPage ^= 1;
+    render();
+  }
+}
+
+static void onClick(lv_event_t *) {
+  if (millis() - gestureAt < 400) return;
+  if (wake()) return;
+  lv_point_t p;
+  lv_indev_get_point(lv_indev_active(), &p);
+  int x = p.x - 240, y = p.y - 240;
+  if (y < -170 && cur != V_HOME) return back();  // bovenin tikken = terug
+  switch (cur) {
+    case V_HOME:
+      if (abs(y) < 70) {
+        int i = x < -70 ? 0 : x > 70 ? 2 : 1;
+        homeSel = i;
+        openHome(i);
+      }
+      break;
+    case V_MUSIC: togglePlay(); break;
+    case V_PICK:
+      if (y < -50) pickSel--, render();
+      else if (y > 60) pickSel++, render();
+      else choosePick();
+      break;
+    case V_WEATHER: wxPage ^= 1; render(); break;
+    case V_AGENDA: break;
+  }
+}
+
+static void showVolume(int v) {
+  lv_arc_set_value(volArc, v);
+  lv_label_set_text_fmt(volL, "%d", v);
+  setHidden(volBg, false);
+  volShownAt = millis();
+}
+
+static void turn(int clicks) {
+  uint32_t now = millis();
+  switch (cur) {
+    case V_HOME:
+      homeSel = ((homeSel + clicks) % 3 + 3) % 3;
+      render();
+      break;
+    case V_PICK:
+      pickSel += clicks;
+      render();
+      break;
+    case V_AGENDA:
+      agOffset += clicks;
+      render();
+      break;
+    case V_WEATHER:
+      wxPage = clicks > 0 ? 1 : 0;
+      render();
+      break;
+    case V_MUSIC:
+      if (!view.online) break;
+      if (localVol < 0) localVol = view.vol < 0 ? 20 : view.vol;
+      localVol = constrain(localVol + clicks * VOL_STEP, 0, 100);
+      volTouchedAt = now;
+      wantVol = localVol;
+      showVolume(localVol);
+      break;
+  }
+}
+
+static void press() {
+  switch (cur) {
+    case V_HOME: openHome(homeSel); break;
+    case V_MUSIC: togglePlay(); break;
+    case V_PICK: choosePick(); break;
+    case V_WEATHER: wxPage ^= 1; render(); break;
+    case V_AGENDA: go(V_HOME); break;
+  }
 }
 
 void setup() {
@@ -1159,8 +1734,40 @@ void setup() {
   p.begin("knop", true);
   agendaLink = p.getString("agenda", "");
   p.end();
+  loadPicks();
   web.on("/", HTTP_GET, []() { webPage(nullptr); });
   web.on("/opslaan", HTTP_POST, webSave);
+  // Vanuit de BitterFM-app (Instellingen > Muurknop).
+  web.on("/info", HTTP_GET, []() { web.send(200, "text/plain", "BitterFM-knop " + String(FW_VERSION)); });
+  web.on("/zenders/begin", HTTP_GET, []() {
+    pendingN = 0;
+    web.send(200, "text/plain", "ok");
+  });
+  web.on("/zenders/add", HTTP_GET, []() {
+    if (pendingN < 40) {
+      PickItem &it = pendingPicks[pendingN++];
+      String k = web.arg("k");
+      it.kind = k.length() ? k[0] : 'r';
+      strlcpy(it.name, web.arg("n").c_str(), sizeof(it.name));
+      strlcpy(it.ref, web.arg("r").c_str(), sizeof(it.ref));
+    }
+    web.send(200, "text/plain", "ok");
+  });
+  web.on("/zenders/klaar", HTTP_GET, []() {
+    for (int i = 0; i < pendingN; i++) picks[i] = pendingPicks[i];
+    pickN = pendingN;
+    savePicks();
+    picksDirty = true;
+    web.send(200, "text/plain", "ok " + String(pickN));
+  });
+  web.on("/spotify", HTTP_GET, []() {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    newSpR = web.arg("r");
+    newSpC = web.arg("c");
+    spDirty = true;
+    xSemaphoreGive(lock);
+    web.send(200, "text/plain", "ok");
+  });
   web.on("/bijwerken", HTTP_POST, []() {
     forceUpdate = true;
     webPage("Zoeken naar een nieuwe versie... Is die er, dan start de knop zo opnieuw.");
@@ -1170,27 +1777,20 @@ void setup() {
   xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
 }
 
+
 void loop() {
   improv::poll();
   web.handleClient();
   uint32_t now = millis();
 
-  // Draaiknop -> volume.
+  // Draaiknop: volume, kiezen of bladeren, afhankelijk van het scherm.
   noInterrupts();
   int32_t clicks = encClicks;
   encClicks = 0;
   interrupts();
-  if (clicks) {
-    if (!wake() && view.online) {
-      if (localVol < 0) localVol = view.vol < 0 ? 20 : view.vol;
-      localVol = constrain(localVol + clicks * VOL_STEP, 0, 100);
-      volTouchedAt = now;
-      wantVol = localVol;
-      showVolume(localVol);
-    }
-  }
+  if (clicks && !wake()) turn(clicks);
 
-  // Knop indrukken: kort = pauze/spelen, lang = uit.
+  // Knop indrukken: kort = openen/kiezen/pauze, lang = muziek op pauze en scherm uit.
   static uint32_t lastBtnPoll = 0, downAt = 0;
   static bool down = false, longDone = false;
   if (now - lastBtnPoll >= 15) {
@@ -1211,18 +1811,20 @@ void loop() {
       boardBacklight(0);
     } else if (!b && down) {
       down = false;
-      if (!longDone && now - downAt > 30 && !wake()) togglePlay();
+      if (!longDone && now - downAt > 30 && !wake()) press();
     }
   }
 
   // Nieuwe toestand van de netwerktaak.
+  bool wasPlaying = isPlaying();
   if (st.seq != seenSeq && xSemaphoreTake(lock, 0) == pdTRUE) {
     seenSeq = st.seq;
-    bool wasPlaying = !strcmp(view.state, "play");
     view = st;
     xSemaphoreGive(lock);
     if (!wasPlaying && !strcmp(view.state, "play") && now - offAt > 4000) offByUser = false;  // elders weer aangezet
     if (now - volTouchedAt > 2500) localVol = view.vol;
+    // Muziek begint (ook vanaf de telefoon) en niemand is met de knop bezig: laat zien wat er speelt.
+    if (!wasPlaying && isPlaying() && now - lastInput > 20000 && cur != V_MUSIC) cur = V_MUSIC;
     render();
   }
   if (artReady >= 0) {
@@ -1233,38 +1835,26 @@ void loop() {
     artShown = i;
     render();
   }
-  static bool noneSeen = false;
-  if (artNone != noneSeen) {
+  static bool noneSeen = false, updSeen = false;
+  if (artNone != noneSeen || updating != updSeen) {
     noneSeen = artNone;
-    render();
-  }
-  static bool updSeen = false;
-  if (updating != updSeen) {
     updSeen = updating;
     render();
   }
-
-  if (volShownAt && now - volShownAt > 1500) {
-    volShownAt = 0;
-    lv_obj_add_flag(volArc, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(volBox, LV_OBJ_FLAG_HIDDEN);
+  if (picksDirty) {
+    picksDirty = false;
+    render();
   }
-  if (iconShownAt && now - iconShownAt > 1200) {
-    iconShownAt = 0;
-    lv_obj_add_flag(iconL, LV_OBJ_FLAG_HIDDEN);
+  if (playMsgSeq != msgSeen && xSemaphoreTake(lock, 0) == pdTRUE) {
+    msgSeen = playMsgSeq;
+    toast = playMsg;
+    xSemaphoreGive(lock);
+    toastAt = now;
+    render();
   }
-
-  // Klok als er niets speelt (gestopt, geen bron, WiiM weg, of al 5 minuten op pauze).
-  bool playing = view.online && (!strcmp(view.state, "play") || !strcmp(view.state, "load"));
-  if (playing) lastPlayingAt = now;
-  bool idle = !view.online || !strcmp(view.state, "stop") || view.mode[0] == 0 || !strcmp(view.mode, "0");
-  idleNow = idle;
-  int wantView = !playing && (idle || now - lastPlayingAt > IDLE_DIM_MS) ? 1 : 0;
-  if (idle && manualView == 0) manualView = -1;  // niets meer om te tonen
-  if (manualView >= 0) wantView = manualView;
-  if (wantView != curView) {
-    curView = wantView;
-    clockMode = curView != 0;
+  if (toastAt && now - toastAt > 3000) {
+    toastAt = 0;
+    toast = "";
     render();
   }
   if (ag.seq != agSeen && xSemaphoreTake(lock, 0) == pdTRUE) {
@@ -1273,24 +1863,42 @@ void loop() {
     xSemaphoreGive(lock);
     render();
   }
-  static uint32_t lastAgTick = 0;
-  if (curView == 2 && now - lastAgTick > 60000) {  // voorbije afspraken weghalen
-    lastAgTick = now;
-    updateAgenda();
-  }
   if (wx.seq != wxSeen && xSemaphoreTake(lock, 0) == pdTRUE) {
     wxView = wx;
     wxSeen = wx.seq;
     xSemaphoreGive(lock);
-    if (curView == 1) updateClock();
-  }
-  static uint32_t lastTick = 0;
-  if (curView == 1 && now - lastTick > 1000) {
-    lastTick = now;
-    updateClock();
+    render();
   }
 
-  // Helderheid: vol bij muziek of aanraken; gedimde klok als het stil is; 's nachts (23-7 u) uit.
+  if (volShownAt && now - volShownAt > 1500) {
+    volShownAt = 0;
+    setHidden(volBg, true);
+  }
+  if (iconShownAt && now - iconShownAt > 1200) {
+    iconShownAt = 0;
+    setHidden(iconBg, true);
+  }
+
+  // Klok, voortgangsbalk en voorbije afspraken bijwerken.
+  static uint32_t lastTick = 0, lastAgTick = 0;
+  if ((cur == V_WEATHER || cur == V_HOME) && now - lastTick > 1000) {
+    lastTick = now;
+    render();
+  }
+  if (cur == V_AGENDA && now - lastAgTick > 60000) {
+    lastAgTick = now;
+    render();
+  }
+
+  // Twee minuten niets aangeraakt: muziek als er iets speelt, anders klok en weer.
+  bool playing = isPlaying();
+  if (playing) lastPlayingAt = now;
+  if (now - lastInput > 120000 && volShownAt == 0) {
+    View want = playing ? V_MUSIC : V_WEATHER;
+    if (cur != want || (want == V_WEATHER && wxPage != 0)) go(want);
+  }
+
+  // Helderheid: vol bij muziek of aanraken; gedimd als het stil is; 's nachts (23-7 u) uit.
   time_t tt = time(nullptr);
   struct tm tm;
   localtime_r(&tt, &tm);
