@@ -489,13 +489,32 @@ function prepareNext(size: number) {
     try {
       const rows: string[][] = [];
       await buildMix(size, rows);
-      if (rows.length >= 30) write(READY, { at: Date.now(), size, now: rows } satisfies Ready);
+      if (rows.length >= 30) {
+        write(READY, { at: Date.now(), size, now: rows } satisfies Ready);
+        // Heeft de muurknop de mix? Dan krijgt die ook de nieuwe reeks.
+        if (localStorage.getItem(KNOP_MIX)) await knopMix(rows.map(([, uri]) => uri)).catch(() => undefined);
+      }
     } catch {
       /* dan de volgende keer gewoon vers kiezen */
     } finally {
       preparing = false;
     }
   }, 60_000);
+}
+
+/**
+ * De mix voor de muurknop: een Spotify-playlist 'BitterFM-mix' (zonder jingles en nieuws; die regelt de app).
+ * Zonder lijst erbij: een reeks uit de klaargezette of huidige mix, anders een verse.
+ */
+const KNOP_MIX = 'bitterfm.mix.knopPlaylist';
+export async function knopMix(uris?: string[]): Promise<string> {
+  if (!uris) {
+    const ready = read<Ready | null>(READY, null);
+    const rows = ready?.now ?? read<string[][]>(NOW, []);
+    uris = rows.length >= 30 ? rows.map(([, uri]) => uri) : await buildMix(100, []);
+  }
+  if (uris.length < 5) throw new Error('BitterFM weet nog te weinig voor een mix.');
+  return sp.syncPlaylist(KNOP_MIX, 'BitterFM-mix', uris, 'De BitterFM-mix voor de muurknop. Wordt vanzelf ververst.');
 }
 
 export async function playMix(dest: sp.Dest) {

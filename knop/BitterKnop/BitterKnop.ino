@@ -40,6 +40,8 @@ static const uint8_t DIM = 70;
 static const char *WEATHER_LAT = "51.93";  // Rotterdam Blijdorp
 static const char *WEATHER_LON = "4.46";
 static const int VOL_STEP = 2;                      // per klik van de knop
+// Schermen (hier bovenaan: Arduino zet functiekoppen vóór de eerste functie).
+enum View { V_HOME, V_MUSIC, V_PICK, V_WEATHER, V_AGENDA };
 
 /* ------------------------------------------------------------------ gedeelde toestand */
 
@@ -917,7 +919,6 @@ static void webSave() {
 // Alle invoer gaat via het scherm zelf (tikken met positie, vegen) en de draaiknop, zodat niets elkaar in de weg zit.
 // Posities zijn gekozen binnen de cirkel (koorde op hoogte y): niets valt buiten beeld of over elkaar.
 
-enum View { V_HOME, V_MUSIC, V_PICK, V_WEATHER, V_AGENDA };
 static View cur = V_HOME;
 static int homeSel = 0;      // 0 muziek, 1 agenda, 2 weer
 static int pickSel = 0;
@@ -1738,7 +1739,7 @@ void setup() {
   web.on("/", HTTP_GET, []() { webPage(nullptr); });
   web.on("/opslaan", HTTP_POST, webSave);
   // Vanuit de BitterFM-app (Instellingen > Muurknop).
-  web.on("/info", HTTP_GET, []() { web.send(200, "text/plain", "BitterFM-knop " + String(FW_VERSION)); });
+  web.on("/info", HTTP_GET, []() { web.send(200, "text/plain", "BitterFM-knop " + String(FW_VERSION) + (spRefresh.length() ? " spotify" : "")); });
   web.on("/zenders/begin", HTTP_GET, []() {
     pendingN = 0;
     web.send(200, "text/plain", "ok");

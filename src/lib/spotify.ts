@@ -133,7 +133,13 @@ function b64url(bytes: ArrayBuffer | Uint8Array) {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function login() {
+/**
+ * Inloggen voor de muurknop: een eigen, losse koppeling. Spotify geeft bij elk verversen een nieuwe
+ * verversingssleutel en de oude vervalt; deelden app en knop er één, dan logde de ander steeds uit.
+ */
+export const loginForKnop = () => login(true);
+
+export async function login(forKnop = false) {
   const clientId = store.settings().spotifyClientId.trim();
   if (!clientId) throw new Error('Vul eerst je Spotify Client ID in bij Instellingen.');
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
@@ -148,14 +154,17 @@ export async function login() {
     code_challenge_method: 'S256',
     code_challenge: challenge,
     scope: SCOPES,
-    state: `${verifier}.${clientId}`,
+    state: `${forKnop ? 'knop.' : ''}${verifier}.${clientId}`,
   }).toString();
 
   if (isNative) await Browser.open({ url: url.toString() });
   else window.location.href = url.toString();
 }
 
-async function exchange(code: string, state: string | null) {
+/** Geeft true als het een koppeling voor de muurknop was (die sleutels bewaart de app niet zelf). */
+async function exchange(code: string, state: string | null): Promise<boolean> {
+  const forKnop = (state ?? '').startsWith('knop.');
+  if (forKnop) state = state!.slice(5);
   // iPhone: de terugkeer kan in een venster zonder onze opslag landen.
   const [stateVerifier, stateClient] = (state ?? '').split('.');
   if (stateClient && !store.settings().spotifyClientId) store.saveSettings({ spotifyClientId: stateClient });
@@ -173,17 +182,22 @@ async function exchange(code: string, state: string | null) {
   });
   if (!res.ok) throw new Error(`Inloggen bij Spotify mislukt (${res.status})`);
   const j = await res.json();
+  localStorage.removeItem('pkceVerifier');
+  if (forKnop) {
+    localStorage.setItem('knopSpotify', JSON.stringify({ r: j.refresh_token, c: store.settings().spotifyClientId.trim() }));
+    return true;
+  }
   saveTokens({
     access: j.access_token,
     refresh: j.refresh_token,
     expires: Date.now() + j.expires_in * 1000,
     scope: j.scope,
   });
-  localStorage.removeItem('pkceVerifier');
+  return false;
 }
 
 /** Vangt de terugkeer na het inloggen op (deep link of ?code= in de browser). */
-export function listenForLogin(onDone: (err?: Error) => void) {
+export function listenForLogin(onDone: (err?: Error, forKnop?: boolean) => void) {
   const handle = async (raw: string) => {
     const u = new URL(raw);
     const code = u.searchParams.get('code');
@@ -191,8 +205,8 @@ export function listenForLogin(onDone: (err?: Error) => void) {
     if (!code && !err) return;
     try {
         if (err) throw new Error(err === 'access_denied' ? 'Spotify-koppeling geweigerd.' : `Spotify: ${err}`);
-      await exchange(code!, u.searchParams.get('state'));
-      onDone();
+      const forKnop = await exchange(code!, u.searchParams.get('state'));
+      onDone(undefined, forKnop);
     } catch (e) {
       onDone(e as Error);
     }
@@ -922,6 +936,30 @@ export async function artistOrder(left: string, right: string): Promise<boolean 
     else if (isArtist(R) && like(title, name(left))) swapped++;
   }
   return normal === swapped ? null : swapped > normal;
+}
+
+/**
+ * Een eigen playlist vullen met deze nummers (eerste 100), bijv. 'BitterFM-mix' voor de muurknop.
+ * Bestaat hij niet meer, dan opnieuw aanmaken. Geeft de Spotify-URI van de playlist.
+ */
+export async function syncPlaylist(key: string, name: string, uris: string[], description = ''): Promise<string> {
+  const body = JSON.stringify({ uris: uris.slice(0, 100) });
+  const id = localStorage.getItem(key);
+  if (id) {
+    try {
+      await api(`/playlists/${id}/items`, { method: 'PUT', body });
+      return `spotify:playlist:${id}`;
+    } catch (e) {
+      if ((e as { status?: number }).status !== 404) throw e;
+    }
+  }
+  const created = await api<{ id: string }>('/me/playlists', {
+    method: 'POST',
+    body: JSON.stringify({ name, public: false, description }),
+  });
+  localStorage.setItem(key, created.id);
+  await api(`/playlists/${created.id}/items`, { method: 'PUT', body });
+  return `spotify:playlist:${created.id}`;
 }
 
 async function heardPlaylistId(): Promise<string> {

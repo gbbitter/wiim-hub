@@ -17,6 +17,7 @@ import { betterStream, searchStations, type RadioResult } from './lib/radio';
 import { https, logoSources, monogram, siteIcon } from './components/Logo';
 import * as sp from './lib/spotify';
 import * as mix from './lib/mix';
+import * as knop from './lib/knop';
 import * as upd from './lib/update';
 import { hardwareVolume } from './lib/volume';
 import { levels } from './lib/levels';
@@ -182,9 +183,14 @@ export function App() {
 
   useEffect(
     () =>
-      sp.listenForLogin((err) => {
+      sp.listenForLogin((err, forKnop) => {
         if (err) say(err.message, 'err');
-        else {
+        else if (forKnop) {
+          void knop
+            .sendSpotify()
+            .then(() => say('Spotify gekoppeld aan de muurknop'))
+            .catch((e: Error) => say(e.message, 'err'));
+        } else {
           setLoggedIn(true);
           say('Spotify gekoppeld');
           updateSettings({ mode: 'spotify' });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { findWiims, isNative, nativeTitleLag, wiimLog } from '../lib/native';
 import * as sp from '../lib/spotify';
 import * as mix from '../lib/mix';
+import * as knop from '../lib/knop';
 import * as upd from '../lib/update';
 import { levels } from '../lib/levels';
 import { nowPlaying } from '../lib/nowplaying';
@@ -42,6 +43,32 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
     setVriendState(on);
     const ok = await setVriend(on);
     setReminder(on ? (ok ? 'Herinnering staat aan: werkdagen om 7:30.' : 'Herinnering kan pas na Update installeren.') : '');
+  };
+
+  // Muurknop (ESP32 aan de muur): zenders, Spotify en de mix ernaartoe sturen.
+  const [knopMsg, setKnopMsg] = useState('');
+  const [knopBusy, setKnopBusy] = useState(false);
+  const toKnop = async () => {
+    setKnopBusy(true);
+    try {
+      const r = await knop.sendToKnop(setKnopMsg);
+      const sp1 = r.knop.spotify ? '' : ' Tik nu bij Spotify op de muurknop op Koppelen, dan kan de knop ook Spotify en de mix starten.';
+      setKnopMsg(`${r.count} keuzes staan op de muurknop.${r.mixError ? ` Mix lukte niet: ${r.mixError}` : ''}${sp1}`);
+    } catch (e) {
+      setKnopMsg((e as Error).message);
+    } finally {
+      setKnopBusy(false);
+    }
+  };
+  const knopSpotify = async () => {
+    try {
+      setKnopMsg('Muurknop zoeken…');
+      await knop.findKnop();
+      setKnopMsg('Log in bij Spotify; daarna stuurt de app de koppeling naar de knop.');
+      await sp.loginForKnop();
+    } catch (e) {
+      setKnopMsg((e as Error).message);
+    }
   };
 
   const [host, setHost] = useState(settings.wiimHost);
@@ -275,6 +302,29 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
             Starten
           </button>
         </div>
+        {isNative && (
+          <div className="set-line">
+            <span className="set-text">
+              <span className="set-title">Muurknop</span>
+              <span className="set-sub">Zenders, Spotify-favorieten en de BitterFM-mix naar de knop aan de muur sturen</span>
+            </span>
+            <button className="btn" onClick={() => void toKnop()} disabled={knopBusy}>
+              Versturen
+            </button>
+          </div>
+        )}
+        {isNative && (
+          <div className="set-line">
+            <span className="set-text">
+              <span className="set-title">Spotify op de muurknop</span>
+              <span className="set-sub">Eenmalig: eigen koppeling, zodat de knop Spotify en de mix op de WiiM kan starten</span>
+            </span>
+            <button className="btn ghost" onClick={() => void knopSpotify()} disabled={knopBusy || !settings.spotifyClientId}>
+              Koppelen
+            </button>
+          </div>
+        )}
+        {knopMsg && <p className="hint">{knopMsg}</p>}
         <label className="set-line">
           <span className="set-text">
             <span className="set-title">Vriend van Pinguin</span>
