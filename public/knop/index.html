@@ -20,6 +20,8 @@
     }
     .note { color: var(--dim); font-size: 15px; margin-top: 28px; }
     #versie { color: var(--dim); font-size: 14px; }
+    a.upd { display: inline-block; border: 2px solid var(--lime); color: var(--lime); border-radius: 999px;
+      padding: 10px 22px; font-weight: 600; text-decoration: none; }
   </style>
 </head>
 <body>
@@ -39,6 +41,10 @@
         <span slot="not-allowed">Open deze pagina via https.</span>
       </esp-web-install-button>
     </p>
+    <h2 style="font-size:20px;margin:32px 0 4px">Al geïnstalleerd?</h2>
+    <p>De knop werkt zichzelf bij als er niets speelt. Nu meteen? Tik op <b>Bijwerken</b> in de BitterFM-app
+      (Instellingen, Extra) of, thuis op de wifi:</p>
+    <p><a class="upd" href="http://bitterfm-knop.local/bijwerken">Knop nu bijwerken</a></p>
     <p class="note">Geen poort te zien? Houd de BOOT-knop op het schermpje ingedrukt terwijl je de kabel insteekt en probeer opnieuw.
       Na de eerste keer werkt het schermpje zichzelf bij via wifi. Andere wifi? Klik op Installeren en kies "Change Wi-Fi".</p>
   </main>

@@ -1780,6 +1780,12 @@ void setup() {
     forceUpdate = true;
     webPage("Zoeken naar een nieuwe versie... Is die er, dan start de knop zo opnieuw.");
   });
+  // Vanuit de app of de link op radio.gijsbitter.nl/knop (gewone link = GET).
+  web.on("/bijwerken", HTTP_GET, []() {
+    forceUpdate = true;
+    if (web.hasArg("app")) web.send(200, "text/plain", "ok " + updStatus);
+    else webPage("Zoeken naar een nieuwe versie... Is die er, dan start de knop zo opnieuw.");
+  });
   web.begin();
 
   xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);

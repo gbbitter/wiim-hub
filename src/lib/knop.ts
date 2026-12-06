@@ -90,3 +90,20 @@ export async function sendSpotify(): Promise<void> {
   await lanGet(`http://${knop.ip}/spotify?r=${q(r)}&c=${q(c)}`, 4000);
   localStorage.removeItem('knopSpotify');
 }
+
+/** Nieuwste knopversie online, en de knop meteen laten bijwerken (ook als er muziek speelt). */
+export async function latestVersion(): Promise<number> {
+  const r = await fetch(`${store.settings().updateUrl.replace(/\/$/, '')}/knop/versie.txt`, { cache: 'no-store' });
+  return Number((await r.text()).trim()) || 0;
+}
+
+export async function updateKnop(): Promise<{ from: number; to: number }> {
+  const [knop, to] = await Promise.all([findKnop(), latestVersion()]);
+  if (knop.version >= to) return { from: knop.version, to };
+  try {
+    await lanGet(`http://${knop.ip}/bijwerken?app=1`, 4000);
+  } catch {
+    throw new Error(`De knop (versie ${knop.version}) kan nog niet vanuit de app bijwerken. Hij doet het zelf zodra er niets speelt.`);
+  }
+  return { from: knop.version, to };
+}

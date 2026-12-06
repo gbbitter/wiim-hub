@@ -60,6 +60,18 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
       setKnopBusy(false);
     }
   };
+  const knopUpdate = async () => {
+    setKnopBusy(true);
+    try {
+      setKnopMsg('Muurknop zoeken…');
+      const r = await knop.updateKnop();
+      setKnopMsg(r.from >= r.to ? `De muurknop is al bij (versie ${r.from}).` : `Bijwerken van versie ${r.from} naar ${r.to}: het scherm toont BIJWERKEN en start zo opnieuw.`);
+    } catch (e) {
+      setKnopMsg((e as Error).message);
+    } finally {
+      setKnopBusy(false);
+    }
+  };
   const knopSpotify = async () => {
     try {
       setKnopMsg('Muurknop zoeken…');
@@ -310,6 +322,17 @@ export function SettingsView({ settings, stations, loggedIn, onSettings, onStati
             </span>
             <button className="btn" onClick={() => void toKnop()} disabled={knopBusy}>
               Versturen
+            </button>
+          </div>
+        )}
+        {isNative && (
+          <div className="set-line">
+            <span className="set-text">
+              <span className="set-title">Muurknop bijwerken</span>
+              <span className="set-sub">Nieuwste versie nu installeren (anders doet hij het zelf als er niets speelt)</span>
+            </span>
+            <button className="btn ghost" onClick={() => void knopUpdate()} disabled={knopBusy}>
+              Bijwerken
             </button>
           </div>
         )}
