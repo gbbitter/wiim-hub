@@ -1,28 +1,16 @@
 {
   "name": "BitterFM-knop",
-  "version": "5",
+  "version": "6",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 15,
   "builds": [
     {
       "chipFamily": "ESP32-S3",
       "parts": [
-        {
-          "path": "/knop/bootloader.bin",
-          "offset": 0
-        },
-        {
-          "path": "/knop/partitions.bin",
-          "offset": 32768
-        },
-        {
-          "path": "/knop/boot_app0.bin",
-          "offset": 57344
-        },
-        {
-          "path": "/knop/firmware.bin",
-          "offset": 65536
-        }
+        { "path": "/knop/bootloader.bin", "offset": 0 },
+        { "path": "/knop/partitions.bin", "offset": 32768 },
+        { "path": "/knop/boot_app0.bin", "offset": 57344 },
+        { "path": "/knop/firmware.bin", "offset": 65536 }
       ]
     }
   ]
