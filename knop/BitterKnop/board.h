@@ -30,7 +30,7 @@ static Arduino_DataBus *bus = new Arduino_SWSPI(GFX_NOT_DEFINED, 16, 2, 1, GFX_N
  * en geen ongelijke stapjes in de lichtkrant. Zelfde pinnen en timing als Elecrows voorbeeld (Arduino_GFX, 12 MHz,
  * porches 10/4/20, bounce-buffer 480x20); Arduino_GFX doet alleen nog de ST7701-opstartcommando's via SPI.
  */
-static esp_lcd_panel_handle_t panel = nullptr;
+static esp_lcd_panel_handle_t lcdPanel = nullptr;
 static uint16_t *fb[2] = {nullptr, nullptr};
 static SemaphoreHandle_t vsyncSem = nullptr;
 
@@ -73,18 +73,18 @@ inline void panelBegin() {
   c.flags.disp_active_low = true;
   c.flags.fb_in_psram = true;
   // Nooit laten vastlopen (dan kan hij zichzelf ook niet meer bijwerken): lukt het niet met twee buffers, dan met één.
-  if (esp_lcd_new_rgb_panel(&c, &panel) != ESP_OK) {
+  if (esp_lcd_new_rgb_panel(&c, &lcdPanel) != ESP_OK) {
     c.num_fbs = 1;
-    esp_lcd_new_rgb_panel(&c, &panel);
+    esp_lcd_new_rgb_panel(&c, &lcdPanel);
   }
   esp_lcd_rgb_panel_event_callbacks_t cb = {};
   cb.on_vsync = onVsync;
-  esp_lcd_rgb_panel_register_event_callbacks(panel, &cb, nullptr);
-  esp_lcd_panel_reset(panel);
-  esp_lcd_panel_init(panel);
+  esp_lcd_rgb_panel_register_event_callbacks(lcdPanel, &cb, nullptr);
+  esp_lcd_panel_reset(lcdPanel);
+  esp_lcd_panel_init(lcdPanel);
   void *a = nullptr, *b = nullptr;
-  if (c.num_fbs == 2) esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &a, &b);
-  else esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &a);
+  if (c.num_fbs == 2) esp_lcd_rgb_panel_get_frame_buffer(lcdPanel, 2, &a, &b);
+  else esp_lcd_rgb_panel_get_frame_buffer(lcdPanel, 1, &a);
   fb[0] = (uint16_t *)a;
   fb[1] = (uint16_t *)b;
   for (int i = 0; i < 2; i++)
@@ -94,7 +94,7 @@ inline void panelBegin() {
 /** Deze buffer laten tonen vanaf het volgende beeld, en wachten tot dat beeld begint. */
 inline void panelShow(uint16_t *buf) {
   xSemaphoreTake(vsyncSem, 0);  // oud seintje weg
-  esp_lcd_panel_draw_bitmap(panel, 0, 0, SCREEN_W, SCREEN_H, buf);
+  esp_lcd_panel_draw_bitmap(lcdPanel, 0, 0, SCREEN_W, SCREEN_H, buf);
   xSemaphoreTake(vsyncSem, pdMS_TO_TICKS(50));
 }
 
