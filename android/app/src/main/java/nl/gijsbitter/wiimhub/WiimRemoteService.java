@@ -556,6 +556,8 @@ public class WiimRemoteService extends MediaSessionService {
         boolean active() {
             // Mix op de telefoon: Spotify heeft daar al een speler; een stilstaande WiiM-speler erbij is dubbel.
             if (MixEngine.onPhone() && !playing && !loading) return false;
+            // Mix via de WiiM: de Spotify-app toont die al (Connect); ook tijdens jingles geen tweede speler.
+            if (MixEngine.onWiim()) return false;
             return online && !"0".equals(mode) && !mode.isEmpty() && PlaybackService.playingUri == null;
         }
 

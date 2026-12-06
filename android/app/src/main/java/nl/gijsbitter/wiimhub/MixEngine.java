@@ -119,6 +119,11 @@ final class MixEngine {
         return engine != null && engine.wiimHost == null;
     }
 
+    /** Speelt de mix via de WiiM? Ook dan toont Spotify (Connect) al een speler op de telefoon. */
+    static synchronized boolean onWiim() {
+        return engine != null && engine.wiimHost != null;
+    }
+
     /** Nummers die de telefoon-mix speelde (uri, tijdstip), zodat de app ze niet snel herhaalt. Leegt de lijst. */
     static synchronized String takePlayed(Context c) {
         SharedPreferences p = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
