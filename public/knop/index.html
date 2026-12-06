@@ -33,7 +33,7 @@
       <li>Vul daarna je wifi in. Het schermpje werkt alleen op <b>2,4 GHz</b>; bij de KPN Box heeft dat meestal dezelfde naam.</li>
     </ol>
     <p>
-      <esp-web-install-button manifest="manifest.json">
+      <esp-web-install-button manifest="/knop/manifest.json">
         <button slot="activate">Installeren</button>
         <span slot="unsupported">Deze browser kan niet via USB installeren. Gebruik Chrome of Edge op een computer.</span>
         <span slot="not-allowed">Open deze pagina via https.</span>
@@ -43,7 +43,7 @@
       Na de eerste keer werkt het schermpje zichzelf bij via wifi. Andere wifi? Klik op Installeren en kies "Change Wi-Fi".</p>
   </main>
   <script>
-    fetch('versie.txt', { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => {
+    fetch("/knop/versie.txt", { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => {
       if (v.trim()) document.getElementById('versie').textContent = 'Versie ' + v.trim() + '.';
     }).catch(() => {});
   </script>
