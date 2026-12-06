@@ -1011,6 +1011,8 @@ static lv_obj_t *text(lv_obj_t *parent, const lv_font_t *f, uint32_t color, int 
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_obj_set_style_text_align(l, align, 0);
   lv_label_set_long_mode(l, mode);
+  // Lichtkrant: ~1 pixel per beeldje (62 px/s bij 60 beelden/s); de standaard 40 px/s gaf schokkerige stapjes van 1 en 2 px.
+  if (mode == LV_LABEL_LONG_SCROLL_CIRCULAR) lv_obj_set_style_anim_duration(l, lv_anim_speed_clamped(62, 300, 60000), 0);
   lv_obj_align(l, LV_ALIGN_CENTER, x, y);
   lv_label_set_text(l, "");
   lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
@@ -1703,10 +1705,15 @@ void setup() {
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
-  const size_t bytes = 480 * 40 * 2;
+  // Tekenbuffers in het snelle interne geheugen (PSRAM is veel trager): dan haalt de lichtkrant 60 beelden/s.
+  const size_t bytes = 480 * 24 * 2;
+  auto buf = [](size_t n) {
+    void *b = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    return b ? b : heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+  };
   lv_display_t *disp = lv_display_create(480, 480);
   lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
-  lv_display_set_buffers(disp, heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM), heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM),
+  lv_display_set_buffers(disp, buf(bytes), buf(bytes),
                          bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
   lv_display_set_flush_cb(disp, flush);
   lv_indev_t *ind = lv_indev_create();
@@ -1920,5 +1927,5 @@ void loop() {
 
   screenLit = screenOn;
   lv_timer_handler();
-  delay(5);
+  delay(1);  // vaak terugkomen: elk beeldje op tijd, anders hapert de lichtkrant
 }
