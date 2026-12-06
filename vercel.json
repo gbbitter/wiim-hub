@@ -33,5 +33,10 @@
       "source": "/BitterFM.apk",
       "destination": "/api/apk"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "ontdek": false
+    }
+  }
 }

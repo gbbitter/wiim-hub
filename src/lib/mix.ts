@@ -132,6 +132,22 @@ async function wrappedTracks(): Promise<sp.Item[]> {
 /** Bronnen uit 'andere zenders' (zie 2b' in buildMix). */
 const STATION_SRC = new Set(['KINK', 'KEXP', 'Double J', 'Radio BOB']);
 
+/**
+ * Gijs 6 dec: 'slimmer, binnen mijn genres en verrast worden', zonder betaalde API. Elke ochtend kiest een geplande
+ * Claude-taak (met Gijs' abonnement) nieuwe nummers en zet ze in ontdek.json op de branch 'ontdek' van deze repo.
+ */
+const ONTDEK = 'https://raw.githubusercontent.com/gbbitter/wiim-hub/ontdek/ontdek.json';
+export const ONTDEK_SRC = 'Ontdekt door Claude';
+type OntdekTrack = { u: string; t: string; a: string; aid?: string; d?: string };
+async function ontdekTracks(): Promise<OntdekTrack[]> {
+  const r = await fetch(`${ONTDEK}?${Math.floor(Date.now() / 600_000)}`, { cache: 'no-store' });
+  if (!r.ok) return [];
+  const j = (await r.json()) as { datum?: string; nummers?: OntdekTrack[] };
+  // Ouder dan 3 dagen (taak liep niet)? Dan liever zonder.
+  if (j.datum && Date.now() - Date.parse(j.datum) > 3 * DAY) return [];
+  return (j.nummers ?? []).filter((t) => t.u?.startsWith('spotify:track:') && t.t && t.a);
+}
+
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
 export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]> {
   await takeNativePlayed();
@@ -150,7 +166,7 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
       c.score += pts;
       if (trusted && !c.trusted) Object.assign(c, { trusted, src });
       // Ook gedraaid op Pinguin? Dan telt hij als Pinguin, niet als 'Gehoord' (hartjes op Pinguin belanden in Gehoord).
-      else if ((src.startsWith('Pinguin') || STATION_SRC.has(src) || src === 'DB Gang' || src === 'Wrapped') && c.src === 'Gehoord op de radio') c.src = src;
+      else if ((src.startsWith('Pinguin') || src === ONTDEK_SRC || STATION_SRC.has(src) || src === 'DB Gang' || src === 'Wrapped') && c.src === 'Gehoord op de radio') c.src = src;
     } else {
       // Remasters, jubileum- en live-uitgaven hebben een nieuwe datum maar zijn oude nummers.
       const d = /remaster|anniversary|deluxe|\blive\b|re-?issue|edition/i.test(t.name) ? undefined : t.released;
@@ -166,7 +182,8 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   const PINGUIN_LISTS = ['7yYY5cEXypTP1UdmOiOgLe', '2JEZsH7GidmBW0Tjs8gglv', '6zWdcqysR2auQWqZANUgWM'];
   // Gijs 29 nov: 'DB Gang' van Dansende Beren (gedeelde lijst, veel nieuwe releases) als eigen bron, ruim 20%.
   const DB_GANG = '0jwBJF1IazZUqNbxz5AgIm';
-  const [heard, recent, dbGang, wrapped, ...pinLists] = await Promise.all([
+  const [ontdek, heard, recent, dbGang, wrapped, ...pinLists] = await Promise.all([
+    safe(ontdekTracks(), [] as OntdekTrack[]),
     safe(sp.heardTracks(), []),
     safe(sp.recentPlays(), []),
     safe(sp.playlist(DB_GANG).then((d) => d.tracks), [] as sp.Item[]),
@@ -181,6 +198,8 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   pinLists.forEach((l) => l.forEach((t) => add(t, 2, 'Pinguin (gedraaid)', true)));
   // Gijs 2 dec: zijn Spotify Wrapped ('Jouw favoriete nummers van 2026') ook in de mix.
   wrapped.forEach((t) => add(t, 2, 'Wrapped', true));
+  // Door Claude gekozen (al op genre en nieuwheid gecontroleerd): telt als vertrouwd.
+  ontdek.forEach((t) => add({ uri: t.u, name: t.t, subtitle: t.a, released: t.d, artistId: t.aid }, 2.5, ONTDEK_SRC, true));
 
   // 2. Radio: alleen Pinguin (vertrouwd) en KINK (genres gecontroleerd); andere zenders niet (Gijs: te veel meuk).
   // Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
@@ -360,17 +379,18 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   // (nieuw werk van artiesten die je hoort, nieuwe releases in je genres). Elke artiest één keer per mix.
   // Gijs 28 nov later: Gehoord is meestal ook Pinguin (dubbel) en meer zenders als bron. 29 nov: DB Gang erbij (ruim 20%).
   // Later op 29 nov: Pinguin en DB Gang even zwaar, daarna 'nieuwe muziek eruit, Pinguin iets meer'.
-  // 2 dec: Wrapped erbij. Nu: 35% Pinguin, 25% DB Gang, 15% andere zenders, 15% Wrapped, 10% Gehoord.
+  // 2 dec: Wrapped erbij. 6 dec: Claude-ontdekkingen erbij (verrassing). Nu: 30% Pinguin, 20% DB Gang,
+  // 20% Ontdekt door Claude, 10% andere zenders, 10% Wrapped, 10% Gehoord. Geen ontdek-lijst? Dan vullen de anderen aan.
   const cat = (c: Cand) =>
-    c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : c.src === 'DB Gang' ? 4 : c.src === 'Wrapped' ? 5 : 2;
-  const SHARE = [0.35, 0.1, 0, 0.15, 0.25, 0.15];
-  const pools: Cand[][] = [[], [], [], [], [], []];
+    c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : c.src === 'DB Gang' ? 4 : c.src === 'Wrapped' ? 5 : c.src === ONTDEK_SRC ? 6 : 2;
+  const SHARE = [0.3, 0.1, 0, 0.1, 0.2, 0.1, 0.2];
+  const pools: Cand[][] = [[], [], [], [], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
   const out: Cand[] = [];
-  const have = [0, 0, 0, 0, 0, 0];
+  const have = [0, 0, 0, 0, 0, 0, 0];
   while (out.length < size && pools.some((p) => p.length)) {
     // De soort die het verst achterloopt op zijn deel eerst; is die op, dan de volgende.
-    const order = [0, 1, 2, 3, 4, 5].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
+    const order = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => have[x] - SHARE[x] * (out.length + 1) - (have[y] - SHARE[y] * (out.length + 1)));
     const count = (a: string) => out.filter((c) => firstArtist(c.artist) === a).length;
     const recent = new Set(out.slice(-25).map((c) => firstArtist(c.artist)));
     // Per bron eerst een nieuwe artiest, anders een artiest die er pas één keer in zit; pas dan de volgende bron.
