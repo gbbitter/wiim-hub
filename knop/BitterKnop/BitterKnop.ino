@@ -1013,7 +1013,10 @@ static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *p) {
 
 static void queueCmd(const char *cmd) { xQueueSend(cmdQ, &cmd, 0); }
 
+// Alleen echt veranderen: elke aanroep laat LVGL het object opnieuw tekenen, en voor de hoes (480x480 uit PSRAM)
+// gaf dat elke paar seconden een hapering in de lichtkrant.
 static void setHidden(lv_obj_t *o, bool h) {
+  if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) == h) return;
   if (h) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
@@ -1030,6 +1033,19 @@ static String upper(const char *s) {
     } else o += (char)*p;
   }
   return o;
+}
+
+static void setWidth(lv_obj_t *o, int w) {
+  if (lv_obj_get_style_width(o, LV_PART_MAIN) != w) lv_obj_set_width(o, w);
+}
+static void setHeight(lv_obj_t *o, int h) {
+  if (lv_obj_get_style_height(o, LV_PART_MAIN) != h) lv_obj_set_height(o, h);
+}
+static void setBg(lv_obj_t *o, uint32_t c) {
+  if (!lv_color_eq(lv_obj_get_style_bg_color(o, LV_PART_MAIN), lv_color_hex(c))) lv_obj_set_style_bg_color(o, lv_color_hex(c), 0);
+}
+static void setColor(lv_obj_t *o, uint32_t c) {
+  if (!lv_color_eq(lv_obj_get_style_text_color(o, LV_PART_MAIN), lv_color_hex(c))) lv_obj_set_style_text_color(o, lv_color_hex(c), 0);
 }
 
 static lv_obj_t *panel(lv_obj_t *parent) {
@@ -1051,8 +1067,8 @@ static lv_obj_t *text(lv_obj_t *parent, const lv_font_t *f, uint32_t color, int 
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_obj_set_style_text_align(l, align, 0);
   lv_label_set_long_mode(l, mode);
-  // Lichtkrant: ~1 pixel per beeldje (62 px/s bij 60 beelden/s); de standaard 40 px/s gaf schokkerige stapjes van 1 en 2 px.
-  if (mode == LV_LABEL_LONG_SCROLL_CIRCULAR) lv_obj_set_style_anim_duration(l, lv_anim_speed_clamped(62, 300, 60000), 0);
+  // Lichtkrant: 1 pixel per beeldje van het paneel (45 Hz), dus 45 px/s; ongelijke stapjes zie je als schokken.
+  if (mode == LV_LABEL_LONG_SCROLL_CIRCULAR) lv_obj_set_style_anim_duration(l, lv_anim_speed_clamped(45, 300, 60000), 0);
   lv_obj_align(l, LV_ALIGN_CENTER, x, y);
   lv_label_set_text(l, "");
   lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
@@ -1357,9 +1373,9 @@ static void updateHome() {
   setText(hTime, t.c_str());
   for (int i = 0; i < 3; i++) {
     bool on = i == homeSel;
-    lv_obj_set_style_bg_color(hTile[i], lv_color_hex(on ? LIME : C_TILE), 0);
-    lv_obj_set_style_text_color(hTileIcon[i], lv_color_hex(on ? C_BG : 0xffffff), 0);
-    lv_obj_set_style_text_color(hTileText[i], lv_color_hex(on ? C_BG : 0xffffff), 0);
+    setBg(hTile[i], on ? LIME : C_TILE);
+    setColor(hTileIcon[i], on ? C_BG : 0xffffff);
+    setColor(hTileText[i], on ? C_BG : 0xffffff);
   }
   if (isPlaying()) {
     setText(hSubA, "NU OP DE WIIM");
@@ -1397,11 +1413,12 @@ static void updateMusic() {
   setText(chipL, chip.c_str());
   setHidden(chipL, chip.isEmpty());
   bool paused = !strcmp(view.state, "pause");
-  lv_obj_set_style_opa(artImg, paused ? LV_OPA_50 : LV_OPA_COVER, 0);
+  lv_opa_t opa = paused ? LV_OPA_50 : LV_OPA_COVER;
+  if (lv_obj_get_style_opa(artImg, LV_PART_MAIN) != opa) lv_obj_set_style_opa(artImg, opa, 0);
   setHidden(artImg, isIdle() || artShown < 0 || artNone);
   bool prog = view.dur > 0 && !isIdle();
   setHidden(progBg, !prog);
-  if (prog) lv_obj_set_width(progFg, constrain(140 * view.pos / max(1, view.dur), 0, 140));
+  if (prog) setWidth(progFg, constrain(140 * view.pos / max(1, view.dur), 0, 140));
 }
 
 static void updatePick() {
@@ -1454,15 +1471,16 @@ static void updateWeather() {
     snprintf(b, sizeof(b), "%s %d %s", DAYS[tm.tm_wday], tm.tm_mday, MONTHS[tm.tm_mon]);
     setText(dateL, upper(b).c_str());
   }
-  if (wxView.ok) {
+  static uint32_t wxDrawn = UINT32_MAX;
+  if (wxView.ok && wxDrawn != wxSeen) {
+    wxDrawn = wxSeen;
     setText(wIcon, wxIcon(wxView.code));
     lv_label_set_text_fmt(wTemp, "%d\xC2\xB0", (int)lroundf(wxView.now));
     String d = upper(weatherText(wxView.code)) + "\n" + String((int)lroundf(wxView.lo)) + "\xC2\xB0 / " +
                String((int)lroundf(wxView.hi)) + "\xC2\xB0  \xC2\xB7  " + String(wxView.rain) + "% REGEN";
     setText(wDesc, d.c_str());
     for (int i = 0; i < 4; i++) {
-      lv_obj_set_height(hBar[i], max(4, wxView.hrain[i] * 34 / 100));
-      lv_obj_align(hBar[i], LV_ALIGN_BOTTOM_MID, (i * 2 - 3) * 49, -(240 - 84));
+      setHeight(hBar[i], max(4, wxView.hrain[i] * 34 / 100));
       lv_label_set_text_fmt(hTemp[i], "%d\xC2\xB0", (int)lroundf(wxView.temp[i]));
       lv_label_set_text_fmt(hHour[i], "%02d:00", wxView.hour[i]);
     }
@@ -1479,7 +1497,7 @@ static void updateWeather() {
   if (!view.online && view.wifi) pill = view.everOnline ? "WIIM NIET BEREIKBAAR" : "WIIM ZOEKEN";
   setText(pillL, pill.c_str());
   lv_obj_update_layout(pillL);
-  lv_obj_set_width(pillBg, min(258, (int)lv_obj_get_width(pillL) + 28));
+  setWidth(pillBg, min(258, (int)lv_obj_get_width(pillL) + 28));
   setHidden(pillBg, pill.isEmpty());
 }
 
@@ -1525,11 +1543,11 @@ static void updateAgenda() {
     const Row &row = rows[agOffset + r];
     if (!row.it) {
       bool m = !strcmp(row.label, "MORGEN");
-      lv_obj_set_style_text_color(aTitle[r], lv_color_hex(m ? LIME : C_DIM), 0);
+      setColor(aTitle[r], m ? LIME : C_DIM);
       setText(aTitle[r], row.label);
       continue;
     }
-    lv_obj_set_style_text_color(aTitle[r], lv_color_hex(0xffffff), 0);
+    setColor(aTitle[r], 0xffffff);
     setText(aTime[r], row.it->t[0] ? row.it->t : "");
     setText(aTitle[r], upper(row.it->title).c_str());
     for (int k = 0; k < row.it->nc; k++) {
