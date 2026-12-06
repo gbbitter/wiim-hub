@@ -56,6 +56,7 @@ struct Status {
   char artist[160] = "";
   char art[320] = "";
   char uri[200] = "";
+  char station[48] = "";  // zendernaam uit de stream (icy-name)
   int pos = 0, dur = 0;  // seconden (Spotify)
   uint32_t seq = 0;  // telt op bij elke wijziging
 };
@@ -499,22 +500,35 @@ static String urlencode(const String &v) {
   return o;
 }
 
-static void radioNow(const String &uri, String &title, String &artist, String &art) {
+static String radioDiag = "nog niets";  // voor de instellingenpagina
+
+static void radioNow(const String &uri, String &title, String &artist, String &art, String &station) {
   WiFiClientSecure tls;
   tls.setInsecure();
   HTTPClient h;
   h.useHTTP10(true);
   h.setTimeout(9000);
-  if (!h.begin(tls, String("https://radio.gijsbitter.nl/api/knop-nu?url=") + urlencode(uri))) return;
-  if (h.GET() == 200) {
+  if (!h.begin(tls, String("https://radio.gijsbitter.nl/api/knop-nu?url=") + urlencode(uri))) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    radioDiag = "kon niet beginnen";
+    xSemaphoreGive(lock);
+    return;
+  }
+  int code = h.GET();
+  if (code == 200) {
     JsonDocument d;
     if (!deserializeJson(d, h.getStream())) {
       title = d["title"] | "";
       artist = d["artist"] | "";
       art = d["art"] | "";
+      station = d["station"] | "";
     }
   }
   h.end();
+  String diag = "HTTP " + String(code) + ": " + artist + " - " + title + " (" + station + ")";
+  xSemaphoreTake(lock, portMAX_DELAY);
+  radioDiag = diag;
+  xSemaphoreGive(lock);
 }
 
 /** Hoes via iTunes (altijd een gewone JPEG van 480x480), als de hoes van de WiiM ontbreekt of niet te lezen is. */
@@ -678,7 +692,7 @@ static void netTask(void *) {
   bool timeSet = false, mdns = false;
   uint32_t lastAgenda = 0;
   int fails = 0;
-  String lastArt, lastArtKey, lastKey, radioUri, radioTitle, radioArtist, radioArt;
+  String lastArt, lastArtKey, lastKey, radioUri, radioTitle, radioArtist, radioArt, radioStation;
   uint32_t lastRadio = 0;
   int sentVol = -1;
 
@@ -791,12 +805,19 @@ static void netTask(void *) {
         // Radiostream zonder titel/hoes van de WiiM: vragen aan radio.gijsbitter.nl (ICY + iTunes-hoes).
         String uri = unhex(doc["uri"] | "");
         uri.trim();
-        bool stream = uri.startsWith("http") && (radio || title.isEmpty() || title.startsWith("http"));
+        // Bij een stream die BitterFM start, staat het adres in de titel en is 'uri' leeg (zoals de app ook leest).
+        String rawTitle = unhex(doc["Title"] | "");
+        rawTitle.trim();
+        if (!uri.startsWith("http") && rawTitle.startsWith("http")) uri = rawTitle;
+        bool urlTitle = rawTitle.startsWith("http") || title.startsWith("http") || title.indexOf(".mp3") >= 0 || title.indexOf(".aac") >= 0 ||
+                        title.indexOf(".m3u") >= 0;
+        if (urlTitle) title = "";  // een adres is geen titel
+        bool stream = uri.startsWith("http") && mode != "31" && (radio || title.isEmpty());
         if (stream && (state == "play" || state == "load")) {
           if (uri != radioUri || now - lastRadio > 15000) {
             radioUri = uri;
             lastRadio = now;
-            radioNow(uri, radioTitle, radioArtist, radioArt);
+            radioNow(uri, radioTitle, radioArtist, radioArt, radioStation);
           }
           if (radioTitle.length()) {
             title = radioTitle;
@@ -805,13 +826,13 @@ static void netTask(void *) {
           }
         } else if (!stream) {
           radioUri = "";
-          radioTitle = radioArtist = radioArt = "";
+          radioTitle = radioArtist = radioArt = radioStation = "";
         }
 
         xSemaphoreTake(lock, portMAX_DELAY);
         bool volFresh = millis() - volTouchedAt > 2500;
         if (!st.online || !st.wifi || strcmp(st.state, state.c_str()) || strcmp(st.mode, mode.c_str()) ||
-            strcmp(st.title, title.c_str()) || strcmp(st.artist, artist.c_str()) || strcmp(st.art, art.c_str()) ||
+            strcmp(st.title, title.c_str()) || strcmp(st.artist, artist.c_str()) || strcmp(st.art, art.c_str()) || strcmp(st.station, stream ? radioStation.c_str() : "") ||
             (volFresh && st.vol != vol) || st.pos / 5 != pos / 5 || st.dur != dur) {
           st.pos = pos;
           st.dur = dur;
@@ -822,6 +843,7 @@ static void netTask(void *) {
           strlcpy(st.artist, artist.c_str(), sizeof(st.artist));
           strlcpy(st.art, art.c_str(), sizeof(st.art));
           strlcpy(st.uri, uri.c_str(), sizeof(st.uri));
+          strlcpy(st.station, stream ? radioStation.c_str() : "", sizeof(st.station));
           if (volFresh) st.vol = vol;
           st.seq++;
         }
@@ -928,6 +950,10 @@ static void webPage(const char *note) {
   h += F("<form method=post action=/bijwerken><button>Nu bijwerken</button></form>"
          "<p><small>Nieuwe versies komen vanzelf binnen zodra er niets speelt. Met deze knop meteen.</small></p>");
   h += "<p><small>Versie " + String(FW_VERSION) + " &middot; " + esc(updStatus) + "</small></p>";
+  xSemaphoreTake(lock, portMAX_DELAY);
+  String now = "mode " + String(st.mode) + " &middot; " + esc(st.uri) + " &middot; " + esc(radioDiag);
+  xSemaphoreGive(lock);
+  h += "<p><small>Nu: " + now + "</small></p>";
   // Ter controle: https (weer, agenda, hoezen) heeft ~40 kB aaneengesloten intern geheugen nodig.
   h += "<p><small>Intern geheugen vrij " + String(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024) + " kB, grootste blok " +
        String(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024) + " kB</small></p>";
@@ -1397,12 +1423,13 @@ static String sourceName() {
     if (q > 0) r = r.substring(0, q);
     if (r.length() && u.startsWith(r)) return upper(picks[i].name);
   }
+  if (view.station[0]) return upper(view.station);
   return isRadio(view.mode) || String(view.uri).startsWith("http") ? "RADIO" : "";
 }
 
 static void updateMusic() {
   String title = view.title, artist = view.artist;
-  if (title.isEmpty()) title = isRadio(view.mode) ? "Radio" : "BitterFM";
+  if (title.isEmpty()) title = view.station[0] ? view.station : isRadio(view.mode) || view.uri[0] ? "Radio" : "BitterFM";
   if (isIdle()) {
     title = "Er speelt niets";
     artist = pickN ? "Veeg omhoog om te kiezen" : "";

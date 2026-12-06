@@ -4,7 +4,7 @@
 import http from 'node:http';
 import https from 'node:https';
 
-/** Eerste StreamTitle uit de stream lezen (volgt max. 3 doorverwijzingen). */
+/** Eerste StreamTitle uit de stream lezen (volgt max. 3 doorverwijzingen), met de zendernaam (icy-name). */
 function icyTitle(url, hops = 0) {
   return new Promise((resolve) => {
     let done = false;
@@ -20,12 +20,16 @@ function icyTitle(url, hops = 0) {
     const req = lib.get(url, { headers: { 'Icy-MetaData': '1', 'User-Agent': 'BitterFM-knop' } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) {
         const next = new URL(res.headers.location, url).toString();
-        finish(null);
+        // Niet finish(null): dan was de belofte al ingelost en kwam de titel na de doorverwijzing nooit aan.
+        done = true;
+        clearTimeout(timer);
+        try { req.destroy(); } catch {}
         icyTitle(next, hops + 1).then(resolve);
         return;
       }
       const metaint = Number(res.headers['icy-metaint']);
-      if (res.statusCode !== 200 || !metaint) return finish(null);
+      const name = String(res.headers['icy-name'] || '').trim();
+      if (res.statusCode !== 200 || !metaint) return finish(name ? { title: null, name } : null);
       let buf = Buffer.alloc(0);
       res.on('data', (chunk) => {
         buf = Buffer.concat([buf, chunk]);
@@ -34,9 +38,9 @@ function icyTitle(url, hops = 0) {
         if (buf.length < metaint + 1 + len) return;
         const meta = buf.subarray(metaint + 1, metaint + 1 + len).toString('utf8');
         const m = meta.match(/StreamTitle='(.*?)';/);
-        finish(m ? m[1] : '');
+        finish({ title: m ? m[1] : '', name });
       });
-      res.on('error', () => finish(null));
+      res.on('error', () => finish(name ? { title: null, name } : null));
     });
     req.on('error', () => finish(null));
   });
@@ -77,10 +81,10 @@ export default async function handler(req, res) {
     return res.status(200).send(JSON.stringify({ title: params.get('title'), artist: params.get('artist'), art }));
   }
   if (!/^https?:\/\//.test(url)) return res.status(400).send('{"error":"url ontbreekt"}');
-  const raw = await icyTitle(url);
-  const s = split(raw);
+  const icy = await icyTitle(url);
+  const s = split(icy?.title);
   const art = s ? await cover(s.artist, s.title) : '';
   // Kort in de CDN bewaren: alle knoppen (en herhaalde vragen) delen één uitlezing.
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=15');
-  res.status(200).send(JSON.stringify({ title: s?.title || '', artist: s?.artist || '', art }));
+  res.status(200).send(JSON.stringify({ title: s?.title || '', artist: s?.artist || '', art, station: icy?.name || '' }));
 }
