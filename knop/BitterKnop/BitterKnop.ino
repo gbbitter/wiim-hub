@@ -320,28 +320,35 @@ static volatile bool forceUpdate = false;
 static String updStatus = "nog niet gecontroleerd";  // voor de instellingenpagina  // knop 'Nu bijwerken' op de instellingenpagina
 
 /** Kijkt of er een nieuwere versie is; installeert als er niets speelt (of als het gevraagd is). */
-static void checkUpdate(bool busy) {
-  WiFiClientSecure tls;
-  tls.setInsecure();
-  HTTPClient h;
-  h.setTimeout(5000);
-  if (!h.begin(tls, String(UPDATE_BASE) + "versie.txt")) return;
-  int code = h.GET();
-  String body = code == 200 ? h.getString() : "";
-  h.end();
+static bool checkUpdate(bool busy) {
+  int code;
+  String body;
+  {
+    WiFiClientSecure tls;
+    tls.setInsecure();
+    HTTPClient h;
+    h.setTimeout(5000);
+    if (!h.begin(tls, String(UPDATE_BASE) + "versie.txt")) return false;
+    code = h.GET();
+    body = code == 200 ? h.getString() : "";
+    h.end();
+  }  // verbinding hier helemaal opgeruimd: de download heeft het geheugen nodig
   long v = body.toInt();
   if (code != 200) {
     updStatus = "versie-check mislukt (" + String(code) + ")";
-    return;
+    return false;
   }
   if (v <= FW_VERSION) {
     updStatus = "dit is de nieuwste versie (online: " + String(v) + ")";
-    return;
+    return true;
   }
   updStatus = "versie " + String(v) + " staat klaar" + (busy && !forceUpdate ? ": installeert zodra er niets speelt" : "");
-  if (busy && !forceUpdate) return;  // muziek speelt: later opnieuw proberen
+  if (busy && !forceUpdate) return true;  // muziek speelt: later opnieuw proberen
   forceUpdate = false;
   updating = true;
+  // Vaste verbinding met de WiiM sluiten: elke https-verbinding kost ~40 kB intern geheugen (fw 14: 'connection refused').
+  wiimHttp.end();
+  wiimTls.stop();
   WiFiClientSecure tls2;
   tls2.setInsecure();
   httpUpdate.rebootOnUpdate(true);
@@ -353,7 +360,9 @@ static void checkUpdate(bool busy) {
     p.begin("knop", false);
     p.putString("upderr", updStatus);
     p.end();
+    return false;
   }
+  return true;
 }
 
 /* ------------------------------------------------------------------ weer */
@@ -877,7 +886,8 @@ static void netTask(void *) {
       xSemaphoreTake(lock, portMAX_DELAY);
       bool busy = st.online && (!strcmp(st.state, "play") || !strcmp(st.state, "load"));
       xSemaphoreGive(lock);
-      checkUpdate(busy);
+      // Mislukt? Over 1 minuut opnieuw in plaats van 10.
+      if (!checkUpdate(busy)) lastUpdate = now - 9UL * 60 * 1000;
       forceUpdate = false;
     }
     delay(30);
@@ -1806,6 +1816,11 @@ void setup() {
   web.on("/bijwerken", HTTP_POST, []() {
     forceUpdate = true;
     webPage("Zoeken naar een nieuwe versie... Is die er, dan toont het scherm BIJWERKEN en start de knop zo opnieuw. Deze pagina ververst zichzelf over 25 seconden.<meta http-equiv=refresh content='25;url=/'>");
+  });
+  web.on("/herstart", HTTP_GET, []() {
+    web.send(200, "text/plain", "herstart");
+    delay(300);
+    ESP.restart();
   });
   // Vanuit de app of de link op radio.gijsbitter.nl/knop (gewone link = GET).
   web.on("/bijwerken", HTTP_GET, []() {
