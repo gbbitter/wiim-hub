@@ -891,6 +891,9 @@ static void webPage(const char *note) {
   h += F("<form method=post action=/bijwerken><button>Nu bijwerken</button></form>"
          "<p><small>Nieuwe versies komen vanzelf binnen zodra er niets speelt. Met deze knop meteen.</small></p>");
   h += "<p><small>Versie " + String(FW_VERSION) + " &middot; " + esc(updStatus) + "</small></p>";
+  // Ter controle: https (weer, agenda, hoezen) heeft ~40 kB aaneengesloten intern geheugen nodig.
+  h += "<p><small>Intern geheugen vrij " + String(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024) + " kB, grootste blok " +
+       String(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024) + " kB</small></p>";
   web.send(200, "text/html; charset=utf-8", h);
 }
 
@@ -1705,12 +1708,9 @@ void setup() {
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
-  // Tekenbuffers in het snelle interne geheugen (PSRAM is veel trager): dan haalt de lichtkrant 60 beelden/s.
-  const size_t bytes = 480 * 24 * 2;
-  auto buf = [](size_t n) {
-    void *b = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    return b ? b : heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
-  };
+  // Tekenbuffers in PSRAM. NIET in intern geheugen (fw 12): dan bleef te weinig over voor https (weer, agenda, hoezen).
+  const size_t bytes = 480 * 40 * 2;
+  auto buf = [](size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); };
   lv_display_t *disp = lv_display_create(480, 480);
   lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
   lv_display_set_buffers(disp, buf(bytes), buf(bytes),
