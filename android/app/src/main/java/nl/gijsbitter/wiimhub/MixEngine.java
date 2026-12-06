@@ -49,12 +49,14 @@ final class MixEngine {
                 .put("at", System.currentTimeMillis());
             c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("state", st.toString()).apply();
         } catch (Exception ignored) {}
+        WiimRemoteService.refresh();
         WiimLog.add("BitterFM-mix gestart (" + (wiimHost == null || wiimHost.isEmpty() ? "telefoon" : "WiiM") + ", " + uris.size() + " nummers)");
     }
 
     static synchronized void stop() {
         if (engine != null) engine.quit();
         engine = null;
+        WiimRemoteService.refresh();
     }
 
     /** Liep er een mix toen de app werd gestopt? Dan weer meekijken (stopt vanzelf als hij niet meer speelt). */
@@ -110,6 +112,11 @@ final class MixEngine {
 
     static synchronized boolean running() {
         return engine != null;
+    }
+
+    /** Speelt de mix op de telefoon (niet op de WiiM)? Dan toont Spotify zelf al de speler. */
+    static synchronized boolean onPhone() {
+        return engine != null && engine.wiimHost == null;
     }
 
     /** Nummers die de telefoon-mix speelde (uri, tijdstip), zodat de app ze niet snel herhaalt. Leegt de lijst. */

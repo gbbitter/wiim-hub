@@ -322,6 +322,15 @@ public class WiimRemoteService extends MediaSessionService {
      * Sessie alleen zolang er thuis iets speelt. Bluetooth (de auto) volgt maar één sessie per app;
      * een lege WiiM-sessie ernaast zorgde dat de auto geen titel/artiest van de telefoonspeler kreeg.
      */
+    /** Mix gestart/gestopt: speler meteen tonen of weghalen, niet pas bij de volgende uitleesronde. */
+    static void refresh() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            WiimRemoteService r = running;
+            if (r == null || r.player == null) return;
+            r.player.pollSoon(0);
+        });
+    }
+
     void syncSession() {
         boolean want = player.active();
         if (want && session == null) {
@@ -545,6 +554,8 @@ public class WiimRemoteService extends MediaSessionService {
 
         /** Speelt (of pauzeert) er thuis iets, en niet op de telefoon? Alleen dan een speler tonen. */
         boolean active() {
+            // Mix op de telefoon: Spotify heeft daar al een speler; een stilstaande WiiM-speler erbij is dubbel.
+            if (MixEngine.onPhone() && !playing && !loading) return false;
             return online && !"0".equals(mode) && !mode.isEmpty() && PlaybackService.playingUri == null;
         }
 
