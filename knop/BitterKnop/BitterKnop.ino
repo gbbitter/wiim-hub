@@ -406,6 +406,40 @@ static void fetchAgenda(const String &link) {
   xSemaphoreGive(lock);
 }
 
+/* ------------------------------------------------------------------ radio: nummer + hoes */
+
+static String urlencode(const String &v) {
+  String o;
+  const char *hex = "0123456789ABCDEF";
+  for (unsigned char c : v) {
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') o += (char)c;
+    else {
+      o += '%';
+      o += hex[c >> 4];
+      o += hex[c & 15];
+    }
+  }
+  return o;
+}
+
+static void radioNow(const String &uri, String &title, String &artist, String &art) {
+  WiFiClientSecure tls;
+  tls.setInsecure();
+  HTTPClient h;
+  h.useHTTP10(true);
+  h.setTimeout(9000);
+  if (!h.begin(tls, String("https://radio.gijsbitter.nl/api/knop-nu?url=") + urlencode(uri))) return;
+  if (h.GET() == 200) {
+    JsonDocument d;
+    if (!deserializeJson(d, h.getStream())) {
+      title = d["title"] | "";
+      artist = d["artist"] | "";
+      art = d["art"] | "";
+    }
+  }
+  h.end();
+}
+
 /* ------------------------------------------------------------------ netwerktaak (core 0) */
 
 static void netTask(void *) {
@@ -414,7 +448,8 @@ static void netTask(void *) {
   bool timeSet = false, mdns = false;
   uint32_t lastAgenda = 0;
   int fails = 0;
-  String lastArt, lastKey;
+  String lastArt, lastKey, radioUri, radioTitle, radioArtist, radioArt;
+  uint32_t lastRadio = 0;
   int sentVol = -1;
 
   for (;;) {
@@ -498,6 +533,26 @@ static void netTask(void *) {
           art = lastArt;
         }
         lastKey = key;
+
+        // Radiostream zonder titel/hoes van de WiiM: vragen aan radio.gijsbitter.nl (ICY + iTunes-hoes).
+        String uri = unhex(doc["uri"] | "");
+        uri.trim();
+        bool stream = uri.startsWith("http") && (radio || title.isEmpty() || title.startsWith("http"));
+        if (stream && (state == "play" || state == "load")) {
+          if (uri != radioUri || now - lastRadio > 15000) {
+            radioUri = uri;
+            lastRadio = now;
+            radioNow(uri, radioTitle, radioArtist, radioArt);
+          }
+          if (radioTitle.length()) {
+            title = radioTitle;
+            artist = radioArtist;
+            art = radioArt;
+          }
+        } else if (!stream) {
+          radioUri = "";
+          radioTitle = radioArtist = radioArt = "";
+        }
 
         xSemaphoreTake(lock, portMAX_DELAY);
         bool volFresh = millis() - volTouchedAt > 2500;
