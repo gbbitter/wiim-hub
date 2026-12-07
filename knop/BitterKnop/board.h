@@ -66,9 +66,10 @@ inline void panelBegin() {
   c.de_gpio_num = 40;
   c.pclk_gpio_num = 41;
   c.disp_gpio_num = GPIO_NUM_NC;
-  const int pins[16] = {5, 45, 48, 47, 21,          // B0-B4
+  // Rood en blauw omgedraaid t.o.v. Elecrows pinnamen: zo kwam limoen (#c8fa0a) als turkoois op het scherm (Gijs 7 dec).
+  const int pins[16] = {46, 3, 8, 18, 17,           // bits 0-4
                         14, 13, 12, 11, 10, 9,      // G0-G5
-                        46, 3, 8, 18, 17};          // R0-R4
+                        5, 45, 48, 47, 21};         // bits 11-15
   for (int i = 0; i < 16; i++) c.data_gpio_nums[i] = pins[i];
   c.flags.disp_active_low = true;
   c.flags.fb_in_psram = true;
