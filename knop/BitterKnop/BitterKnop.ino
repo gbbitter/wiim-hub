@@ -882,12 +882,23 @@ static void netTask(void *) {
             lastRadio = now;
             radioNow(uri, radioTitle, radioArtist, radioArt, radioStation);
             // Pinguin: hun eigen nummerlijst gaat voor (stream hangt vaak); hoes erbij via iTunes.
+            // Lukt de lijst even niet (time-out, geheugen), dan het laatst goede Pinguin-nummer houden en niet
+            // terugvallen op de hangende streamtitel ('Grandmas House', Gijs 7 dec).
             if (const char *pid = pinguinId(uri)) {
+              static String pinId, pinA, pinT, pinArt;
+              static uint32_t pinAt = 0;
               String pa, pt;
-              if (pinguinNow(pid, pa, pt) && (pa != radioArtist || pt != radioTitle)) {
-                radioArtist = pa;
-                radioTitle = pt;
-                radioArt = coverLookup(pa, pt);
+              if (pinguinNow(pid, pa, pt)) {
+                if (pinId != pid || pa != pinA || pt != pinT) pinArt = coverLookup(pa, pt);
+                pinId = pid;
+                pinA = pa;
+                pinT = pt;
+                pinAt = now;
+              }
+              if (pinId == pid && pinAt && now - pinAt < 600000) {
+                radioArtist = pinA;
+                radioTitle = pinT;
+                radioArt = pinArt;
               }
             }
           }
