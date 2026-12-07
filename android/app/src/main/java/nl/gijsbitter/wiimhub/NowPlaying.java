@@ -75,6 +75,7 @@ final class NowPlaying {
 
     static synchronized void setSource(android.content.Context ctx, String url, String type, String api) {
         Jaarlog.init(ctx);
+        PinguinSite.init(ctx);
         String u = url == null ? "" : url, t = type == null ? "" : type, a = api == null ? "" : api;
         boolean changed = !u.equals(streamUrl) || !t.equals(apiType) || !a.equals(apiUrl);
         // Andere zender op de WiiM gestart vanuit de app: telt als net begonnen.
@@ -93,6 +94,7 @@ final class NowPlaying {
     /** Laatst bekende bron terugzetten als de dienst start zonder dat de app open is geweest. */
     static synchronized void restore(android.content.Context ctx) {
         Jaarlog.init(ctx);
+        PinguinSite.init(ctx);
         if (!streamUrl.isEmpty()) {
             startPoller();
             return;

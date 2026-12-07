@@ -23,6 +23,38 @@ final class PinguinSite {
     private static String cachedId = null, siteTitle = null, liveSeen = null;
     private static long fetchedAt = 0, differentSince = 0;
 
+    /**
+     * Streamtitels die al eens bleven hangen (bv. dagenlang 'Grandmas House', Gijs 7 dec). Zie je die weer,
+     * dan meteen de site, niet eerst weer een minuut de oude titel. Bewaard, zodat het ook na een herstart geldt.
+     */
+    private static final java.util.LinkedHashSet<String> stuck = new java.util.LinkedHashSet<>();
+    private static android.content.SharedPreferences prefs;
+
+    static synchronized void init(android.content.Context ctx) {
+        if (prefs != null || ctx == null) return;
+        prefs = ctx.getApplicationContext().getSharedPreferences("pinguinSite", android.content.Context.MODE_PRIVATE);
+        for (String t : prefs.getString("stuck", "").split("\n")) if (!t.isEmpty()) stuck.add(t);
+        // Hangt al dagen (7 dec): meteen bekend, ook bij een eerste start.
+        stuck.add(NowPlaying.norm("Grandmas House - Baby You're A Winner"));
+    }
+
+    private static boolean isStuck(String t) {
+        return t != null && !t.trim().isEmpty() && stuck.contains(NowPlaying.norm(t));
+    }
+
+    private static void markStuck(String t) {
+        if (!stuck.add(NowPlaying.norm(t))) return;
+        while (stuck.size() > 20) stuck.remove(stuck.iterator().next());
+        if (prefs != null) prefs.edit().putString("stuck", String.join("\n", stuck)).apply();
+    }
+
+    /** Ruwe streamtitel voor de app: een bekende hangende Pinguin-titel nooit tonen, maar die van de site (of niets). */
+    static synchronized String clean(String url, String raw) {
+        String id = id(url);
+        if (id == null || !isStuck(raw)) return raw;
+        return siteTitle != null && id.equals(cachedId) ? siteTitle : "";
+    }
+
     /** Pinguin-zender-id op de site bij dit stream-adres, of null (geen Pinguin). Lijst uit pinguinradio.com/api/streams-web. */
     static String id(String url) {
         if (url == null) return null;
@@ -67,7 +99,8 @@ final class PinguinSite {
         }
         if (siteTitle == null || live == null || live.trim().isEmpty()) {
             differentSince = 0;
-            return inStream;
+            // Bekende hangende titel en de site nog niet gelezen: liever niets dan die oude titel.
+            return isStuck(live) || isStuck(inStream) ? "" : inStream;
         }
         // Stream zendt iets nieuws uit: opnieuw beginnen met tellen.
         if (!live.equals(liveSeen)) {
@@ -78,8 +111,10 @@ final class PinguinSite {
             differentSince = 0;
             return inStream;
         }
+        if (isStuck(live)) return siteTitle;
         if (differentSince == 0) differentSince = now;
         if (now - differentSince < HANG_MS) return inStream;
+        markStuck(live);
         if (!same(siteTitle, inStream == null ? "" : inStream)) WiimLog.add("Pinguin: streamtitel hangt (" + live + "), site: " + siteTitle);
         return siteTitle;
     }

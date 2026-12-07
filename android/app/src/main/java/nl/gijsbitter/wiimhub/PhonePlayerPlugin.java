@@ -109,7 +109,7 @@ public class PhonePlayerPlugin extends Plugin {
         o.put("artist", md.artist != null ? md.artist.toString() : null);
         o.put("station", md.station != null ? md.station.toString() : null);
         o.put("error", lastError);
-        o.put("streamTitle", PlaybackService.streamTitle);
+        o.put("streamTitle", PinguinSite.clean(PlaybackService.playingUri, PlaybackService.streamTitle));
         return o;
     }
 

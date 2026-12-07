@@ -47,7 +47,7 @@ public class WiimHttpPlugin extends Plugin {
      * Ophogen bij elke wijziging in de native code. De update-knop gebruikt dit
      * om te zien of een nieuwe webversie een nieuwe APK nodig heeft.
      */
-    public static final int NATIVE_API = 90;
+    public static final int NATIVE_API = 91;
 
     /** Wat er nu speelt (artiest/titel) voor de melding, het vergrendelscherm en de auto. */
     @PluginMethod
@@ -516,7 +516,7 @@ public class WiimHttpPlugin extends Plugin {
             String[] r = icyRead(urlStr);
             JSObject ret = new JSObject();
             if (r[0] != null) ret.put("name", r[0]);
-            if (r[1] != null) ret.put("title", r[1]);
+            if (r[1] != null) ret.put("title", PinguinSite.clean(urlStr, r[1]));
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("ICY: " + e.getMessage());
