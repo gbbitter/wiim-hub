@@ -1487,7 +1487,7 @@ static void buildMusic(lv_obj_t *scr) {
   // Groot en stil (Gijs 8 dec: op 1-2 meter slecht leesbaar): titel max. 2 regels, artiest 1 regel, geen lichtkrant.
   titleL = text(pMusic, &ant_64, 0xffffff, 340, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
   lv_obj_set_style_text_line_space(titleL, -18, 0);
-  lv_obj_align(titleL, LV_ALIGN_BOTTOM_MID, 0, -112);  // onderkant vast; korte titel = 1 regel laag
+
   artistL = text(pMusic, &bc_40, LIME, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
   lv_obj_align(artistL, LV_ALIGN_BOTTOM_MID, 0, -62);
   progBg = box(pMusic, 140, 5, 0x555555, 3);
@@ -1652,6 +1652,31 @@ static void updateHome() {
   }
 }
 
+/**
+ * Tekst zo groot mogelijk zonder afkappen: eerst f1 (max. n1 regels), dan f2 (n2), anders f3 (n3, uiterste
+ * noodgreep: daar pas afkappen). ls = regelafstand-correctie (Anton heeft veel lucht boven en onder).
+ */
+static void fitText(lv_obj_t *l, const char *t, const lv_font_t *f1, int n1, int ls1, const lv_font_t *f2, int n2, int ls2,
+                    const lv_font_t *f3, int n3) {
+  const lv_font_t *fs[3] = {f1, f2, f3};
+  int ns[3] = {n1, n2, n3}, lss[3] = {ls1, ls2, 0};
+  lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+  for (int i = 0; i < 3; i++) {
+    lv_obj_set_style_text_font(l, fs[i], 0);
+    lv_obj_set_style_text_line_space(l, lss[i], 0);
+    lv_obj_set_height(l, LV_SIZE_CONTENT);
+    lv_label_set_text(l, t);
+    lv_obj_update_layout(l);
+    int lh = fs[i]->line_height + lss[i];
+    int maxH = ns[i] * lh - lss[i] + 4;
+    if (lv_obj_get_height(l) <= maxH) return;
+    if (i == 2) {
+      lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+      lv_obj_set_height(l, maxH);
+    }
+  }
+}
+
 /** Naam van de zender die de WiiM nu speelt (uit de lijst van de app), anders RADIO of SPOTIFY. */
 static String sourceName() {
   if (!strcmp(view.mode, "31")) return "SPOTIFY";
@@ -1673,22 +1698,18 @@ static void updateMusic() {
     title = "Er speelt niets";
     artist = pickN ? "Veeg omhoog om te kiezen" : "";
   }
-  // Titel: 1 of 2 regels; langer = afkappen met '...' (vaste hoogte van 2 regels).
-  static String shownTitle;
-  String up = upper(title.c_str());
-  if (up != shownTitle) {
+  // Alles leesbaar, niets afgekapt (Gijs 8 dec): past het niet groot, dan kleiner en een regel extra.
+  // Artiest onderaan vast, titel er direct boven.
+  static String shownTitle, shownArtist;
+  String up = upper(title.c_str()), ua = upper(artist.c_str());
+  if (up != shownTitle || ua != shownArtist) {
     shownTitle = up;
-    lv_obj_set_height(titleL, LV_SIZE_CONTENT);
-    lv_label_set_long_mode(titleL, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(titleL, up.c_str());
-    lv_obj_update_layout(titleL);
-    int two = 2 * (ant_64.line_height - 18) + 18;
-    if (lv_obj_get_height(titleL) > two) {
-      lv_label_set_long_mode(titleL, LV_LABEL_LONG_DOT);
-      lv_obj_set_height(titleL, two);
-    }
+    shownArtist = ua;
+    fitText(artistL, ua.c_str(), &bc_40, 1, 0, &bc_30, 2, -4, &bc_22, 3);
+    lv_obj_align(artistL, LV_ALIGN_BOTTOM_MID, 0, -62);
+    fitText(titleL, up.c_str(), &ant_64, 2, -18, &ant_48, 3, -12, &bc_30, 4);
+    lv_obj_align_to(titleL, artistL, LV_ALIGN_OUT_TOP_MID, 0, 0);
   }
-  setText(artistL, upper(artist.c_str()).c_str());
   String chip = isIdle() ? String("") : sourceName();
   setText(chipL, chip.c_str());
   setHidden(chipL, chip.isEmpty());
