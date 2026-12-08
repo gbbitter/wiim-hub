@@ -42,6 +42,16 @@ static const char *WEATHER_LON = "4.46";
 static const int VOL_STEP = 2;                      // per klik van de knop
 // Schermen (hier bovenaan: Arduino zet functiekoppen vóór de eerste functie).
 enum View { V_HOME, V_MUSIC, V_PICK, V_WEATHER, V_AGENDA };
+// Schermdraaiing (zie setRotation).
+static uint16_t *srcBuf = nullptr;
+static int rotDeg = 305;
+static int32_t rotC = 65536, rotS = 0;  // cos en sin x 65536
+static volatile bool rotDirty = false;
+static int pendingRot = 305;
+static int frontFb = 0;
+static lv_area_t dirty[32];
+static int dirtyN = 0;
+static bool dirtyAll = false;
 
 /* ------------------------------------------------------------------ gedeelde toestand */
 
@@ -1050,7 +1060,11 @@ static void webPage(const char *note) {
   h += F("'><small>In de agenda-app: Instellingen, Gezinsagenda in je eigen agenda, link kopi&euml;ren.</small>"
          "<label>WiiM-adres</label><input name=wiim value='");
   h += esc(ip);
-  h += F("'><small>Hoeft meestal niet: de knop zoekt de WiiM zelf.</small><br><button>Opslaan</button></form>");
+  h += F("'><small>Hoeft meestal niet: de knop zoekt de WiiM zelf.</small><label>Draaiing scherm (graden, met de klok mee)</label>"
+         "<input name=rot type=number min=0 max=359 value='");
+  h += String(rotDeg);
+  h += F("'><small>Staat het beeld schuin? Pas dit aan (bijv. 10 graden erbij of eraf) en tik op Opslaan.</small>"
+         "<br><button>Opslaan</button></form>");
   h += F("<form method=post action=/bijwerken><button>Nu bijwerken</button></form>"
          "<p><small>Nieuwe versies komen vanzelf binnen zodra er niets speelt. Met deze knop meteen.</small></p>");
   h += "<p><small>Versie " + String(FW_VERSION) + " &middot; " + esc(updStatus) + "</small></p>";
@@ -1070,6 +1084,17 @@ static void webPage(const char *note) {
 
 static void webSave() {
   String link = web.arg("agenda"), ip = web.arg("wiim");
+  if (web.hasArg("rot") && web.arg("rot").length()) {
+    int r = web.arg("rot").toInt();
+    Preferences rp;
+    rp.begin("knop", false);
+    rp.putInt("rot", ((r % 360) + 360) % 360);
+    rp.end();
+    xSemaphoreTake(lock, portMAX_DELAY);
+    pendingRot = r;
+    rotDirty = true;
+    xSemaphoreGive(lock);
+  }
   link.trim();
   ip.trim();
   Preferences p;
@@ -1129,11 +1154,70 @@ static const uint32_t C_BG = 0x0b0b09, C_DIM = 0x9a9d90, C_GREY = 0x6f7266, C_TI
 
 /* ---------- hulpjes ---------- */
 
+/*
+ * Schermdraaiing (Gijs 8 dec: met het snoer naar beneden stond het beeld schuin). Het schermpje zit vast ten opzichte
+ * van de USB-aansluiting, dus het hele beeld wordt in software over een vrije hoek gedraaid. LVGL tekent in een eigen
+ * buffer (srcBuf); bij elk beeld worden alleen de gewijzigde stukken gedraaid naar het paneel gekopieerd, zodat de
+ * lichtkrant vloeiend blijft. Aanraken wordt terug gedraaid. Hoek instelbaar op de instellingenpagina.
+ */
+
+static void setRotation(int deg) {
+  rotDeg = ((deg % 360) + 360) % 360;
+  float r = rotDeg * PI / 180.0f;
+  rotC = lroundf(cosf(r) * 65536);
+  rotS = lroundf(sinf(r) * 65536);
+}
+
+/** Schermpunt (zoals je hem ziet) naar punt in het getekende beeld. */
+static void toSrc(int dx, int dy, int &sx, int &sy) {
+  int32_t x = dx - 240, y = dy - 240;
+  sx = 240 + (int)(((int64_t)rotC * x + (int64_t)rotS * y) >> 16);
+  sy = 240 + (int)((-(int64_t)rotS * x + (int64_t)rotC * y) >> 16);
+}
+
+/** Gebied van het getekende beeld gedraaid naar dst; out = het geraakte gebied op het scherm. */
+static void rotArea(const lv_area_t &a, uint16_t *dst, lv_area_t &out) {
+  if (rotDeg == 0) {
+    out = a;
+    for (int y = a.y1; y <= a.y2; y++) memcpy(dst + y * 480 + a.x1, srcBuf + y * 480 + a.x1, (a.x2 - a.x1 + 1) * 2);
+    return;
+  }
+  // Hoeken vooruit draaien (scherm = c + R(beeld - c)) voor het omhullende vak, met 1 px marge.
+  int xs[4] = {a.x1, a.x2 + 1, a.x1, a.x2 + 1}, ys[4] = {a.y1, a.y1, a.y2 + 1, a.y2 + 1};
+  int x1 = 480, y1 = 480, x2 = -1, y2 = -1;
+  for (int i = 0; i < 4; i++) {
+    int32_t x = xs[i] - 240, y = ys[i] - 240;
+    int px = 240 + (int)(((int64_t)rotC * x - (int64_t)rotS * y) >> 16);
+    int py = 240 + (int)(((int64_t)rotS * x + (int64_t)rotC * y) >> 16);
+    x1 = min(x1, px);
+    y1 = min(y1, py);
+    x2 = max(x2, px);
+    y2 = max(y2, py);
+  }
+  out.x1 = max(0, x1 - 1);
+  out.y1 = max(0, y1 - 1);
+  out.x2 = min(479, x2 + 1);
+  out.y2 = min(479, y2 + 1);
+  for (int y = out.y1; y <= out.y2; y++) {
+    int32_t cx = out.x1 - 240, cy = y - 240;
+    // Bronpositie in 16.16, per stap naar rechts +cos / -sin.
+    int32_t sx = (240 << 16) + rotC * cx + rotS * cy + 32768;
+    int32_t sy = (240 << 16) - rotS * cx + rotC * cy + 32768;
+    uint16_t *d = dst + y * 480 + out.x1;
+    for (int x = out.x1; x <= out.x2; x++, sx += rotC, sy -= rotS, d++) {
+      int ix = sx >> 16, iy = sy >> 16;
+      *d = ((unsigned)ix < 480 && (unsigned)iy < 480) ? srcBuf[iy * 480 + ix] : 0;
+    }
+  }
+}
+
 static void touchRead(lv_indev_t *, lv_indev_data_t *d) {
   uint16_t x, y;
   if (boardTouch(x, y)) {
-    d->point.x = x;
-    d->point.y = y;
+    int sx, sy;
+    toSrc(x, y, sx, sy);
+    d->point.x = constrain(sx, 0, 479);
+    d->point.y = constrain(sy, 0, 479);
     d->state = LV_INDEV_STATE_PRESSED;
   } else {
     d->state = LV_INDEV_STATE_RELEASED;
@@ -1141,8 +1225,29 @@ static void touchRead(lv_indev_t *, lv_indev_data_t *d) {
 }
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *p) {
-  // Direct in de beeldbuffers getekend: na het laatste stukje deze buffer tonen, wisselen op het volgende beeld.
-  if (lv_display_flush_is_last(d)) panelShow((uint16_t *)p);
+  // Gewijzigde stukken verzamelen; na het laatste: gedraaid in de verborgen beeldbuffer zetten, die tonen op het
+  // volgende beeld (vsync), en daarna dezelfde stukken in de andere buffer bijwerken zodat ze gelijk blijven.
+  if (dirtyN < 32) dirty[dirtyN++] = *a;
+  else dirtyAll = true;
+  if (lv_display_flush_is_last(d)) {
+    if (dirtyAll) {
+      dirty[0] = {0, 0, 479, 479};
+      dirtyN = 1;
+    }
+    int back = fb[1] ? frontFb ^ 1 : 0;
+    lv_area_t out[32];
+    for (int i = 0; i < dirtyN; i++) rotArea(dirty[i], fb[back], out[i]);
+    panelShow(fb[back]);
+    frontFb = back;
+    if (fb[1]) {
+      uint16_t *other = fb[back ^ 1];
+      for (int i = 0; i < dirtyN; i++)
+        for (int y = out[i].y1; y <= out[i].y2; y++)
+          memcpy(other + y * 480 + out[i].x1, fb[back] + y * 480 + out[i].x1, (out[i].x2 - out[i].x1 + 1) * 2);
+    }
+    dirtyN = 0;
+    dirtyAll = false;
+  }
   lv_display_flush_ready(d);
 }
 
@@ -1899,10 +2004,18 @@ void setup() {
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
-  // Tekenen direct in de twee beeldbuffers van het paneel (zie board.h): LVGL houdt ze zelf gelijk.
+  // LVGL tekent in een eigen buffer; flush draait die naar de twee beeldbuffers van het paneel (zie setRotation).
+  {
+    Preferences rp;
+    rp.begin("knop", true);
+    setRotation(rp.getInt("rot", 305));
+    rp.end();
+  }
+  srcBuf = (uint16_t *)heap_caps_malloc(480 * 480 * 2, MALLOC_CAP_SPIRAM);
+  memset(srcBuf, 0, 480 * 480 * 2);
   lv_display_t *disp = lv_display_create(480, 480);
   lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
-  lv_display_set_buffers(disp, fb[0], fb[1], 480 * 480 * 2, LV_DISPLAY_RENDER_MODE_DIRECT);
+  lv_display_set_buffers(disp, srcBuf, nullptr, 480 * 480 * 2, LV_DISPLAY_RENDER_MODE_DIRECT);
   lv_display_set_flush_cb(disp, flush);
   lv_indev_t *ind = lv_indev_create();
   lv_indev_set_type(ind, LV_INDEV_TYPE_POINTER);
@@ -2051,6 +2164,13 @@ void loop() {
     noneSeen = artNone;
     updSeen = updating;
     render();
+  }
+  if (rotDirty) {  // nieuwe hoek: alles opnieuw tekenen
+    rotDirty = false;
+    setRotation(pendingRot);
+    memset(fb[0], 0, 480 * 480 * 2);
+    if (fb[1]) memset(fb[1], 0, 480 * 480 * 2);
+    lv_obj_invalidate(lv_screen_active());
   }
   if (picksDirty) {
     picksDirty = false;
