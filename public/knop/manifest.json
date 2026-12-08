@@ -1,6 +1,6 @@
 {
   "name": "BitterFM-knop",
-  "version": "23",
+  "version": "24",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 15,
   "builds": [
