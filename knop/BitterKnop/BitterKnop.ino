@@ -23,7 +23,9 @@
 
 // Huisstijl (BitterFM-logo): Anton voor titels/cijfers, Barlow Condensed voor de rest, FontAwesome-iconen.
 LV_FONT_DECLARE(ant_140);  // alleen cijfers en ':' (klok, volume)
+LV_FONT_DECLARE(ant_64);  // titel op Muziek: leesbaar op 2 meter
 LV_FONT_DECLARE(ant_48);
+LV_FONT_DECLARE(bc_40);
 LV_FONT_DECLARE(ant_28);
 LV_FONT_DECLARE(bc_30);
 LV_FONT_DECLARE(bc_22);
@@ -1201,12 +1203,29 @@ static void rotArea(const lv_area_t &a, uint16_t *dst, lv_area_t &out) {
   for (int y = out.y1; y <= out.y2; y++) {
     int32_t cx = out.x1 - 240, cy = y - 240;
     // Bronpositie in 16.16, per stap naar rechts +cos / -sin.
-    int32_t sx = (240 << 16) + rotC * cx + rotS * cy + 32768;
-    int32_t sy = (240 << 16) - rotS * cx + rotC * cy + 32768;
+    int32_t sx = (240 << 16) + rotC * cx + rotS * cy;
+    int32_t sy = (240 << 16) - rotS * cx + rotC * cy;
     uint16_t *d = dst + y * 480 + out.x1;
     for (int x = out.x1; x <= out.x2; x++, sx += rotC, sy -= rotS, d++) {
+      // Bilineair (4 buren mengen): schuine tekst blijft glad en goed leesbaar.
       int ix = sx >> 16, iy = sy >> 16;
-      *d = ((unsigned)ix < 480 && (unsigned)iy < 480) ? srcBuf[iy * 480 + ix] : 0;
+      if ((unsigned)ix >= 479 || (unsigned)iy >= 479) {
+        *d = ((unsigned)ix < 480 && (unsigned)iy < 480) ? srcBuf[iy * 480 + ix] : 0;
+        continue;
+      }
+      uint32_t fx = (sx >> 11) & 31, fy = (sy >> 11) & 31;
+      const uint16_t *s0 = srcBuf + iy * 480 + ix;
+      uint32_t p00 = s0[0], p01 = s0[1], p10 = s0[480], p11 = s0[481];
+      if (p00 == p01 && p00 == p10 && p00 == p11) {  // vlak: niets te mengen
+        *d = p00;
+        continue;
+      }
+      const uint32_t M = 0x07E0F81F;
+      uint32_t a = (p00 | p00 << 16) & M, b = (p01 | p01 << 16) & M, c = (p10 | p10 << 16) & M, e = (p11 | p11 << 16) & M;
+      uint32_t top = ((a * (32 - fx) + b * fx) >> 5) & M;
+      uint32_t bot = ((c * (32 - fx) + e * fx) >> 5) & M;
+      uint32_t v = ((top * (32 - fy) + bot * fy) >> 5) & M;
+      *d = (uint16_t)(v | v >> 16);
     }
   }
 }
@@ -1434,14 +1453,16 @@ static void buildMusic(lv_obj_t *scr) {
   // Donkere overgang onder en boven: tekst blijft leesbaar op elke hoes.
   shade = lv_obj_create(pMusic);
   lv_obj_remove_style_all(shade);
-  lv_obj_set_size(shade, 480, 300);
+  lv_obj_set_size(shade, 480, 330);
   lv_obj_align(shade, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_bg_opa(shade, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(shade, lv_color_hex(0), 0);
   lv_obj_set_style_bg_grad_color(shade, lv_color_hex(0), 0);
   lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
   lv_obj_set_style_bg_main_opa(shade, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_bg_grad_opa(shade, 235, 0);
+  lv_obj_set_style_bg_grad_opa(shade, 250, 0);
+  lv_obj_set_style_bg_main_stop(shade, 0, 0);
+  lv_obj_set_style_bg_grad_stop(shade, 120, 0);  // snel donker: tekst staat op (bijna) zwart, niet op de hoes
   lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_t *top = lv_obj_create(pMusic);
   lv_obj_remove_style_all(top);
@@ -1463,10 +1484,14 @@ static void buildMusic(lv_obj_t *scr) {
   lv_obj_set_style_pad_ver(chipL, 3, 0);
   lv_obj_set_style_radius(chipL, 99, 0);
   lv_obj_set_style_max_width(chipL, 260, 0);
-  titleL = text(pMusic, &ant_48, 0xffffff, 370, 0, 92, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
-  artistL = text(pMusic, &bc_30, LIME, 320, 0, 146, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  // Groot en stil (Gijs 8 dec: op 1-2 meter slecht leesbaar): titel max. 2 regels, artiest 1 regel, geen lichtkrant.
+  titleL = text(pMusic, &ant_64, 0xffffff, 340, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_line_space(titleL, -18, 0);
+  lv_obj_align(titleL, LV_ALIGN_BOTTOM_MID, 0, -112);  // onderkant vast; korte titel = 1 regel laag
+  artistL = text(pMusic, &bc_40, LIME, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
+  lv_obj_align(artistL, LV_ALIGN_BOTTOM_MID, 0, -62);
   progBg = box(pMusic, 140, 5, 0x555555, 3);
-  lv_obj_align(progBg, LV_ALIGN_CENTER, 0, 190);
+  lv_obj_align(progBg, LV_ALIGN_CENTER, 0, 202);
   progFg = box(progBg, 0, 5, LIME, 3);
   lv_obj_align(progFg, LV_ALIGN_LEFT_MID, 0, 0);
 }
@@ -1648,7 +1673,21 @@ static void updateMusic() {
     title = "Er speelt niets";
     artist = pickN ? "Veeg omhoog om te kiezen" : "";
   }
-  setText(titleL, upper(title.c_str()).c_str());
+  // Titel: 1 of 2 regels; langer = afkappen met '...' (vaste hoogte van 2 regels).
+  static String shownTitle;
+  String up = upper(title.c_str());
+  if (up != shownTitle) {
+    shownTitle = up;
+    lv_obj_set_height(titleL, LV_SIZE_CONTENT);
+    lv_label_set_long_mode(titleL, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(titleL, up.c_str());
+    lv_obj_update_layout(titleL);
+    int two = 2 * (ant_64.line_height - 18) + 18;
+    if (lv_obj_get_height(titleL) > two) {
+      lv_label_set_long_mode(titleL, LV_LABEL_LONG_DOT);
+      lv_obj_set_height(titleL, two);
+    }
+  }
   setText(artistL, upper(artist.c_str()).c_str());
   String chip = isIdle() ? String("") : sourceName();
   setText(chipL, chip.c_str());
