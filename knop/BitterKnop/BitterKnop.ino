@@ -447,7 +447,11 @@ static String agendaApi(String u) {
   return host + "/api/vandaag?token=" + token;
 }
 
-static void fetchAgenda(const String &link) {
+static String agendaDiag = "nog niet opgehaald";  // voor de instellingenpagina
+static uint32_t agendaOkAt = 0;
+
+/** Geeft false als het ophalen mislukte (dan blijft de vorige lijst staan en probeert de netwerktaak het zo weer). */
+static bool fetchAgenda(const String &link) {
   static Agenda a;  // groot: niet op de stack
   a = Agenda();
   String api = agendaApi(link);
@@ -458,10 +462,14 @@ static void fetchAgenda(const String &link) {
     HTTPClient h;
     h.useHTTP10(true);
     h.setTimeout(8000);
+    int code = -100;
     if (h.begin(tls, api)) {
-      if (h.GET() == 200) {
+      code = h.GET();
+      if (code == 200) {
         JsonDocument doc;
-        if (!deserializeJson(doc, h.getStream())) {
+        DeserializationError e = deserializeJson(doc, h.getStream());
+        if (e) code = -200;
+        if (!e) {
           a.state = 1;
           for (int day = 0; day < 2; day++) {
             for (JsonObject o : doc[day ? "morgen" : "vandaag"].as<JsonArray>()) {
@@ -480,12 +488,22 @@ static void fetchAgenda(const String &link) {
       }
       h.end();
     }
+    String d = code == 200 ? "goed (" + String(a.n) + " afspraken)" : code == 403 ? "link ongeldig (403): plak de agenda-link opnieuw"
+             : code == -200 ? "antwoord onleesbaar" : "mislukt (" + String(code) + ")";
+    xSemaphoreTake(lock, portMAX_DELAY);
+    agendaDiag = d;
+    xSemaphoreGive(lock);
+    // Even geen verbinding (wifi, geheugen, server): de vorige lijst laten staan i.p.v. 'niet bereikbaar'.
+    // Pas na 2 uur zonder één goede keer, of bij een ongeldige link, de melding tonen.
+    if (a.state != 1 && code != 403 && agendaOkAt && millis() - agendaOkAt < 2UL * 3600 * 1000) return false;
   }
+  if (a.state == 1) agendaOkAt = millis();
   xSemaphoreTake(lock, portMAX_DELAY);
   uint32_t seq = ag.seq + 1;
   ag = a;
   ag.seq = seq;
   xSemaphoreGive(lock);
+  return a.state != 2;
 }
 
 /* ------------------------------------------------------------------ radio: nummer + hoes */
@@ -971,7 +989,7 @@ static void netTask(void *) {
       xSemaphoreTake(lock, portMAX_DELAY);
       String link = agendaLink;
       xSemaphoreGive(lock);
-      fetchAgenda(link);
+      if (!fetchAgenda(link)) lastAgenda = now - 9UL * 60 * 1000;  // mislukt: over 1 minuut opnieuw
     }
 
     // 4b. Klok en weer (elke 15 minuten).
@@ -1040,6 +1058,10 @@ static void webPage(const char *note) {
   String now = "mode " + String(st.mode) + " &middot; " + esc(st.uri) + " &middot; " + esc(radioDiag);
   xSemaphoreGive(lock);
   h += "<p><small>Nu: " + now + "</small></p>";
+  xSemaphoreTake(lock, portMAX_DELAY);
+  String agd = agendaDiag;
+  xSemaphoreGive(lock);
+  h += "<p><small>Agenda: " + esc(agd) + "</small></p>";
   // Ter controle: https (weer, agenda, hoezen) heeft ~40 kB aaneengesloten intern geheugen nodig.
   h += "<p><small>Intern geheugen vrij " + String(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024) + " kB, grootste blok " +
        String(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024) + " kB</small></p>";
