@@ -1476,7 +1476,7 @@ static void buildMusic(lv_obj_t *scr) {
   lv_obj_set_style_bg_grad_opa(top, LV_OPA_TRANSP, 0);
   lv_obj_remove_flag(top, LV_OBJ_FLAG_CLICKABLE);
 
-  mLogo = logo(pMusic, 50);
+  mLogo = nullptr;  // geen logo op Muziek: viel over hoes en tekst (Gijs 8 dec)
   chipL = text(pMusic, &bc_22, 0xffffff, LV_SIZE_CONTENT, 0, -138);
   lv_obj_set_style_bg_color(chipL, lv_color_hex(0), 0);
   lv_obj_set_style_bg_opa(chipL, 150, 0);
