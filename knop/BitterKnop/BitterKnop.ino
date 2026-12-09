@@ -176,8 +176,9 @@ static const int8_t TRANS[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1
 static volatile uint8_t encLast = 0;
 static volatile int8_t encAcc = 0;
 static volatile int32_t encClicks = 0;
-// Standen waarin de ring in een klik stil blijft staan (geleerd in loop). Een stap telt zodra de ring zo'n stand
-// bereikt; zo maakt het niet uit of een klik 2 of 4 overgangen is, en gemiste overgangen (dender) kosten geen stap.
+// Stand waarin de ring in een klik stil staat (bij opstarten). Een klik = 4 overgangen (Gijs 9 dec: fw 32 telde
+// er 2 per klik). Een stap telt bij aankomst in die stand als de ring minstens half rond is gegaan; zo kost een
+// gemiste overgang (dender) geen stap en telt heen-en-terug niet.
 static volatile uint8_t encRest = 0;
 
 static inline uint8_t IRAM_ATTR encRead() {
@@ -192,15 +193,9 @@ static void IRAM_ATTR encIsr() {
   if (s == encLast) return;
   encAcc += TRANS[(encLast << 2) | s];
   encLast = s;
-  if (encRest & (1 << s)) {
-    if (encAcc >= 1) encClicks--;
-    else if (encAcc <= -1) encClicks++;
-    encAcc = 0;
-  } else if (encAcc >= 4) {
-    encClicks--;
-    encAcc = 0;
-  } else if (encAcc <= -4) {
-    encClicks++;
+  if (s == encRest) {
+    if (encAcc >= 2) encClicks--;
+    else if (encAcc <= -2) encClicks++;
     encAcc = 0;
   }
 }
@@ -2640,7 +2635,7 @@ void setup() {
   pinMode(ENC_A, INPUT_PULLUP);
   pinMode(ENC_B, INPUT_PULLUP);
   encLast = encRead();
-  encRest = 1 << encLast;
+  encRest = encLast;
   attachInterrupt(ENC_A, encIsr, CHANGE);
   attachInterrupt(ENC_B, encIsr, CHANGE);
 
@@ -2749,19 +2744,6 @@ void loop() {
   if (safeBoot && now < 90000) {  // zie safeBoot: eerst de netwerktaak de kans geven om bij te werken
     delay(5);
     return;
-  }
-
-  // Rustpunten van de ring leren: een stand die 0,4 s niet verandert is een klik.
-  {
-    static uint8_t lastS = 0xff;
-    static uint32_t since = 0;
-    uint8_t es = encRead();
-    if (es != lastS) {
-      lastS = es;
-      since = now;
-    } else if (now - since > 400 && !(encRest & (1 << es))) {
-      encRest |= 1 << es;
-    }
   }
 
   // Draaiknop: kiezen, of volume in Nu speelt.
