@@ -1891,29 +1891,6 @@ static void setText(lv_obj_t *l, const char *t) {
   if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
 }
 
-static void updateHome() {
-  String t = timeKnown() ? hhmm(0) : String("");
-  if (wxView.ok) {
-    if (t.length()) t += "  \xC2\xB7  ";
-    t += String((int)lroundf(wxView.now)) + "\xC2\xB0";
-  }
-  setText(hTime, t.c_str());
-  for (int i = 0; i < 3; i++) {
-    bool on = i == homeSel;
-    setBg(hTile[i], on ? LIME : C_TILE);
-    setColor(hTileIcon[i], on ? C_BG : 0xffffff);
-    setColor(hTileText[i], on ? C_BG : 0xffffff);
-  }
-  if (isPlaying()) {
-    setText(hSubA, "NU OP DE WIIM");
-    String s = upper(view.artist[0] ? view.artist : view.title);
-    setText(hSubB, s.c_str());
-  } else {
-    setText(hSubA, "");
-    setText(hSubB, "");
-  }
-}
-
 /**
  * Tekst zo groot mogelijk zonder afkappen: eerst f1 (max. n1 regels), dan f2 (n2), anders f3 (n3, uiterste
  * noodgreep: daar pas afkappen). ls = regelafstand-correctie (Anton heeft veel lucht boven en onder).
