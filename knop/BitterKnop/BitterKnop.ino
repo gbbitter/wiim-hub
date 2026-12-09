@@ -2555,6 +2555,7 @@ static void turn(int clicks) {
       setArc(mVol, localVol * 10);
       break;
     case V_CLOCK:
+      go(V_HOME);  // slaapstand: elke beweging opent het startscherm
       break;
   }
 }
@@ -2898,7 +2899,8 @@ void loop() {
     render();
   }
 
-  // Vanzelf terug: zenderlijst na 8 s, andere dag in de agenda na 1 min, alles na 2 min (muziek of klok).
+  // Vanzelf terug: zenderlijst na 8 s, andere dag in de agenda na 1 min. Na 1 min niets doen (Gijs 9 dec):
+  // speelt er iets, dan Nu speelt met de hoes; anders de klok als slaapstand (klik of tik = startscherm).
   bool playing = isPlaying();
   if (playing) lastPlayingAt = now;
   uint32_t quiet = now - max(lastInput, lastTurnAt);
@@ -2908,7 +2910,7 @@ void loop() {
     agDet = -1;
     render();
   }
-  if (quiet > 120000 && volShownAt == 0) {
+  if (quiet > 60000 && volShownAt == 0) {
     View want = playing ? V_MUSIC : V_CLOCK;
     if (cur != want) go(want);
   }
