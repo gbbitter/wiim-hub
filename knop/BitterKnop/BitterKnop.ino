@@ -176,6 +176,9 @@ static const int8_t TRANS[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1
 static volatile uint8_t encLast = 0;
 static volatile int8_t encAcc = 0;
 static volatile int32_t encClicks = 0;
+// Standen waarin de ring in een klik stil blijft staan (geleerd in loop). Een stap telt zodra de ring zo'n stand
+// bereikt; zo maakt het niet uit of een klik 2 of 4 overgangen is, en gemiste overgangen (dender) kosten geen stap.
+static volatile uint8_t encRest = 0;
 
 static inline uint8_t IRAM_ATTR encRead() {
   uint8_t a = (REG_READ(GPIO_IN1_REG) >> (ENC_A - 32)) & 1;
@@ -183,15 +186,21 @@ static inline uint8_t IRAM_ATTR encRead() {
   return (a << 1) | b;
 }
 
+// Richting: met de klok mee = positief (Gijs 9 dec: stond andersom).
 static void IRAM_ATTR encIsr() {
   uint8_t s = encRead();
+  if (s == encLast) return;
   encAcc += TRANS[(encLast << 2) | s];
   encLast = s;
-  if (encAcc >= 4) {
-    encClicks++;
+  if (encRest & (1 << s)) {
+    if (encAcc >= 1) encClicks--;
+    else if (encAcc <= -1) encClicks++;
+    encAcc = 0;
+  } else if (encAcc >= 4) {
+    encClicks--;
     encAcc = 0;
   } else if (encAcc <= -4) {
-    encClicks--;
+    encClicks++;
     encAcc = 0;
   }
 }
@@ -1257,7 +1266,7 @@ static lv_obj_t *hSec[4], *hSecL[4], *hIcon, *hName, *hSub1, *hSub2;
 // muziek
 static lv_obj_t *artImg, *shade, *chipL, *titleL, *artistL, *progBg, *progFg, *mVol, *mHintI, *mHint;
 // overlays
-static lv_obj_t *volBg, *volArc, *volL, *volCap, *iconBg, *iconL, *msgBox, *msgH, *msgS, *lpArc;
+static lv_obj_t *volBg, *volArc, *volL, *volCap, *iconBg, *iconL, *msgBox, *msgH, *msgS, *lpArc, *backL;
 // zenders
 static lv_obj_t *pkHead, *pkRow[4], *pkBox, *pkSel, *pkCat, *pkFoot, *pkEmpty, *pkPos;
 // weer
@@ -1664,7 +1673,7 @@ static void buildMusic(lv_obj_t *scr) {
   lv_obj_remove_flag(top, LV_OBJ_FLAG_CLICKABLE);
 
   // Zender als limoen label bovenin (bij pauze: GEPAUZEERD).
-  chipL = text(pMusic, &bc_22, C_BG, LV_SIZE_CONTENT, 0, -168);
+  chipL = text(pMusic, &bc_22, C_BG, LV_SIZE_CONTENT, 0, -166, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_CLIP);
   lv_obj_set_style_bg_color(chipL, lv_color_hex(LIME), 0);
   lv_obj_set_style_bg_opa(chipL, LV_OPA_COVER, 0);
   lv_obj_set_style_pad_hor(chipL, 14, 0);
@@ -1672,9 +1681,9 @@ static void buildMusic(lv_obj_t *scr) {
   lv_obj_set_style_radius(chipL, 99, 0);
   lv_obj_set_style_max_width(chipL, 250, 0);
   // Groot en stil (leesbaar op 1-2 meter): titel max. 2 regels, artiest 1 regel, geen lichtkrant.
-  titleL = text(pMusic, &ant_64, 0xffffff, 340, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
+  titleL = text(pMusic, &ant_64, 0xffffff, 340, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_CLIP);
   lv_obj_set_style_text_line_space(titleL, -18, 0);
-  artistL = text(pMusic, &bc_40, LIME, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
+  artistL = text(pMusic, &bc_40, LIME, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_CLIP);
   lv_obj_align(artistL, LV_ALIGN_BOTTOM_MID, 0, -92);
   progBg = box(pMusic, 140, 5, 0x555555, 3);
   lv_obj_align(progBg, LV_ALIGN_CENTER, 0, 166);
@@ -1693,14 +1702,13 @@ static void buildPick(lv_obj_t *scr) {
   pPick = panel(scr);
   pkPos = rim(pPick, 476, 6, LIME, 0x1c1e17);
   lv_arc_set_mode(pkPos, LV_ARC_MODE_NORMAL);
-  pkHead = text(pPick, &bc_22, C_DIM, 240, 0, -204);
   const int ys[4] = {-142, -84, 84, 142};
   for (int i = 0; i < 4; i++) pkRow[i] = text(pPick, i == 0 || i == 3 ? &bc_30 : &ant_28, i == 0 || i == 3 ? C_FAINT : C_DIM, 300, 0, ys[i]);
   pkBox = box(pPick, 384, 112, LIME, 24);
   lv_obj_align(pkBox, LV_ALIGN_CENTER, 0, 0);
   pkSel = text(pkBox, &ant_48, C_BG, 350, 0, -14, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
   pkCat = text(pkBox, &bc_22, C_BG, 330, 0, 32);
-  pkFoot = text(pPick, &bc_22, LIME, 200, 0, 204);
+  pkFoot = text(pPick, &bc_22, LIME, 240, 0, 204);
   lv_label_set_text(pkFoot, "DRUK = SPELEN");
   pkEmpty = text(pPick, &bc_30, 0xdddddd, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
 }
@@ -1718,7 +1726,7 @@ static void buildWeather(lv_obj_t *scr) {
     lv_obj_remove_flag(rBar[i], LV_OBJ_FLAG_CLICKABLE);
   }
   static const char *labs[4] = {"NU", "+30", "+60", "+90"};
-  const int lx[4] = {0, 152, 0, -152}, ly[4] = {-152, 0, 152, 0};
+  const int lx[4] = {0, 136, 0, -136}, ly[4] = {-134, 0, 134, 0};
   for (int i = 0; i < 4; i++) {
     rLab[i] = text(wNow, &bc_22, C_GREY, 50, lx[i], ly[i]);
     lv_label_set_text(rLab[i], labs[i]);
@@ -1769,7 +1777,7 @@ static void buildAgenda(lv_obj_t *scr) {
   for (int i = 0; i < 7; i++) {
     float a = (-27 + i * 9) * PI / 180.0f;
     aDots[i] = box(aList, 10, 10, 0x3a3c33, LV_RADIUS_CIRCLE);
-    lv_obj_align(aDots[i], LV_ALIGN_CENTER, (int)lroundf(222 * sinf(a)), (int)lroundf(-222 * cosf(a)));
+    lv_obj_align(aDots[i], LV_ALIGN_CENTER, (int)lroundf(-222 * sinf(a)), (int)lroundf(222 * cosf(a)));
   }
   aHead = text(aList, &ant_48, 0xffffff, 300, 0, -156);
   aDate = text(aList, &bc_22, C_DIM, 260, 0, -116);
@@ -1782,7 +1790,7 @@ static void buildAgenda(lv_obj_t *scr) {
     aSub[r] = text(aList, &bc_22, C_DIM, 232, 46, 0, LV_TEXT_ALIGN_LEFT);
     for (int k = 0; k < 4; k++) aCol[r][k] = box(aList, 8, 8, 0xffffff, LV_RADIUS_CIRCLE);
   }
-  aMore = text(aList, &bc_22, C_DIM, 240, 0, 182);
+  aMore = text(aList, &bc_22, C_DIM, 240, 0, 176);
   aMsg = text(aList, &bc_30, 0xdddddd, 320, 0, 30, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
   // Eén afspraak groot.
   aDet = panel(pAgenda);
@@ -1855,14 +1863,15 @@ static void buildOverlays(lv_obj_t *scr) {
   // Meldingen (verbinden, bijwerken, korte fout).
   msgBox = box(scr, 480, 480, C_BG, LV_RADIUS_CIRCLE);
   lv_obj_center(msgBox);
-  for (int i = 0; i < 3; i++) {
-    lv_obj_t *d = box(msgBox, 12, 12, LIME, LV_RADIUS_CIRCLE);
-    lv_obj_align(d, LV_ALIGN_CENTER, (i - 1) * 22, -62);
-    lv_obj_set_style_bg_opa(d, i == 0 ? LV_OPA_COVER : i == 1 ? 150 : 70, 0);
-  }
   msgH = text(msgBox, &ant_48, 0xffffff, 360, 0, -6, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
   msgS = text(msgBox, &bc_22, LIME, 330, 0, 52, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
   lv_obj_add_flag(msgBox, LV_OBJ_FLAG_HIDDEN);
+
+  // Terug: tik bovenin (zichtbaar label). Lang drukken gaat altijd naar start.
+  backL = text(scr, &bc_22, C_DIM, 140, 0, -214);
+  lv_obj_set_style_bg_color(backL, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(backL, 170, 0);
+  lv_obj_set_style_radius(backL, 99, 0);
 
   // Lang drukken: limoen boog loopt rond, dan naar start.
   lpArc = rim(scr, 476, 14, LIME, C_BG);
@@ -1910,7 +1919,7 @@ static void fitText(lv_obj_t *l, const char *t, const lv_font_t *f1, int n1, int
     int maxH = ns[i] * lh - lss[i] + 4;
     if (lv_obj_get_height(l) <= maxH) return;
     if (i == 2) {
-      lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+      lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
       lv_obj_set_height(l, maxH);
     }
   }
@@ -2126,7 +2135,6 @@ static void updateMusic() {
 static void updatePick() {
   setHidden(pkEmpty, pickN > 0);
   setHidden(pkBox, pickN == 0);
-  setHidden(pkHead, pickN == 0);
   setHidden(pkFoot, pickN == 0);
   setHidden(pkPos, pickN < 2);
   for (int i = 0; i < 4; i++) setHidden(pkRow[i], pickN == 0);
@@ -2145,8 +2153,8 @@ static void updatePick() {
   setText(pkSel, upper(it.name).c_str());
   bool playingThis = !isIdle() && pickNow() == pickSel;
   setText(pkCat, playingThis ? "SPEELT NU" : it.kind == 'r' ? "RADIO" : it.kind == 'm' ? "JOUW MIX \xC2\xB7 SPOTIFY" : "SPOTIFY");
-  String h = "ZENDERS \xC2\xB7 " + String(pickSel + 1) + " / " + String(pickN);
-  setText(pkHead, h.c_str());
+  String h = String(pickSel + 1) + " / " + String(pickN) + " \xC2\xB7 DRUK = SPELEN";
+  setText(pkFoot, h.c_str());
   if (pickN > 1) {
     int a = pickSel * 330 / (pickN - 1);
     lv_arc_set_angles(pkPos, a, a + 18);
@@ -2176,12 +2184,12 @@ static void updateWeather() {
     for (int i = 0; i < 24; i++) {
       bool have = rainView.ok && i < rainView.n;
       float mm = have ? rainMm(rainView.v[i]) : 0;
-      int len = have && mm > 0 ? 14 + (int)min(52.0f, mm * 22) : 8;
+      int len = have && mm > 0 ? 12 + (int)min(44.0f, mm * 20) : 8;
       uint32_t col = !have || mm <= 0 ? C_LINE : mm >= 1.5f ? LIME : mm >= 0.5f ? 0x8fb30a : 0x5d7408;
       float a = i * 15 * PI / 180.0f;
       float s = sinf(a), c = cosf(a);
-      rPts[i][0] = {(lv_value_precise_t)(240 + 226 * s), (lv_value_precise_t)(240 - 226 * c)};
-      rPts[i][1] = {(lv_value_precise_t)(240 + (226 - len) * s), (lv_value_precise_t)(240 - (226 - len) * c)};
+      rPts[i][0] = {(lv_value_precise_t)(240 + 200 * s), (lv_value_precise_t)(240 - 200 * c)};
+      rPts[i][1] = {(lv_value_precise_t)(240 + (200 - len) * s), (lv_value_precise_t)(240 - (200 - len) * c)};
       lv_line_set_points(rBar[i], rPts[i], 2);
       lv_obj_set_style_line_color(rBar[i], lv_color_hex(col), 0);
     }
@@ -2405,6 +2413,12 @@ static void render() {
   setHidden(pWeather, cur != V_WEATHER);
   setHidden(pAgenda, cur != V_AGENDA);
   setHidden(pClock, cur != V_CLOCK);
+  bool backShown = cur != V_HOME && cur != V_CLOCK;
+  setHidden(backL, !backShown);
+  if (backShown) {
+    bool toPrev = cur == V_PICK || (cur == V_AGENDA && agDet >= 0) || (cur == V_WEATHER && wxPos > 0);
+    setText(backL, toPrev ? "\xE2\x80\xB9 TERUG" : "\xE2\x80\xB9 START");
+  }
   switch (cur) {
     case V_HOME: updateHome(); break;
     case V_MUSIC: updateMusic(); break;
@@ -2562,8 +2576,23 @@ static void press() {
   }
 }
 
+/** Eén scherm terug: zenders -> nu speelt, afspraak -> dag, weer-onderdeel -> nu, anders start. */
+static void back() {
+  if (cur == V_PICK) return go(V_MUSIC);
+  if (cur == V_AGENDA && agDet >= 0) {
+    agDet = -1;
+    return render();
+  }
+  if (cur == V_WEATHER && wxPos > 0) {
+    wxPos = 0;
+    return render();
+  }
+  go(V_HOME);
+}
+
 /** Tik op (x, y) t.o.v. het midden. Nooit iets wat je hoort: dat kan alleen met de knop. */
 static void tap(int x, int y) {
+  if (y < -150 && cur != V_HOME && cur != V_CLOCK) return back();  // bovenin: terug
   switch (cur) {
     case V_HOME:
       if (x * x + y * y < 140 * 140) return openApp(homeSel);
@@ -2572,7 +2601,7 @@ static void tap(int x, int y) {
       break;
     case V_MUSIC: go(V_PICK); break;
     case V_PICK:
-      if (y < -60) pickSel = max(0, pickSel - 1), render();
+      if (y < -50) pickSel = max(0, pickSel - 1), render();
       else if (y > 60) pickSel = min(max(0, pickN - 1), pickSel + 1), render();
       else go(V_MUSIC);
       break;
@@ -2608,9 +2637,10 @@ void setup() {
 
   boardBegin();
 
-  pinMode(ENC_A, INPUT);
-  pinMode(ENC_B, INPUT);
+  pinMode(ENC_A, INPUT_PULLUP);
+  pinMode(ENC_B, INPUT_PULLUP);
   encLast = encRead();
+  encRest = 1 << encLast;
   attachInterrupt(ENC_A, encIsr, CHANGE);
   attachInterrupt(ENC_B, encIsr, CHANGE);
 
@@ -2719,6 +2749,19 @@ void loop() {
   if (safeBoot && now < 90000) {  // zie safeBoot: eerst de netwerktaak de kans geven om bij te werken
     delay(5);
     return;
+  }
+
+  // Rustpunten van de ring leren: een stand die 0,4 s niet verandert is een klik.
+  {
+    static uint8_t lastS = 0xff;
+    static uint32_t since = 0;
+    uint8_t es = encRead();
+    if (es != lastS) {
+      lastS = es;
+      since = now;
+    } else if (now - since > 400 && !(encRest & (1 << es))) {
+      encRest |= 1 << es;
+    }
   }
 
   // Draaiknop: kiezen, of volume in Nu speelt.
