@@ -914,7 +914,19 @@ static void netTask(void *) {
             // Pinguin: hun eigen nummerlijst gaat voor (stream hangt vaak); hoes erbij via iTunes.
             // Lukt de lijst even niet (time-out, geheugen), dan het laatst goede Pinguin-nummer houden en niet
             // terugvallen op de hangende streamtitel ('Grandmas House', Gijs 7 dec).
-            if (const char *pid = pinguinId(uri)) {
+            // Gijs 9 dec: hun site liep zelf achter/vast en toonde een ander nummer terwijl de stream klopte. Daarom alleen
+            // de site als de streamtitel hangt: leeg, de bekende 'Grandmas House', of langer dan 12 min dezelfde.
+            static String seenStream;
+            static uint32_t seenSince = 0;
+            String streamKey = radioArtist + " - " + radioTitle;
+            if (streamKey != seenStream) {
+              seenStream = streamKey;
+              seenSince = now;
+            }
+            String lowT = radioTitle + " " + radioArtist;
+            lowT.toLowerCase();
+            bool streamHangs = radioTitle.isEmpty() || lowT.indexOf("grandmas house") >= 0 || now - seenSince > 720000;
+            if (const char *pid = streamHangs ? pinguinId(uri) : nullptr) {
               static String pinId, pinA, pinT, pinArt;
               static uint32_t pinAt = 0;
               String pa, pt;

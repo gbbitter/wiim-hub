@@ -16,12 +16,15 @@ final class PinguinSite {
         "https://firestore.googleapis.com/v1/projects/pinguin-radio-d46f3/databases/(default)/documents/streams/";
     /** Openbare web-sleutel van pinguinradio.com (staat in hun site-code). */
     private static final String KEY = "AIzaSyDJwnxuIhc8Kr3IBv5hz3TBPUJ_GBlinsA";
-    /** Zo lang mag de site afwijken van de stream (wisseling loopt op de site wat voor of achter). */
-    private static final long HANG_MS = 60_000;
+    /**
+     * Pas als de stream zo lang dezelfde titel uitzendt, hangt hij (langer dan een nummer duurt). Daarvoor geldt de
+     * stream: hun site loopt soms zelf voor, achter of vast, en toonde dan een ander nummer dan er speelde (Gijs 9 dec).
+     */
+    private static final long HANG_MS = 12 * 60_000;
     private static final long POLL_MS = 20_000;
 
     private static String cachedId = null, siteTitle = null, liveSeen = null;
-    private static long fetchedAt = 0, differentSince = 0;
+    private static long fetchedAt = 0, liveSince = 0;
 
     /**
      * Streamtitels die al eens bleven hangen (bv. dagenlang 'Grandmas House', Gijs 7 dec). Zie je die weer,
@@ -33,7 +36,7 @@ final class PinguinSite {
     static synchronized void init(android.content.Context ctx) {
         if (prefs != null || ctx == null) return;
         prefs = ctx.getApplicationContext().getSharedPreferences("pinguinSite", android.content.Context.MODE_PRIVATE);
-        for (String t : prefs.getString("stuck", "").split("\n")) if (!t.isEmpty()) stuck.add(t);
+        for (String t : prefs.getString("stuck2", "").split("\n")) if (!t.isEmpty()) stuck.add(t);
         // Hangt al dagen (7 dec): meteen bekend, ook bij een eerste start.
         stuck.add(NowPlaying.norm("Grandmas House - Baby You're A Winner"));
     }
@@ -45,7 +48,7 @@ final class PinguinSite {
     private static void markStuck(String t) {
         if (!stuck.add(NowPlaying.norm(t))) return;
         while (stuck.size() > 20) stuck.remove(stuck.iterator().next());
-        if (prefs != null) prefs.edit().putString("stuck", String.join("\n", stuck)).apply();
+        if (prefs != null) prefs.edit().putString("stuck2", String.join("\n", stuck)).apply();
     }
 
     /** Ruwe streamtitel voor de app: een bekende hangende Pinguin-titel nooit tonen, maar die van de site (of niets). */
@@ -89,7 +92,8 @@ final class PinguinSite {
         if (!id.equals(cachedId)) {
             cachedId = id;
             siteTitle = null;
-            differentSince = 0;
+            liveSince = 0;
+            liveSeen = null;
             fetchedAt = 0;
         }
         if (now - fetchedAt >= POLL_MS) {
@@ -97,23 +101,18 @@ final class PinguinSite {
             String fresh = fetch(id);
             if (fresh != null) siteTitle = fresh;
         }
+        if (live != null && !live.trim().isEmpty() && !live.equals(liveSeen)) {
+            liveSeen = live;
+            liveSince = now;
+        }
         if (siteTitle == null || live == null || live.trim().isEmpty()) {
-            differentSince = 0;
             // Bekende hangende titel en de site nog niet gelezen: liever niets dan die oude titel.
             return isStuck(live) || isStuck(inStream) ? "" : inStream;
         }
-        // Stream zendt iets nieuws uit: opnieuw beginnen met tellen.
-        if (!live.equals(liveSeen)) {
-            liveSeen = live;
-            differentSince = 0;
-        }
-        if (same(siteTitle, live)) {
-            differentSince = 0;
-            return inStream;
-        }
+        if (same(siteTitle, live)) return inStream;
         if (isStuck(live)) return siteTitle;
-        if (differentSince == 0) differentSince = now;
-        if (now - differentSince < HANG_MS) return inStream;
+        // Stream wisselt gewoon van titel: die klopt (en loopt gelijk met de muziek), niet de site.
+        if (now - liveSince < HANG_MS) return inStream;
         markStuck(live);
         if (!same(siteTitle, inStream == null ? "" : inStream)) WiimLog.add("Pinguin: streamtitel hangt (" + live + "), site: " + siteTitle);
         return siteTitle;
