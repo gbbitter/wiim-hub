@@ -1,5 +1,5 @@
 // BitterFM-knop: muurbediening voor de WiiM op het Elecrow 2.1" draaiknopscherm.
-// Vier apps vanaf het startscherm: BitterFM, Weer, Agenda, Klok (ontwerp 9 dec 2026).
+// Vier apps vanaf het startscherm: BitterFM, Weer, Agenda, Klok (ontwerp 9 dec 2026, look "Draaischijf" 10 dec).
 // Overal hetzelfde: draaien = kiezen (in Nu speelt: volume), drukken = doen (in Nu speelt: pauze/play,
 // dubbel drukken = volgend nummer), lang drukken = terug naar start. Tikken alleen op grote vlakken en nooit iets
 // wat je hoort; vegen doet niets (gaf te vaak per ongeluk wisselen).
@@ -1263,7 +1263,7 @@ static lv_obj_t *artImg, *shade, *chipL, *titleL, *artistL, *progBg, *progFg, *m
 // overlays
 static lv_obj_t *volBg, *volArc, *volL, *volCap, *iconBg, *iconL, *msgBox, *msgH, *msgS, *lpArc, *backL;
 // zenders
-static lv_obj_t *pkHead, *pkRow[4], *pkBox, *pkSel, *pkCat, *pkFoot, *pkEmpty, *pkPos;
+static lv_obj_t *pkHead, *pkSel, *pkCat, *pkFoot, *pkEmpty, *pkNeedle, *pkCoin[7], *pkCoinL[7];
 // weer
 static lv_obj_t *wNow, *wHours, *wDays, *wPos, *wFoot;
 static lv_obj_t *rBar[24], *rLab[4], *wIcon, *wTemp, *wDesc, *wRainL, *wFeel;
@@ -1272,6 +1272,7 @@ static lv_obj_t *hHead, *hH[6], *hI[6], *hT[6], *hBarBg[6], *hBarFg[6], *hMmL[6]
 static lv_obj_t *dHead, *dDay[5], *dIcon[5], *dLo[5], *dBarBg[5], *dBarFg[5], *dHi[5], *dRain[5];
 // agenda
 static lv_obj_t *aList, *aDots[7], *aHead, *aDate, *aChip, *aChipL, *aTime[4], *aTitle[4], *aSub[4], *aCol[4][4], *aMore, *aMsg;
+static lv_obj_t *aRing, *aArc[8], *aNow;
 static lv_obj_t *aDet, *aDHead, *aDTitle, *aDWhen, *aDLoc, *aDWho, *aDPos;
 // klok
 static lv_obj_t *cTick[60], *cDate, *cTime, *cWxRow, *cWxI, *cWxT, *cRain;
@@ -1611,27 +1612,32 @@ static void setArc(lv_obj_t *a, int v) {
 static void buildHome(lv_obj_t *scr) {
   pHome = panel(scr);
   static const char *names[4] = {"BITTERFM", "WEER", "AGENDA", "KLOK"};
+  // Draaischijf (10 dec): fijne streepjes langs de rand, vier slanke bogen; de gekozen boog wordt dik en limoen.
+  for (int i = 0; i < 72; i++) {
+    float a = i * 5 * PI / 180.0f;
+    lv_obj_t *t = box(pHome, 3, 3, i % 18 == 0 ? C_FAINT : C_LINE, LV_RADIUS_CIRCLE);
+    lv_obj_align(t, LV_ALIGN_CENTER, (int)lroundf(232 * sinf(a)), (int)lroundf(-232 * cosf(a)));
+  }
   for (int i = 0; i < 4; i++) {
-    // Kwartvlak: dikke boog van 88 graden (2 graden tussenruimte), straal 150-238.
     lv_obj_t *a = lv_arc_create(pHome);
-    lv_obj_set_size(a, 476, 476);
+    lv_obj_set_size(a, 432, 432);
     lv_obj_center(a);
-    lv_arc_set_rotation(a, 270 + 90 * i - 44);
-    lv_arc_set_bg_angles(a, 0, 88);
+    lv_arc_set_rotation(a, 270 + 90 * i - 38);
+    lv_arc_set_bg_angles(a, 0, 76);
     lv_obj_remove_style(a, nullptr, LV_PART_KNOB);
     lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_width(a, 88, LV_PART_MAIN);
-    lv_obj_set_style_arc_rounded(a, false, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(a, 8, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(a, true, LV_PART_MAIN);
     lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(a, lv_color_hex(C_TILE), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(a, lv_color_hex(C_LINE), LV_PART_MAIN);
     hSec[i] = a;
-    const int xs[4] = {0, 194, 0, -194}, ys[4] = {-194, 0, 194, 0};
-    hSecL[i] = text(pHome, &ant_28, 0xffffff, i % 2 ? 84 : 160, xs[i], ys[i]);
+    const int xs[4] = {0, 172, 0, -172}, ys[4] = {-172, 0, 172, 0};
+    hSecL[i] = text(pHome, &bc_22, C_DIM, 90, xs[i], ys[i]);
     lv_label_set_text(hSecL[i], names[i]);
   }
-  hIcon = text(pHome, &fa_40, LIME, 80, 0, -84);
-  hName = text(pHome, &ant_48, 0xffffff, 270, 0, -32);
-  hSub1 = text(pHome, &bc_30, LIME, 260, 0, 20);
+  hIcon = text(pHome, &fa_40, LIME, 80, 0, -112);
+  hName = text(pHome, &ant_64, 0xffffff, 290, 0, -46);
+  hSub1 = text(pHome, &bc_30, LIME, 250, 0, 20);
   hSub2 = text(pHome, &bc_22, C_DIM, 236, 0, 66, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_max_height(hSub2, 52, 0);
 }
@@ -1689,23 +1695,59 @@ static void buildMusic(lv_obj_t *scr) {
   lv_label_set_text(mHintI, FA_UP);
   mHint = text(pMusic, &bc_22, C_DIM, 120, 0, 210);
   lv_label_set_text(mHint, "ZENDERS");
-  // Volume als boog langs de rand.
-  mVol = rim(pMusic, 476, 8, LIME, 0x2a2c22);
+  // Volume als boog langs de rand, onderaan open (zoals een volumeknop: -135 tot 135 graden).
+  mVol = rim(pMusic, 468, 10, LIME, 0x2a2c22);
+  lv_arc_set_rotation(mVol, 135);
+  lv_arc_set_bg_angles(mVol, 0, 270);
+  lv_obj_set_style_arc_rounded(mVol, true, LV_PART_MAIN);
+  lv_obj_set_style_arc_rounded(mVol, true, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_opa(mVol, 170, LV_PART_MAIN);
 }
 
+// Zenders als afstemschaal (10 dec): munten langs de rand draaien onder een limoen naald door.
+static const int PK_STEP = 30;  // graden tussen twee munten
 static void buildPick(lv_obj_t *scr) {
   pPick = panel(scr);
-  pkPos = rim(pPick, 476, 6, LIME, 0x1c1e17);
-  lv_arc_set_mode(pkPos, LV_ARC_MODE_NORMAL);
-  const int ys[4] = {-142, -84, 84, 142};
-  for (int i = 0; i < 4; i++) pkRow[i] = text(pPick, i == 0 || i == 3 ? &bc_30 : &ant_28, i == 0 || i == 3 ? C_FAINT : C_DIM, 300, 0, ys[i]);
-  pkBox = box(pPick, 384, 112, LIME, 24);
-  lv_obj_align(pkBox, LV_ALIGN_CENTER, 0, 0);
-  pkSel = text(pkBox, &ant_48, C_BG, 350, 0, -14, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_SCROLL_CIRCULAR);
-  pkCat = text(pkBox, &bc_22, C_BG, 330, 0, 32);
-  pkFoot = text(pPick, &bc_22, LIME, 240, 0, 204);
+  for (int i = 0; i < 60; i++) {
+    float a = i * 6 * PI / 180.0f;
+    lv_obj_t *t = box(pPick, i % 5 ? 3 : 5, i % 5 ? 3 : 5, i % 5 ? C_LINE : C_FAINT, LV_RADIUS_CIRCLE);
+    lv_obj_align(t, LV_ALIGN_CENTER, (int)lroundf(233 * sinf(a)), (int)lroundf(-233 * cosf(a)));
+  }
+  for (int i = 0; i < 7; i++) {
+    pkCoin[i] = box(pPick, 48, 48, C_TILE, LV_RADIUS_CIRCLE);
+    pkCoinL[i] = text(pkCoin[i], &ant_28, C_BG, 60, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_CLIP);
+  }
+  pkNeedle = box(pPick, 8, 22, LIME, 4);
+  lv_obj_align(pkNeedle, LV_ALIGN_TOP_MID, 0, 2);
+  pkHead = text(pPick, &bc_22, C_DIM, 200, 0, -98);
+  pkSel = text(pPick, &ant_48, 0xffffff, 290, 0, -30, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
+  pkCat = text(pPick, &bc_30, LIME, 280, 0, 50);
+  pkFoot = text(pPick, &bc_22, C_GREY, 200, 0, 100);
   lv_label_set_text(pkFoot, "DRUK = SPELEN");
   pkEmpty = text(pPick, &bc_30, 0xdddddd, 330, 0, 0, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
+}
+
+/** Vaste kleur per zender (uit de naam), de BitterFM-mix is limoen. */
+static uint32_t pickColor(const PickItem &it) {
+  if (it.kind == 'm') return LIME;
+  static const uint32_t pal[8] = {0xff5a36, 0x2fd3c5, 0xffb000, 0xff3d7f, 0x7b8cff, 0x40d07a, 0xe8251a, 0xb57bff};
+  uint32_t h = 5381;
+  for (const char *c = it.name; *c; c++) h = h * 33 + (uint8_t)*c;
+  return pal[h % 8];
+}
+
+/** Eerste letter(s) van een zendernaam voor op de munt ('Pinguin Radio' -> PR, 'BBC 6 Music' -> B6). */
+static String initials(const char *n) {
+  String o;
+  bool start = true;
+  for (const unsigned char *c = (const unsigned char *)n; *c && o.length() < 2; c++) {
+    if (*c == ' ' || *c == '-') start = true;
+    else if (start) {
+      if (*c < 0x80 && isalnum(*c)) o += (char)toupper(*c);
+      start = false;
+    }
+  }
+  return o;
 }
 
 static void buildWeather(lv_obj_t *scr) {
@@ -1767,6 +1809,24 @@ static void buildWeather(lv_obj_t *scr) {
 
 static void buildAgenda(lv_obj_t *scr) {
   pAgenda = panel(scr);
+  // Dagring (10 dec): 24-uursklok langs de rand, afspraken als limoen bogen, witte stip = nu.
+  aRing = rim(pAgenda, 476, 8, LIME, 0x1c1e17);
+  lv_obj_set_style_arc_opa(aRing, LV_OPA_TRANSP, LV_PART_INDICATOR);
+  for (int i = 0; i < 8; i++) {
+    aArc[i] = lv_arc_create(pAgenda);
+    lv_obj_set_size(aArc[i], 476, 476);
+    lv_obj_center(aArc[i]);
+    lv_arc_set_rotation(aArc[i], 270);
+    lv_obj_remove_style(aArc[i], nullptr, LV_PART_KNOB);
+    lv_obj_remove_flag(aArc[i], LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_arc_width(aArc[i], 8, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(aArc[i], false, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(aArc[i], LV_OPA_TRANSP, LV_PART_INDICATOR);
+    lv_obj_add_flag(aArc[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  aNow = box(pAgenda, 14, 14, 0xffffff, LV_RADIUS_CIRCLE);
+  lv_obj_set_style_border_width(aNow, 3, 0);
+  lv_obj_set_style_border_color(aNow, lv_color_hex(C_BG), 0);
   // Dagoverzicht.
   aList = panel(pAgenda);
   for (int i = 0; i < 7; i++) {
@@ -1831,6 +1891,7 @@ static void buildClock(lv_obj_t *scr) {
 static void buildOverlays(lv_obj_t *scr) {
   // Volume: zwart vlak, dikke limoen boog, groot getal.
   volBg = box(scr, 480, 480, C_BG, LV_RADIUS_CIRCLE);
+  lv_obj_set_style_bg_opa(volBg, 200, 0);  // hoes schemert door
   lv_obj_center(volBg);
   volArc = lv_arc_create(volBg);
   lv_obj_set_size(volArc, 456, 456);
@@ -2035,10 +2096,12 @@ static void updateHome() {
   static const char *names[4] = {"BITTERFM", "WEER", "AGENDA", "KLOK"};
   for (int i = 0; i < 4; i++) {
     bool on = i == homeSel;
-    uint32_t c = on ? LIME : C_TILE;
+    uint32_t c = on ? LIME : C_LINE;
     if (!lv_color_eq(lv_obj_get_style_arc_color(hSec[i], LV_PART_MAIN), lv_color_hex(c)))
       lv_obj_set_style_arc_color(hSec[i], lv_color_hex(c), LV_PART_MAIN);
-    setColor(hSecL[i], on ? C_BG : 0xffffff);
+    if (lv_obj_get_style_arc_width(hSec[i], LV_PART_MAIN) != (on ? 18 : 8))
+      lv_obj_set_style_arc_width(hSec[i], on ? 18 : 8, LV_PART_MAIN);
+    setColor(hSecL[i], on ? LIME : C_GREY);
   }
   setText(hName, names[homeSel]);
   String a, b;
@@ -2129,31 +2192,50 @@ static void updateMusic() {
 
 static void updatePick() {
   setHidden(pkEmpty, pickN > 0);
-  setHidden(pkBox, pickN == 0);
+  setHidden(pkSel, pickN == 0);
+  setHidden(pkCat, pickN == 0);
   setHidden(pkFoot, pickN == 0);
-  setHidden(pkPos, pickN < 2);
-  for (int i = 0; i < 4; i++) setHidden(pkRow[i], pickN == 0);
+  setHidden(pkHead, pickN == 0);
   if (pickN == 0) {
+    for (int i = 0; i < 7; i++) setHidden(pkCoin[i], true);
     setText(pkEmpty, "Stuur je zenders vanuit de app:\nInstellingen, Muurknop");
     return;
   }
   pickSel = constrain(pickSel, 0, pickN - 1);
-  const int offs[4] = {-2, -1, 1, 2};
-  for (int i = 0; i < 4; i++) {
-    int j = pickSel + offs[i];
+  for (int i = 0; i < 7; i++) {
+    int j = pickSel + i - 3;
     bool ok = j >= 0 && j < pickN;
-    setText(pkRow[i], ok ? upper(picks[j].name).c_str() : "");
+    setHidden(pkCoin[i], !ok);
+    if (!ok) continue;
+    bool on = i == 3;
+    int sz = on ? 66 : 44, r = on ? 194 : 200;
+    setWidth(pkCoin[i], sz);
+    setHeight(pkCoin[i], sz);
+    float a = (i - 3) * PK_STEP * PI / 180.0f;
+    lv_obj_align(pkCoin[i], LV_ALIGN_CENTER, (int)lroundf(r * sinf(a)), (int)lroundf(-r * cosf(a)));
+    setBg(pkCoin[i], pickColor(picks[j]));
+    lv_opa_t op = on ? LV_OPA_COVER : 110;
+    if (lv_obj_get_style_bg_opa(pkCoin[i], LV_PART_MAIN) != op) lv_obj_set_style_bg_opa(pkCoin[i], op, 0);
+    if (lv_obj_get_style_border_width(pkCoin[i], LV_PART_MAIN) != (on ? 4 : 0)) {
+      lv_obj_set_style_border_width(pkCoin[i], on ? 4 : 0, 0);
+      lv_obj_set_style_border_color(pkCoin[i], lv_color_hex(0xffffff), 0);
+    }
+    setText(pkCoinL[i], initials(picks[j].name).c_str());
+    setColor(pkCoinL[i], on ? C_BG : 0xffffff);
   }
   const PickItem &it = picks[pickSel];
-  setText(pkSel, upper(it.name).c_str());
+  static String shown;
+  String n = upper(it.name);
+  if (n != shown) {
+    shown = n;
+    fitText(pkSel, n.c_str(), &ant_64, 1, 0, &ant_48, 2, -12, &ant_28, 3);
+    lv_obj_align(pkSel, LV_ALIGN_CENTER, 0, -26);
+  }
   bool playingThis = !isIdle() && pickNow() == pickSel;
   setText(pkCat, playingThis ? "SPEELT NU" : it.kind == 'r' ? "RADIO" : it.kind == 'm' ? "JOUW MIX \xC2\xB7 SPOTIFY" : "SPOTIFY");
-  String h = String(pickSel + 1) + " / " + String(pickN) + " \xC2\xB7 DRUK = SPELEN";
-  setText(pkFoot, h.c_str());
-  if (pickN > 1) {
-    int a = pickSel * 330 / (pickN - 1);
-    lv_arc_set_angles(pkPos, a, a + 18);
-  }
+  String h = String(pickSel + 1) + " / " + String(pickN);
+  setText(pkHead, h.c_str());
+  setText(pkFoot, playingThis ? "" : "DRUK = SPELEN");
 }
 
 /* ---------- weer ---------- */
@@ -2254,8 +2336,39 @@ static void updateWeather() {
 
 /* ---------- agenda ---------- */
 
+/** Dagring: bogen voor de afspraken met tijd op agDay; sel = index in agView die opvalt (of -1). */
+static void updateRing(int sel) {
+  int idx[8];
+  int n = agView->state == 1 ? dayItems(agDay, idx, 8) : 0;
+  for (int i = 0; i < 8; i++) {
+    setHidden(aArc[i], i >= n);
+    if (i >= n) continue;
+    const AgItem &it = agView->it[idx[i]];
+    int s = toMin(it.t), e = it.e[0] ? toMin(it.e) : s + 60;
+    if (e <= s) e = 24 * 60;  // loopt door na middernacht
+    e = max(e, s + 12);       // minstens een zichtbaar stukje
+    lv_arc_set_bg_angles(aArc[i], s / 4, min(360, e / 4));
+    bool on = idx[i] == sel, past = agPast(it);
+    uint32_t c = on ? LIME : past ? 0x3d4a12 : 0x7c9a10;
+    if (!lv_color_eq(lv_obj_get_style_arc_color(aArc[i], LV_PART_MAIN), lv_color_hex(c)))
+      lv_obj_set_style_arc_color(aArc[i], lv_color_hex(c), LV_PART_MAIN);
+    if (lv_obj_get_style_arc_width(aArc[i], LV_PART_MAIN) != (on ? 14 : 8)) lv_obj_set_style_arc_width(aArc[i], on ? 14 : 8, LV_PART_MAIN);
+  }
+  bool today = agDay == 0 && timeKnown();
+  setHidden(aNow, !today);
+  if (today) {
+    float a = nowMin() / 4.0f * PI / 180.0f;
+    lv_obj_align(aNow, LV_ALIGN_CENTER, (int)lroundf(234 * sinf(a)), (int)lroundf(-234 * cosf(a)));
+  }
+}
+
 static void updateAgenda() {
   bool det = agDet >= 0;
+  {
+    int idx[24];
+    int n = agView->state == 1 ? dayItems(agDay, idx, 24) : 0;
+    updateRing(det && agDet < n ? idx[agDet] : agDay == 0 ? nextApptIdx() : -1);
+  }
   setHidden(aList, det);
   setHidden(aDet, !det);
   tm tm = localNow(agDay);
