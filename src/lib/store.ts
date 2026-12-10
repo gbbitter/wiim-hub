@@ -62,6 +62,8 @@ export interface Settings {
   spotifyClientId: string;
   spotifyDeviceId?: string;
   heardPlaylistId?: string;
+  /** Eigen playlist 'BitterFM' voor alle hartjes in de app. */
+  bitterPlaylistId?: string;
   /** BitterFM-mix: elk heel uur het nieuws tussen twee nummers. */
   mixNews?: boolean;
 }

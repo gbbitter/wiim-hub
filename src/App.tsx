@@ -1071,7 +1071,7 @@ export function App() {
           return say(saved ? `“${item.name}” uit ${sp.heardName()} gehaald` : `“${item.name}” staat in ${sp.heardName()}`);
         }
         await sp.setSaved(item.uri, !saved);
-        say(saved ? `“${item.name}” verwijderd uit je opgeslagen nummers` : `“${item.name}” opgeslagen`);
+        say(saved ? `“${item.name}” verwijderd uit je opgeslagen nummers` : `“${item.name}” opgeslagen en in ${sp.heardName()}`);
       } catch (e) {
         setSpotifyNow({ ...spotifyNow, saved });
         say((e as Error).message, 'err');

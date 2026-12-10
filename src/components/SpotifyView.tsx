@@ -691,7 +691,7 @@ function TrackMenu({
               const next = !saved;
               void ctx.run(
                 () => sp.setSaved(t.uri, next),
-                next ? `“${t.name}” opgeslagen` : `“${t.name}” verwijderd uit je opgeslagen nummers`,
+                next ? `“${t.name}” opgeslagen en in ${sp.heardName()}` : `“${t.name}” verwijderd uit je opgeslagen nummers`,
                 false,
               );
             })}

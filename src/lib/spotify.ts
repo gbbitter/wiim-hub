@@ -33,7 +33,8 @@ const SCOPE_LIST = [
 const SCOPES = SCOPE_LIST.join(' ');
 
 const API = 'https://api.spotify.com/v1';
-export const HEARD_PLAYLIST_NAME = 'Gehoord op de radio';
+/** Alle hartjes in de BitterFM-app (radio, mix en Spotify) komen in deze eigen playlist. */
+export const HEARD_PLAYLIST_NAME = 'BitterFM';
 
 interface Tokens {
   access: string;
@@ -901,6 +902,13 @@ export async function savedState(uris: string[]): Promise<Record<string, boolean
 
 export async function setSaved(uri: string, saved: boolean) {
   await api(`/me/library?uris=${encodeURIComponent(uri)}`, { method: saved ? 'PUT' : 'DELETE' });
+  // Hartje in de app: ook in (of uit) de eigen BitterFM-playlist.
+  try {
+    if (saved && !(await heardHas(uri))) await addHeardUri(uri);
+    else if (!saved && (await heardHas(uri))) await unsaveHeard(uri);
+  } catch {
+    /* playlist lukt niet: het opslaan zelf is wel gelukt */
+  }
 }
 
 /* ---------- Het hartje bij radio: nummer bewaren in Spotify ---------- */
@@ -963,24 +971,32 @@ export async function syncPlaylist(key: string, name: string, uris: string[], de
 }
 
 async function heardPlaylistId(): Promise<string> {
-  const saved = store.settings().heardPlaylistId;
+  const saved = store.settings().bitterPlaylistId;
   if (saved) return saved;
   const mine = await myPlaylists();
   const existing = mine.find((p) => p.name === HEARD_PLAYLIST_NAME);
-  if (existing) {
-    store.saveSettings({ heardPlaylistId: existing.id });
-    return existing.id;
+  const id =
+    existing?.id ??
+    (
+      await api<{ id: string }>('/me/playlists', {
+        method: 'POST',
+        body: JSON.stringify({ name: HEARD_PLAYLIST_NAME, public: false, description: 'Alles wat ik in BitterFM een hartje gaf.' }),
+      })
+    ).id;
+  // Eenmalig: hartjes uit de oude radioplaylist overzetten naar BitterFM.
+  const old = store.settings().heardPlaylistId;
+  if (old && old !== id) {
+    try {
+      const have = new Set((await playlist(id)).tracks.map((t) => t.uri));
+      const move = (await playlist(old)).tracks.map((t) => t.uri).filter((u) => u.startsWith('spotify:track:') && !have.has(u));
+      for (let i = 0; i < move.length; i += 100)
+        await api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: move.slice(i, i + 100) }) });
+    } catch {
+      /* oude playlist weg: niets over te zetten */
+    }
   }
-  const created = await api<{ id: string }>('/me/playlists', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: HEARD_PLAYLIST_NAME,
-      public: false,
-      description: 'Nummers die ik op de radio hoorde, bewaard met BitterFM.',
-    }),
-  });
-  store.saveSettings({ heardPlaylistId: created.id });
-  return created.id;
+  store.saveSettings({ bitterPlaylistId: id });
+  return id;
 }
 
 /* De inhoud van de radioplaylist, zodat het hartje weet of een nummer er al in staat. */
@@ -1033,7 +1049,7 @@ export async function saveHeard(title: string, artist: string): Promise<Item> {
   } catch (e) {
     // Playlist verwijderd? Opnieuw aanmaken en nog één keer proberen.
     if ((e as { status?: number }).status === 404) {
-      store.saveSettings({ heardPlaylistId: undefined });
+      store.saveSettings({ bitterPlaylistId: undefined, heardPlaylistId: undefined });
       id = await heardPlaylistId();
       await add();
       await loadHeard(true);
@@ -1060,6 +1076,8 @@ export async function addHeardUri(uri: string) {
 /** Nummer weer uit de radioplaylist halen (nogmaals op het hartje). */
 export async function unsaveHeard(uri: string) {
   await removeFromPlaylist(await heardPlaylistId(), uri);
+  heard?.uris.delete(uri);
+  heardChanged();
 }
 
 /** Alle nummers in de radioplaylist (voor de BitterFM-zender). */
