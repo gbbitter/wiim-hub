@@ -601,11 +601,13 @@ async function takeNativePlayed() {
 
 /** Lengte van elk stemmetje in public/jingles (ms). Elk bestand begint met 0,3 s stilte (WiiM slikt anders het begin in). */
 const VOICES: Record<string, number> = {
-  // Alleen deze twee (Gijs 2 dec): Roger-jingles eruit.
+  // Roger-jingles eruit (Gijs 2 dec).
   // Eigen opname 'ook voor de kleine rockers' (28 nov) op de punkgitaar, scripts/jingle-kleine-rockers.py.
   rockers1: 9691,
   // Eigen opname 'Dit is BitterFM!' (2 dec) op de gitaar van roger1, scripts/jingle-dit-is-bitterfm.py.
   bitterfm1: 6034,
+  // Eigen opname (13 dec) op de rock'n'roll-tune, scripts/jingle-rocknroll.py.
+  rocknroll1: 8229,
   // nobs1 ('no bullshit, great music') eruit op wens Gijs (6 dec): 'die is slecht'. Bestand blijft nog even staan
   // zodat een mix die nu loopt (met de oude lijst) geen stilte geeft.
 };
