@@ -150,6 +150,20 @@ async function ontdekTracks(): Promise<OntdekTrack[]> {
   );
 }
 
+/** Gijs 16 dec: ontdekkingen ook in Spotify-playlist 'ClaudeFM' (aanvullen), 1x per dag, bij openen app en bij mix. */
+export async function syncOntdekPlaylist(list?: OntdekTrack[]) {
+  const dag = new Date().toISOString().slice(0, 10);
+  if (localStorage.getItem('bitterfm.ontdek.synced') === dag) return;
+  localStorage.setItem('bitterfm.ontdek.synced', dag);
+  try {
+    const ontdek = list ?? (await ontdekTracks());
+    if (!ontdek.length) throw new Error('leeg');
+    await sp.appendToOwnPlaylist('bitterfm.ontdek.playlist', 'ClaudeFM', 'Elke dag nieuwe ontdekkingen door Claude voor BitterFM.', ontdek.map((t) => t.u));
+  } catch {
+    localStorage.removeItem('bitterfm.ontdek.synced');
+  }
+}
+
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
 export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]> {
   await takeNativePlayed();
@@ -201,13 +215,7 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   // Gijs 2 dec: zijn Spotify Wrapped ('Jouw favoriete nummers van 2026') ook in de mix.
   wrapped.forEach((t) => add(t, 2, 'Wrapped', true));
   // Door Claude gekozen (al op genre en nieuwheid gecontroleerd): telt als vertrouwd.
-  // Gijs 16 dec: ontdekkingen ook in Spotify-playlist 'ClaudeFM' (aanvullen), 1x per dag, op de achtergrond.
-  const dag = new Date().toISOString().slice(0, 10);
-  if (ontdek.length && localStorage.getItem('bitterfm.ontdek.synced') !== dag) {
-    localStorage.setItem('bitterfm.ontdek.synced', dag);
-    sp.appendToOwnPlaylist('bitterfm.ontdek.playlist', 'ClaudeFM', 'Elke dag nieuwe ontdekkingen door Claude voor BitterFM.', ontdek.map((t) => t.u))
-      .catch(() => localStorage.removeItem('bitterfm.ontdek.synced'));
-  }
+  void syncOntdekPlaylist(ontdek);
   // Gijs 16 dec: al gehoorde ontdekkingen (laatste 30 dagen, in de mix of op Spotify) nooit opnieuw; verse van vandaag
   // iets voorrang, oudere die je nog niet hoorde komen daarna.
   const heardBefore = read<PlayedMap>(PLAYED, {});

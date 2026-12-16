@@ -77,6 +77,10 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(store.settings);
   const [stations, setStations] = useState<Station[]>(store.stations);
   const [loggedIn, setLoggedIn] = useState(sp.isLoggedIn());
+  // Gijs 16 dec: playlist 'ClaudeFM' bijwerken zodra Spotify gekoppeld is (1x per dag).
+  useEffect(() => {
+    if (loggedIn) void mix.syncOntdekPlaylist();
+  }, [loggedIn]);
   const [tab, setTab] = useState<Tab>('home');
   // Melding 'Pinguin-vondsten' opent nl.gijsbitter.wiimhub://vondsten.
   const [vondsten, setVondsten] = useState(false);
