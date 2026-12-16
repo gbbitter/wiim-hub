@@ -1,65 +1,125 @@
 {
- "datum": "2026-12-15",
+ "datum": "2026-12-16",
  "nummers": [
   {
-   "u": "spotify:track:4TYXPuORwqXKR2VPdobpKH",
-   "t": "Best Buy",
-   "a": "Frog",
-   "aid": "3ME5MgDqwM6G3UDLmwjftA"
+   "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
+   "t": "You Can't Relate",
+   "a": "SNOWMEN",
+   "aid": "2f8YeRDSJhmeSIPEbMQ28L"
   },
   {
-   "u": "spotify:track:6h8kOYTVTTff21yGLylOPg",
-   "t": "Dark Out",
-   "a": "Frog",
-   "aid": "3ME5MgDqwM6G3UDLmwjftA"
+   "u": "spotify:track:1n0IxgDV9mjNCLPsN3fR8F",
+   "t": "Make Time/Waste Time",
+   "a": "SNOWMEN",
+   "aid": "2f8YeRDSJhmeSIPEbMQ28L"
   },
   {
-   "u": "spotify:track:0KmtqQqWZAk9Zyc1lvlPZ3",
-   "t": "What I Thought",
-   "a": "Frances Moth",
-   "aid": "0FjYMLUWbLHIELyLh1LBxs"
+   "u": "spotify:track:6QPOnkl8LPiLgJk8vaR648",
+   "t": "Where You Stop for a Minute",
+   "a": "Cotton Jones",
+   "aid": "6RHDASo3OVNiNY2nrGx3qc"
   },
   {
-   "u": "spotify:track:7lplqVuVW5VSqI1qtomwcj",
-   "t": "Smokey Eyes",
-   "a": "Frances Moth",
-   "aid": "0FjYMLUWbLHIELyLh1LBxs"
+   "u": "spotify:track:3arKbw24gqt8lGReePhA4N",
+   "t": "Nicotine Canaries",
+   "a": "Cotton Jones",
+   "aid": "6RHDASo3OVNiNY2nrGx3qc"
   },
   {
-   "u": "spotify:track:3dg17VKUuVJUHkgh6FewpW",
-   "t": "All in bet",
-   "a": "Jana Horn",
-   "aid": "1LrML89CKJhZjgji63Bvx1"
+   "u": "spotify:track:1qyb4EPhCeMHczpnDFzxvH",
+   "t": "Electric Wind",
+   "a": "Sugar Candy Mountain",
+   "aid": "3y6SKYXXP4lrliD6CzVXH3"
   },
   {
-   "u": "spotify:track:3zGM6nVT1ZPV1gHaqtJVSt",
-   "t": "Go on, move your body",
-   "a": "Jana Horn",
-   "aid": "1LrML89CKJhZjgji63Bvx1"
+   "u": "spotify:track:4W5jIqV1NrQK9dzSbFipGq",
+   "t": "L'anamour",
+   "a": "Sugar Candy Mountain",
+   "aid": "3y6SKYXXP4lrliD6CzVXH3"
   },
   {
-   "u": "spotify:track:22Rr7OQoRTDFz94YyepKu6",
-   "t": "Coyote",
-   "a": "Thomas Dollbaum",
-   "aid": "3TBOFVWrSRdDxKjNxBdlKZ"
+   "u": "spotify:track:4RY2PVOP8IWVKO064DhWKt",
+   "t": "I Hope You Weren't Waiting Long",
+   "a": "Richard In Your Mind",
+   "aid": "0C265GO9bFApbZLSMltWOB"
   },
   {
-   "u": "spotify:track:1QM2VOPPfzGJJJ2Hgqo90m",
-   "t": "Dozen Roses",
-   "a": "Thomas Dollbaum",
-   "aid": "3TBOFVWrSRdDxKjNxBdlKZ"
+   "u": "spotify:track:0QFFTNi9iqGaL8tePauHvD",
+   "t": "Super Love Brain",
+   "a": "Richard In Your Mind",
+   "aid": "0C265GO9bFApbZLSMltWOB"
   },
   {
-   "u": "spotify:track:6op8nmhRZuRQHu4XjeAbLC",
-   "t": "High Priestess",
-   "a": "Brennan Wedl",
-   "aid": "60YFU6VpDwNGQnFYU63Efh"
+   "u": "spotify:track:2rO9UrvTUHIswSZzzG4hLi",
+   "t": "How Can I Explain What She Does To Me?",
+   "a": "Sharp Pins",
+   "aid": "0eTeMvSkCzEnLH4EgHhrzN"
   },
   {
-   "u": "spotify:track:14LMTpDpj4xx6KQS41cVkx",
-   "t": "Pretty Little Fantasy",
-   "a": "Brennan Wedl",
-   "aid": "60YFU6VpDwNGQnFYU63Efh"
+   "u": "spotify:track:6nXlJOalQ6PGBOCYuBJsft",
+   "t": "Face of Youth Today",
+   "a": "Sharp Pins",
+   "aid": "0eTeMvSkCzEnLH4EgHhrzN"
+  },
+  {
+   "u": "spotify:track:4duRl5KLO8WMpeRNrBJaqU",
+   "t": "Seeli",
+   "a": "Truth Club",
+   "aid": "3GdOXWzNWcFrrUD9VentQC"
+  },
+  {
+   "u": "spotify:track:0gtnEAXL5cNdHYWpVyiAur",
+   "t": "Hard to Change",
+   "a": "Truth Club",
+   "aid": "3GdOXWzNWcFrrUD9VentQC"
+  },
+  {
+   "u": "spotify:track:6F61md6HaZowM2Sw5Hx7ZM",
+   "t": "GO WASTE MY TIME",
+   "a": "Teen Jesus and the Jean Teasers",
+   "aid": "3KrgUUwoRQ6OQp4IOmqnSF"
+  },
+  {
+   "u": "spotify:track:5uJK8IBQUwgE3jww2iEqbi",
+   "t": "BATH WATER",
+   "a": "Teen Jesus and the Jean Teasers",
+   "aid": "3KrgUUwoRQ6OQp4IOmqnSF"
+  },
+  {
+   "u": "spotify:track:4PAEbAqAvQ9egrfuhlonVY",
+   "t": "Canary",
+   "a": "Pardoner",
+   "aid": "2cvOvqNfn14qVRgGEw29PQ"
+  },
+  {
+   "u": "spotify:track:4KkID6cjq7mGrzcck27Px6",
+   "t": "Don't Slouch",
+   "a": "Pardoner",
+   "aid": "2cvOvqNfn14qVRgGEw29PQ"
+  },
+  {
+   "u": "spotify:track:6TD17A0NzBbSDHFB9OxjIG",
+   "t": "Down The Drain",
+   "a": "Ex-Vöid",
+   "aid": "19tUwWHnSVp9UdgKveCtzJ"
+  },
+  {
+   "u": "spotify:track:7kfqXvXwZzQfeqaG9VYNsa",
+   "t": "Swansea",
+   "a": "Ex-Vöid",
+   "aid": "19tUwWHnSVp9UdgKveCtzJ"
+  },
+  {
+   "u": "spotify:track:1FcjL0pcI544fQkgwcQCil",
+   "t": "Circadian Heart",
+   "a": "Hannah Frances",
+   "aid": "6Xep0FcobRPss2EjGf3ewz"
+  },
+  {
+   "u": "spotify:track:4tApFG0XO1yF92OPtieU72",
+   "t": "Falling From and Further",
+   "a": "Hannah Frances",
+   "aid": "6Xep0FcobRPss2EjGf3ewz"
   }
  ],
  "eerder": {
@@ -197,6 +257,18 @@
    "Frog",
    "Jana Horn",
    "Thomas Dollbaum"
+  ],
+  "2026-12-16": [
+   "Cotton Jones",
+   "Ex-Vöid",
+   "Hannah Frances",
+   "Pardoner",
+   "Richard In Your Mind",
+   "Sharp Pins",
+   "SNOWMEN",
+   "Sugar Candy Mountain",
+   "Teen Jesus and the Jean Teasers",
+   "Truth Club"
   ]
  }
 }
