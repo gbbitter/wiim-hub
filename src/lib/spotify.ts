@@ -1094,3 +1094,29 @@ export async function createPlaylist(name: string, description: string, uris: st
   }
   return created.id;
 }
+
+/**
+ * Gijs 16 dec: Claude's ontdekkingen ook in een eigen playlist, aangevuld (niet vervangen). Nieuwe nummers bovenaan;
+ * boven `max` gaan de oudste eruit. Playlist weg? Dan een nieuwe.
+ */
+export async function appendToOwnPlaylist(key: string, name: string, description: string, uris: string[], max = 300) {
+  let id = localStorage.getItem(key);
+  let have: string[] = [];
+  if (id) {
+    try {
+      have = (await playlist(id)).tracks.map((t) => t.uri);
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) id = null;
+      else throw e;
+    }
+  }
+  if (!id) {
+    id = await createPlaylist(name, description, []);
+    localStorage.setItem(key, id);
+  }
+  const fresh = [...new Set(uris)].filter((u) => !have.includes(u));
+  for (let i = 0; i < fresh.length; i += 100)
+    await api(`/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: fresh.slice(i, i + 100), position: 0 }) });
+  const all = [...fresh, ...have];
+  for (const u of all.slice(max)) await removeFromPlaylist(id, u);
+}

@@ -138,14 +138,16 @@ const STATION_SRC = new Set(['KINK', 'KEXP', 'Double J', 'Radio BOB']);
  */
 const ONTDEK = 'https://raw.githubusercontent.com/gbbitter/wiim-hub/ontdek/ontdek.json';
 export const ONTDEK_SRC = 'Ontdekt door Claude';
-type OntdekTrack = { u: string; t: string; a: string; aid?: string; d?: string };
+type OntdekTrack = { u: string; t: string; a: string; aid?: string; d?: string; dag?: string };
 async function ontdekTracks(): Promise<OntdekTrack[]> {
   const r = await fetch(`${ONTDEK}?${Math.floor(Date.now() / 600_000)}`, { cache: 'no-store' });
   if (!r.ok) return [];
   const j = (await r.json()) as { datum?: string; nummers?: OntdekTrack[] };
-  // Ouder dan 3 dagen (taak liep niet)? Dan liever zonder.
-  if (j.datum && Date.now() - Date.parse(j.datum) > 3 * DAY) return [];
-  return (j.nummers ?? []).filter((t) => t.u?.startsWith('spotify:track:') && t.t && t.a);
+  // Gijs 16 dec: ontdek.json is een lopende pool van meerdere dagen (veld 'dag' per nummer), zodat je na een tijdje
+  // niet luisteren nog niet-gehoorde ontdekkingen krijgt. Ouder dan 21 dagen telt niet meer.
+  return (j.nummers ?? []).filter(
+    (t) => t.u?.startsWith('spotify:track:') && t.t && t.a && Date.now() - Date.parse(t.dag ?? j.datum ?? '') <= 21 * DAY,
+  );
 }
 
 /** Stelt een nieuwe reeks nummers samen: veel nieuwe releases, aangevuld met wat je al kent. */
@@ -199,7 +201,23 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   // Gijs 2 dec: zijn Spotify Wrapped ('Jouw favoriete nummers van 2026') ook in de mix.
   wrapped.forEach((t) => add(t, 2, 'Wrapped', true));
   // Door Claude gekozen (al op genre en nieuwheid gecontroleerd): telt als vertrouwd.
-  ontdek.forEach((t) => add({ uri: t.u, name: t.t, subtitle: t.a, released: t.d, artistId: t.aid }, 2.5, ONTDEK_SRC, true));
+  // Gijs 16 dec: ontdekkingen ook in Spotify-playlist 'ClaudeFM' (aanvullen), 1x per dag, op de achtergrond.
+  const dag = new Date().toISOString().slice(0, 10);
+  if (ontdek.length && localStorage.getItem('bitterfm.ontdek.synced') !== dag) {
+    localStorage.setItem('bitterfm.ontdek.synced', dag);
+    sp.appendToOwnPlaylist('bitterfm.ontdek.playlist', 'ClaudeFM', 'Elke dag nieuwe ontdekkingen door Claude voor BitterFM.', ontdek.map((t) => t.u))
+      .catch(() => localStorage.removeItem('bitterfm.ontdek.synced'));
+  }
+  // Gijs 16 dec: al gehoorde ontdekkingen (laatste 30 dagen, in de mix of op Spotify) nooit opnieuw; verse van vandaag
+  // iets voorrang, oudere die je nog niet hoorde komen daarna.
+  const heardBefore = read<PlayedMap>(PLAYED, {});
+  for (const r of recent) heardBefore[r.uri] = { at: r.at, a: firstArtist(r.artist) };
+  ontdek
+    .filter((t) => !heardBefore[t.u])
+    .forEach((t) => {
+      const age = Math.max(0, (Date.now() - Date.parse(t.dag ?? '')) / DAY) || 0;
+      add({ uri: t.u, name: t.t, subtitle: t.a, released: t.d, artistId: t.aid }, 3 - Math.min(age, 7) * 0.15, ONTDEK_SRC, true);
+    });
 
   // 2. Radio: alleen Pinguin (vertrouwd) en KINK (genres gecontroleerd); andere zenders niet (Gijs: te veel meuk).
   // Pinguin telt extra, vaker gehoord ook. Tijdstip telt niet mee (Gijs).
@@ -381,9 +399,11 @@ export async function buildMix(size = SIZE, into?: string[][]): Promise<string[]
   // Later op 29 nov: Pinguin en DB Gang even zwaar, daarna 'nieuwe muziek eruit, Pinguin iets meer'.
   // 2 dec: Wrapped erbij. 6 dec: Claude-ontdekkingen erbij (verrassing). Nu: 30% Pinguin, 20% DB Gang,
   // 20% Ontdekt door Claude, 10% andere zenders, 10% Wrapped, 10% Gehoord. Geen ontdek-lijst? Dan vullen de anderen aan.
+  // Gijs 16 dec: Ontdekt door Claude 'erg verrassend en goed' -> 40%, Pinguin 20%, DB Gang 15%, zenders 10%,
+  // Gehoord 10%, Wrapped 5%.
   const cat = (c: Cand) =>
     c.src.startsWith('Pinguin') ? 0 : c.src === 'Gehoord op de radio' ? 1 : STATION_SRC.has(c.src) ? 3 : c.src === 'DB Gang' ? 4 : c.src === 'Wrapped' ? 5 : c.src === ONTDEK_SRC ? 6 : 2;
-  const SHARE = [0.3, 0.1, 0, 0.1, 0.2, 0.1, 0.2];
+  const SHARE = [0.2, 0.1, 0, 0.1, 0.15, 0.05, 0.4];
   const pools: Cand[][] = [[], [], [], [], [], [], []];
   for (const c of list) pools[cat(c)].push(c);
   const out: Cand[] = [];
