@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-16",
+ "datum": "2026-12-17",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -140,6 +140,223 @@
    "a": "Hannah Frances",
    "aid": "6Xep0FcobRPss2EjGf3ewz",
    "dag": "2026-12-16"
+  },
+  {
+   "u": "spotify:track:1p2WabGogBhHlXaqF4N4P9",
+   "t": "House on Fire",
+   "a": "LEMONSUCKR",
+   "aid": "3GOEpVQKFuVvZeFAyu8a8M",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:5EE3ZlywpimMiU1cpUsZS8",
+   "t": "Rugrat",
+   "a": "LEMONSUCKR",
+   "aid": "3GOEpVQKFuVvZeFAyu8a8M",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:1wLZhR2454QdNLjO6XGvUT",
+   "t": "Didn’t I Try",
+   "a": "Dark Dark Dark",
+   "aid": "3UORxcctdWi6drku1qOrol",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:5CD384KmCsFexxn7CSKEy6",
+   "t": "Something Was There",
+   "a": "Dark Dark Dark",
+   "aid": "3UORxcctdWi6drku1qOrol",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:46YDQKHdof8cwqukccPOpJ",
+   "t": "In Glow",
+   "a": "Raoul Vignal",
+   "aid": "2dhK4evl9ePjM6Kg59Tf3Q",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:6cs353ajYxDQ4Lz1gwdbBv",
+   "t": "Shipwrecks & Artefacts",
+   "a": "Raoul Vignal",
+   "aid": "2dhK4evl9ePjM6Kg59Tf3Q",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:4wuVZpmDkRpgAhwexsfp30",
+   "t": "Leisure",
+   "a": "Station Model Violence",
+   "aid": "4NZX3oX5pJYixdC5WvoySV",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:2i5eajmCJ4fp9b1yQk8Hlg",
+   "t": "Learn To Hate",
+   "a": "Station Model Violence",
+   "aid": "4NZX3oX5pJYixdC5WvoySV",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:0v0AM4WvBZAU43GqaLslwr",
+   "t": "As It Goes",
+   "a": "MLEKO",
+   "aid": "2FsA3E38MJNvzKQbQOeb4q",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:6rgZe3dUyyVXk3kP48sICR",
+   "t": "Lego Sex",
+   "a": "MLEKO",
+   "aid": "2FsA3E38MJNvzKQbQOeb4q",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:3lubd6QZge7eW5k3DINNnD",
+   "t": "Slow Punctured Air",
+   "a": "ladylike",
+   "aid": "6u8UBNI8HFEPxpaQYBquZ9",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:6lUWH0SzrfLNylSuwlItfV",
+   "t": "Borrowed Time",
+   "a": "ladylike",
+   "aid": "6u8UBNI8HFEPxpaQYBquZ9",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:4fPpU3dtXvU923OBqqULc0",
+   "t": "I've Had Want",
+   "a": "Holly Head",
+   "aid": "2RKrLNjGSuGH6TzEvOCSmC",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:64x2nudRqBrEQq931yhgqM",
+   "t": "No Country Is An Island",
+   "a": "Holly Head",
+   "aid": "2RKrLNjGSuGH6TzEvOCSmC",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:31jhgTvZECtkToYoyS3XFa",
+   "t": "Hey Goodbye",
+   "a": "Macha Loved Bedhead",
+   "aid": "1JSrMTyt6Wg5VC3m3Xuu8m",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:00hERBuq4Mvqgb3ndrXZI8",
+   "t": "You And New Plastic",
+   "a": "Macha Loved Bedhead",
+   "aid": "1JSrMTyt6Wg5VC3m3Xuu8m",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:0Da8ANCe58Uie5q6IoETq9",
+   "t": "Internet Support",
+   "a": "Conscious Pilot",
+   "aid": "7aBaZJZSCsWeh9UCyO1u9i",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:5anPdRzvtCNIzkMnA5ozzq",
+   "t": "Human Poultry",
+   "a": "Conscious Pilot",
+   "aid": "7aBaZJZSCsWeh9UCyO1u9i",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:0U26MRwONC5IsWyYESBzbp",
+   "t": "3 Hits",
+   "a": "Two-Man Giant Squid",
+   "aid": "5VKm0Y0YdwuMBi4JJdUqmF",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:2AA3e27QGhM4CfsND08Zwa",
+   "t": "love is a skill like painting or taxidermy",
+   "a": "Two-Man Giant Squid",
+   "aid": "5VKm0Y0YdwuMBi4JJdUqmF",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:5vfuqMJ3PBpi5g1K8dLtdn",
+   "t": "Boxing Day",
+   "a": "The Rats",
+   "aid": "2SZ1PymZMuJeLAgFhUWlCE",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:5m1gDDJRrR8LGwoR8rkVw4",
+   "t": "British Racing Green",
+   "a": "The Rats",
+   "aid": "2SZ1PymZMuJeLAgFhUWlCE",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:5lYToS6W64iv1NBR7eWLqr",
+   "t": "Comedown",
+   "a": "House Arrest",
+   "aid": "4sUz4AM5mtWkNPwKSWclJa",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:4odgykH82h1JkxXK337BtY",
+   "t": "No Shame At All",
+   "a": "House Arrest",
+   "aid": "4sUz4AM5mtWkNPwKSWclJa",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:6CDchMhuTmG2h4y1GqnANi",
+   "t": "Head Trash",
+   "a": "Buddy Wynkoop",
+   "aid": "56Y4IMRJDQcagdjb8J47Ns",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:7Kj7i0nQv51E3osrC0wwj5",
+   "t": "Nouveau Riche",
+   "a": "Buddy Wynkoop",
+   "aid": "56Y4IMRJDQcagdjb8J47Ns",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:7M3joJl8kTtD6NMWbA4PRD",
+   "t": "What's That?",
+   "a": "CS Cleaners",
+   "aid": "1Nx2rek6GZ4gTQpNuY3zfB",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:1BztCcIRvPFb8NWl6efJxs",
+   "t": "Rot Collector",
+   "a": "CS Cleaners",
+   "aid": "1Nx2rek6GZ4gTQpNuY3zfB",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:4ip5j2huu4KnVkQTzbyUBW",
+   "t": "Ich Bin Ein Beginner",
+   "a": "Skiving",
+   "aid": "4DfbEf31Cw6Apb5YBcpwWR",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:4d1N0ussM4pdkIv4Fbjbuq",
+   "t": "The National Lottery",
+   "a": "Skiving",
+   "aid": "4DfbEf31Cw6Apb5YBcpwWR",
+   "dag": "2026-12-17"
+  },
+  {
+   "u": "spotify:track:6hYqLk10uId4kpULXC6Nwu",
+   "t": "Red Chair",
+   "a": "Chimers",
+   "aid": "7HfWBc6LIOJ5nZmQe4E1Rt",
+   "dag": "2026-12-17"
   }
  ],
  "eerder": {
@@ -289,6 +506,24 @@
    "Sugar Candy Mountain",
    "Teen Jesus and the Jean Teasers",
    "Truth Club"
+  ],
+  "2026-12-17": [
+   "Buddy Wynkoop",
+   "Chimers",
+   "Conscious Pilot",
+   "CS Cleaners",
+   "Dark Dark Dark",
+   "Holly Head",
+   "House Arrest",
+   "ladylike",
+   "LEMONSUCKR",
+   "Macha Loved Bedhead",
+   "MLEKO",
+   "Raoul Vignal",
+   "Skiving",
+   "Station Model Violence",
+   "The Rats",
+   "Two-Man Giant Squid"
   ]
  }
 }
