@@ -230,10 +230,18 @@ export function listenForLogin(onDone: (err?: Error, forKnop?: boolean) => void)
   return () => undefined;
 }
 
+/** Eén verversing tegelijk: twee tegelijk gebruikten dezelfde verversingssleutel en logden je dan uit. */
+let refreshing: Promise<string> | null = null;
+
 async function accessToken(): Promise<string> {
   const t = tokens();
   if (!t) throw new Error('Niet ingelogd bij Spotify');
   if (Date.now() < t.expires - 60_000) return t.access;
+  if (!refreshing) refreshing = refreshAccess(t).finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function refreshAccess(t: Tokens): Promise<string> {
   const n = await fromNative();
   if (n && n.expires > t.expires && Date.now() < n.expires - 60_000) {
     saveTokens(n, false);
@@ -254,7 +262,7 @@ async function accessToken(): Promise<string> {
     const n2 = await fromNative();
     if (n2 && n2.refresh !== t.refresh) {
       saveTokens(n2, false);
-      return accessToken();
+      return n2.access;
     }
     saveTokens(null);
     throw new Error('Spotify-sessie verlopen, log opnieuw in.');
@@ -805,7 +813,20 @@ export interface PlayRequest {
 }
 
 export async function play(req: PlayRequest, dest: Dest) {
-  const id = await deviceFor(dest);
+  // Thuis: meteen naar de bekende WiiM sturen (scheelt een rondje 'welke apparaten zijn er' per tik).
+  // Kent Spotify dat apparaat (nu) niet, dan alsnog opzoeken en opnieuw.
+  const known = dest.output === 'wiim' ? store.settings().spotifyDeviceId : '';
+  if (known) {
+    try {
+      return await playOn(known, req);
+    } catch (e) {
+      if ((e as { status?: number }).status !== 404) throw e;
+    }
+  }
+  await playOn(await deviceFor(dest), req);
+}
+
+async function playOn(id: string, req: PlayRequest) {
   const body: Raw = {};
   if (req.contextUri) body.context_uri = req.contextUri;
   if (req.uris) body.uris = req.uris;

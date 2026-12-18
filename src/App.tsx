@@ -243,6 +243,45 @@ export function App() {
 
   const phoneRadioActive = output === 'phone' && phoneSt.active;
 
+  /**
+   * Net getikt: dat meteen laten zien tot de WiiM of Spotify het zelf meldt. De WiiM schakelt pas na een paar
+   * tellen om; zonder dit leek een tik seconden lang niets te doen (Gijs 18 dec: 'heel traag').
+   */
+  const expect = useRef<{ until: number; playing?: boolean; source?: Source } | null>(null);
+  const optimistic = (e: { playing?: boolean; source?: Source }, ms = 8000) => {
+    expect.current = { until: Date.now() + ms, ...e };
+    setWiimStatus((s) => {
+      const switching = !!e.source && e.source !== s.source;
+      return {
+        ...s,
+        ...(switching ? { title: '', artist: '', album: '', artUrl: undefined, quality: undefined, positionMs: 0, durationMs: 0 } : {}),
+        online: true,
+        source: e.source ?? s.source,
+        playing: e.playing ?? s.playing,
+        state: e.playing === undefined ? s.state : e.playing ? (switching ? 'load' : 'play') : 'pause',
+        fetchedAt: Date.now(),
+      };
+    });
+    if (e.playing !== undefined) setSpState((s) => (s ? { ...s, playing: e.playing! } : s));
+  };
+  /** Klopt een gemeten stand nog niet met wat er net getikt is? Dan de getikte stand laten staan. */
+  const behind = (source: Source, playing: boolean, loading: boolean) => {
+    const x = expect.current;
+    if (!x) return false;
+    if (Date.now() > x.until) {
+      expect.current = null;
+      return false;
+    }
+    const ok = (!x.source || x.source === source) && (x.playing === undefined || x.playing === playing || (x.playing && loading));
+    if (ok) expect.current = null;
+    return !ok;
+  };
+
+  // Thuis/Telefoon gewisseld: een getikte stand van het andere apparaat niet meer vasthouden.
+  useEffect(() => {
+    expect.current = null;
+  }, [output]);
+
   const polling = useRef(false);
   const misses = useRef(0);
   const searchedAt = useRef(0);
@@ -261,7 +300,7 @@ export function App() {
         const s = await wiim.status();
         if (s.online) {
           misses.current = 0;
-          setWiimStatus(s);
+          if (!behind(s.source, s.playing, s.state === 'load')) setWiimStatus(s.state === 'load' ? { ...s, playing: true } : s);
           if (Date.now() - volumeTouched.current > 2000) setVolume(s.volume);
           return;
         }
@@ -285,6 +324,7 @@ export function App() {
     if (phoneRadioActive || !loggedIn) return;
     try {
       const s = await sp.playerState();
+      if (s && behind('spotify', s.playing, false)) return;
       setSpState(s);
       if (s?.volume != null && Date.now() - volumeTouched.current > 2000) setVolume(s.volume);
     } catch {
@@ -765,7 +805,9 @@ export function App() {
     store.saveLastStationId(s.id);
     try {
       // Iets anders gekozen: de mix niet meer laten meekijken (die verborg anders tot 30 min de WiiM-speler).
-      await mix.stopEngine();
+      void mix.stopEngine();
+      // Thuis: de speler meteen op deze zender zetten, niet pas als de WiiM na een paar tellen omschakelt.
+      if (lanMode && on === 'wiim') optimistic({ playing: true, source: s.kind === 'radio' ? 'radio' : 'spotify' }, 15000);
       if (s.kind === 'radio') {
         if (on === 'phone') {
           // Spotify op de telefoon eerst pauzeren; de plek wordt onthouden.
@@ -805,6 +847,8 @@ export function App() {
       }
       refreshSoon();
     } catch (e) {
+      expect.current = null;
+      refreshSoon();
       say((e as Error).message, 'err');
     }
   };
@@ -820,6 +864,7 @@ export function App() {
     try {
       if (phone.current.active || phone.current.id) await phone.stop();
       await mix.playMix(dest);
+      if (lanMode) optimistic({ playing: true, source: 'spotify' }, 15000);
       levels.switchTo('spotify', volume);
       refreshSoon();
     } catch (e) {
@@ -1018,11 +1063,17 @@ export function App() {
       await fn();
       refreshSoon();
     } catch (e) {
+      expect.current = null;
+      refreshSoon();
       say((e as Error).message, 'err');
     }
   };
 
-  const togglePlay = act(() => controls.toggle());
+  const togglePlay = act(() => {
+    // Knop meteen omzetten; de WiiM/Spotify volgt een paar tellen later.
+    if (!phoneRadioActive && status.source !== 'idle') optimistic({ playing: !status.playing }, 6000);
+    return controls.toggle();
+  });
   const next = act(() => controls.next());
   const prev = act(() => controls.prev());
 
