@@ -600,6 +600,16 @@ async function startEngine(uris: string[], dest: sp.Dest) {
   }
 }
 
+/** Andere zender of playlist gekozen: het Android-deel van de mix stoppen. */
+export async function stopEngine() {
+  if (!isNative) return;
+  try {
+    if ((await sp.BitterMix.running()).running) await sp.BitterMix.stop();
+  } catch {
+    /* oudere APK */
+  }
+}
+
 /** Regelt het Android-deel de overgangen? Dan doet de app het niet ook nog eens. */
 export async function nativeRuns(): Promise<boolean> {
   if (!isNative) return false;

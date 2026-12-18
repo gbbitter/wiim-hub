@@ -764,6 +764,8 @@ export function App() {
     if (settings.mode !== s.kind) updateSettings({ mode: s.kind });
     store.saveLastStationId(s.id);
     try {
+      // Iets anders gekozen: de mix niet meer laten meekijken (die verborg anders tot 30 min de WiiM-speler).
+      await mix.stopEngine();
       if (s.kind === 'radio') {
         if (on === 'phone') {
           // Spotify op de telefoon eerst pauzeren; de plek wordt onthouden.
@@ -771,7 +773,7 @@ export function App() {
           const { items, index } = radioItems(s);
           await phone.load(items, index);
         } else if (isNative) {
-          if (phone.current.active) await phone.stop();
+          if (phone.current.active || phone.current.id) await phone.stop();
           await wiim.playUrl(s.url, s.name);
           // Na een paar seconden controleren of de WiiM de stream echt afspeelt. Alleen als je intussen niet
           // al iets anders koos (anders zette deze controle de vorige zender terug), en pas na twee metingen.
@@ -789,7 +791,7 @@ export function App() {
           throw new Error('Radio op de WiiM kan alleen vanuit de Android-app. Op iPhone: kies Telefoon en stuur het via AirPlay naar de WiiM.');
         }
       } else {
-        if (phone.current.active) await phone.stop();
+        if (phone.current.active || phone.current.id) await phone.stop();
         await sp.playUri(s.uri, { output: on, wiimName });
       }
       // Zenders even hard laten klinken: volume op 'jouw volume + correctie van deze zender'.
@@ -816,7 +818,7 @@ export function App() {
     setMixBusy(true);
     say('BitterFM kiest je nummers…');
     try {
-      if (phone.current.active) await phone.stop();
+      if (phone.current.active || phone.current.id) await phone.stop();
       await mix.playMix(dest);
       levels.switchTo('spotify', volume);
       refreshSoon();
@@ -936,7 +938,7 @@ export function App() {
     const last = lastSpotify;
     if (!last) return;
     try {
-      if (phone.current.active) await phone.stop();
+      if (phone.current.active || phone.current.id) await phone.stop();
       levels.switchTo('spotify', volume);
       const { item, contextUri, progressMs } = last;
       await sp.play(
