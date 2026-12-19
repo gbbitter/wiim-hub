@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-18",
+ "datum": "2026-12-19",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -518,6 +518,132 @@
    "a": "pôt-pot",
    "aid": "4kc1yUJ71zLwHOkDLDBdqT",
    "dag": "2026-12-18"
+  },
+  {
+   "u": "spotify:track:363HUqJ7iNbJvf9VJZ6Q8F",
+   "t": "Flood (Dream Edition)",
+   "a": "PVA",
+   "aid": "2d2ElnqC2cMPp7zcSyv3yG",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:17twx0wJihQoxJV4ZBKuzq",
+   "t": "Stops",
+   "a": "Timber Timbre",
+   "aid": "7HeVXdOdMhLslVputGTZFQ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:1GjrBxzdaPFYGNll25pfAr",
+   "t": "Ask The Community",
+   "a": "Timber Timbre",
+   "aid": "7HeVXdOdMhLslVputGTZFQ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:5meDgjjmLfSeFnCwezo9zu",
+   "t": "Marina",
+   "a": "Sleepy Sun",
+   "aid": "4CL0ezfJvQDkDmjMG7XrV0",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:021lCeWeMoHwvthf8pPHr6",
+   "t": "Desert God",
+   "a": "Sleepy Sun",
+   "aid": "4CL0ezfJvQDkDmjMG7XrV0",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:3Oa6ma7qie0j8T6mCHM6UN",
+   "t": "The Slick and the Dead",
+   "a": "King Buffalo",
+   "aid": "06D0YfeNZgBA7XWQ79Y42R",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:0DfwM39jjRQ6PvpNnVxv9R",
+   "t": "Vagabond",
+   "a": "King Buffalo",
+   "aid": "06D0YfeNZgBA7XWQ79Y42R",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:151C0hu2gQmV4VvkGEcQ27",
+   "t": "Seasonal Pyres - Tiny Flames Edit",
+   "a": "Mars Red Sky",
+   "aid": "1vrCjYU0zXNXvLobueUTvQ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:1cN4hLg9nImDJ0ChzBRgWH",
+   "t": "Silver",
+   "a": "Somali Yacht Club",
+   "aid": "4sgZ0Kad8DGhIP422wLArV",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:0H1mk2iuHpQ7Ud7E7w9hOJ",
+   "t": "Feed The Hand",
+   "a": "The Lunar Effect",
+   "aid": "1usHcUArZ3lKC4NNNT00UQ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:0ULurwZHA8B8jL2oD3Xzp5",
+   "t": "Watchful Eye",
+   "a": "The Lunar Effect",
+   "aid": "1usHcUArZ3lKC4NNNT00UQ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:47xG9aIhevD32LB0fCIWNl",
+   "t": "Signal",
+   "a": "test plan",
+   "aid": "51hfP8BcSbQoL3DFrwNNCA",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:3iTUU092LmlYFrcTj7iW1j",
+   "t": "Jaguar Sun",
+   "a": "ĠENN",
+   "aid": "5mZ836Fy59tOJEcqWfN771",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:38YRFr3kz6n0zPF1WIQNGG",
+   "t": "Reverberations",
+   "a": "ĠENN",
+   "aid": "5mZ836Fy59tOJEcqWfN771",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:0530SNABXq0z1Xoa15CaRG",
+   "t": "Ten Of Twelve",
+   "a": "GAUPA",
+   "aid": "2xODNufQxAtc0gmDIhsjkg",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:5SxqV7l3ditElp8LEHrEBA",
+   "t": "Nowhere",
+   "a": "Mount Hush",
+   "aid": "13clfeXxTPsDsqzSlLIBZJ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:0wytAQxzttUI6cFLlCu07q",
+   "t": "All I See",
+   "a": "Mount Hush",
+   "aid": "13clfeXxTPsDsqzSlLIBZJ",
+   "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:1EbgQhQUQBqwheoA38faEC",
+   "t": "Massive Passive",
+   "a": "Samsara Blues Experiment",
+   "aid": "2KIzxbJeiFf6IpBFn2ZD2S",
+   "dag": "2026-12-19"
   }
  ],
  "eerder": {
@@ -699,6 +825,25 @@
    "TV Priest",
    "Dog Race",
    "pôt-pot"
+  ],
+  "2026-12-19": [
+   "GAUPA",
+   "King Buffalo",
+   "Mars Red Sky",
+   "Mount Hush",
+   "PVA",
+   "Samsara Blues Experiment",
+   "Sleepy Sun",
+   "Somali Yacht Club",
+   "The Lunar Effect",
+   "Timber Timbre",
+   "test plan",
+   "ĠENN",
+   "Moriarty",
+   "Snapped Ankles",
+   "Whitebrow",
+   "The Devil and the Almighty Blues",
+   "Jehnny Beth"
   ]
  }
 }
