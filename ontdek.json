@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-19",
+ "datum": "2026-12-20",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -644,6 +644,216 @@
    "a": "Samsara Blues Experiment",
    "aid": "2KIzxbJeiFf6IpBFn2ZD2S",
    "dag": "2026-12-19"
+  },
+  {
+   "u": "spotify:track:1abejCPicsIvEL2S0IWIY4",
+   "t": "Glowin'",
+   "a": "Monophonics",
+   "aid": "6LXZac7iBIZgnNrywTkQRw",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:47GhEz3fh6zFj0SZ3ggjvq",
+   "t": "Can't Fake Romance",
+   "a": "Monophonics",
+   "aid": "6LXZac7iBIZgnNrywTkQRw",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5C3iJf2NIzM8R6TGSSD8ye",
+   "t": "Let Your Love Grow",
+   "a": "Aaron Frazer",
+   "aid": "4dwDVC6lrMINxVBxETE1AB",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:29lW8VdnZgflg9v8aqFQLe",
+   "t": "Back Into The World",
+   "a": "Aaron Frazer",
+   "aid": "4dwDVC6lrMINxVBxETE1AB",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5xjTIH8oaBXkGtec4wAzCW",
+   "t": "Right Down the Line",
+   "a": "Brendan Benson",
+   "aid": "2Ij97fuR3unjlboQfIYs31",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:3UYhBTULJ2H9gAoOZfQh83",
+   "t": "Ain't No Good",
+   "a": "Brendan Benson",
+   "aid": "2Ij97fuR3unjlboQfIYs31",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5NEhJseT131ab1N9TPcJBp",
+   "t": "Not Moving To Portland",
+   "a": "The Long Winters",
+   "aid": "6zdwVjGPgGGZ7W5oBcisP2",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5fA8LETbSCmKgcrLDrSYoN",
+   "t": "Forever Is A Long Time",
+   "a": "Whitmer Thomas",
+   "aid": "6conzu32k403L1Zr3xWTr1",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:68BOajLSYkrNMpHqh9gwV0",
+   "t": "Tumble Baby",
+   "a": "Whitmer Thomas",
+   "aid": "6conzu32k403L1Zr3xWTr1",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:7Fwt6MdGmhNLD082H9LVzC",
+   "t": "Wasted Time",
+   "a": "Rhett Miller",
+   "aid": "0wNZd1CMOsFZ0TiBhlqjD5",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:3RyfYWyl2iEulqi8HWIyAk",
+   "t": "Out There In The Sun",
+   "a": "Clem Snide",
+   "aid": "6BV1QOFqWihVnBllS5naPh",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:2rR9uzaa5EQmTOFX8vpzJ5",
+   "t": "Where Have You Gone",
+   "a": "Clem Snide",
+   "aid": "6BV1QOFqWihVnBllS5naPh",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:3juSgqXvdfJxVk9LZ88psy",
+   "t": "Deep into the Dawn",
+   "a": "Joe Pernice",
+   "aid": "1W6z6i8gjySesldcmxtsAW",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:39OALBIeDZFvtCyYbKpcFn",
+   "t": "If You Go Back to California",
+   "a": "Joe Pernice",
+   "aid": "1W6z6i8gjySesldcmxtsAW",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:26Q7fCpHokosFtb5VAcHOI",
+   "t": "The Lonely Drummer",
+   "a": "Freedy Johnston",
+   "aid": "5aeoG3xBrai5JsTqVmmgj0",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:7j0SsyND9LQ8Z6EbRkqVdL",
+   "t": "Poor, Poor Pitiful Me",
+   "a": "Freedy Johnston",
+   "aid": "5aeoG3xBrai5JsTqVmmgj0",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:6hKx1KhvS5TjzbxBclrMJQ",
+   "t": "End of the rhythm",
+   "a": "Hen Ogledd",
+   "aid": "1nw6dQQptzvEQ5GtC6HGe4",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:1GmdsX3N9SSlz9ECbOvwA2",
+   "t": "Dead in a post-truth world",
+   "a": "Hen Ogledd",
+   "aid": "1nw6dQQptzvEQ5GtC6HGe4",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:7CbZTZgnzjdYzS1RTGxdaZ",
+   "t": "Let Me Back In",
+   "a": "Rilo Kiley",
+   "aid": "2cevwbv7ISD92VMNLYLHZA",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:3JiP2ZS0QvuZ5lilWmbRUt",
+   "t": "It'll Get You There",
+   "a": "Rilo Kiley",
+   "aid": "2cevwbv7ISD92VMNLYLHZA",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:0Njs5u8i7OIQsYWlKgqXv2",
+   "t": "Plasticine Paul",
+   "a": "Fellatio",
+   "aid": "6ZZjX94x3t55GigdSiidr4",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:6mLZZJO4AGZHfDh2FkDhmr",
+   "t": "Boomtown",
+   "a": "Fellatio",
+   "aid": "6ZZjX94x3t55GigdSiidr4",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5x4XiwBzu9OYevctf2fKrv",
+   "t": "Faust",
+   "a": "Eosine",
+   "aid": "0Md3VgBtmaO6hemIn4gIIP",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:51TJRPkBwuElvU11NeJuRt",
+   "t": "Limewood",
+   "a": "Eosine",
+   "aid": "0Md3VgBtmaO6hemIn4gIIP",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:6JKfbnCANavhIHPd2j5w4b",
+   "t": "In My Heart",
+   "a": "ILA",
+   "aid": "4dTDkzVuBCP4Rml12Iq5b2",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:7IVZxCAahqMAU1CcKuxkHL",
+   "t": "What I Need",
+   "a": "ILA",
+   "aid": "4dTDkzVuBCP4Rml12Iq5b2",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5TcqoRCsqIwemXQFieZtPn",
+   "t": "I Wake Up I Wake Up I Wake Up I Wake Up I Wake Up I Wake Up I Wake Up I Wake Up",
+   "a": "The Guru Guru",
+   "aid": "3ysynhoxdKYeqxPbPVzcEX",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:0lRTMhtwsT1hBr08AmL55r",
+   "t": "Is It Illegal?!",
+   "a": "The Guru Guru",
+   "aid": "3ysynhoxdKYeqxPbPVzcEX",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:2NPYNJ3qWKnNj31mTjjubW",
+   "t": "Nothing's Right",
+   "a": "B O I",
+   "aid": "0WiWO8olpTnc1FXkxZHLln",
+   "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:2iFcziHjCrhuHOQGFV1aWC",
+   "t": "Venus",
+   "a": "B O I",
+   "aid": "0WiWO8olpTnc1FXkxZHLln",
+   "dag": "2026-12-20"
   }
  ],
  "eerder": {
@@ -844,6 +1054,24 @@
    "Whitebrow",
    "The Devil and the Almighty Blues",
    "Jehnny Beth"
+  ],
+  "2026-12-20": [
+   "Monophonics",
+   "Aaron Frazer",
+   "Brendan Benson",
+   "The Long Winters",
+   "Whitmer Thomas",
+   "Rhett Miller",
+   "Clem Snide",
+   "Joe Pernice",
+   "Freedy Johnston",
+   "Hen Ogledd",
+   "Rilo Kiley",
+   "Fellatio",
+   "Eosine",
+   "ILA",
+   "The Guru Guru",
+   "B O I"
   ]
  }
 }
