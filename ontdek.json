@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-20",
+ "datum": "2026-12-21",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -854,6 +854,118 @@
    "a": "B O I",
    "aid": "0WiWO8olpTnc1FXkxZHLln",
    "dag": "2026-12-20"
+  },
+  {
+   "u": "spotify:track:5ON8SSEFQtnhftaRAOt9Wl",
+   "t": "Welcome to Hell",
+   "a": "black midi",
+   "aid": "7Hvq85OU8T7Hsd63zNBwaL",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:0DkazfLyVRaMvSkwycyyfT",
+   "t": "Sugar/Tzu",
+   "a": "black midi",
+   "aid": "7Hvq85OU8T7Hsd63zNBwaL",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:7ojeXbJFgxHwOYe1CAGDvW",
+   "t": "Wasteland",
+   "a": "Ugly (UK)",
+   "aid": "5V1vRp27m0PLepQehI2tnf",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:2DFDBlqU1kwvGj9pAzygIa",
+   "t": "Marina",
+   "a": "Ugly (UK)",
+   "aid": "5V1vRp27m0PLepQehI2tnf",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:6tSExoQUzV3pzpizgLnbcY",
+   "t": "Down the Line",
+   "a": "The Gutter Twins",
+   "aid": "0hFSUykrqfVXac7E3ZpiaH",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:0adTRPBYujCiJrR9aoYHen",
+   "t": "We Have Met Before",
+   "a": "The Gutter Twins",
+   "aid": "0hFSUykrqfVXac7E3ZpiaH",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:0ffimZ5VZ5byE1IA0uEqkQ",
+   "t": "Overdog",
+   "a": "Star Moles",
+   "aid": "2E5hF0ef37SEkbFT7JItSf",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:23b9ydTxrZg52oq4Jpnt58",
+   "t": "Time",
+   "a": "Star Moles",
+   "aid": "2E5hF0ef37SEkbFT7JItSf",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:4UzhF4GCIVklfaJO8BDyqr",
+   "t": "Go Tell the Mountain",
+   "a": "The Jeffrey Lee Pierce Sessions Project",
+   "aid": "4BRdxSoghYizTVZ1j9PT62",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:0HQ2ppSIbabSsJVRTzaiGK",
+   "t": "On the Other Side",
+   "a": "The Jeffrey Lee Pierce Sessions Project",
+   "aid": "4BRdxSoghYizTVZ1j9PT62",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:3Fnqap00OcruBNzR9BXl2L",
+   "t": "END OF THE WAR",
+   "a": "Damaged Bug",
+   "aid": "0OqqomaR6NwSNKDpqnHlBo",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:1ydL1UZjQDRtDcSWNrFgj1",
+   "t": "OVER-EXPOSED",
+   "a": "Damaged Bug",
+   "aid": "0OqqomaR6NwSNKDpqnHlBo",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:0OJwfbH61xM4vIvUqgmwiF",
+   "t": "Real Good Dream",
+   "a": "Acid Dad",
+   "aid": "3iqOjs2iwL6ywtcENg1ppm",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:6iuBTsvnAN7UsiPXrINaqG",
+   "t": "1993",
+   "a": "Acid Dad",
+   "aid": "3iqOjs2iwL6ywtcENg1ppm",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:6zlfbYl80hGCieKbWJgDG3",
+   "t": "Party Of One",
+   "a": "Field Guide",
+   "aid": "3m8lmJWxlk9SPTFFCdxJVz",
+   "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:2NSzX80QxYzRt7bygoDRWf",
+   "t": "Back to the Way",
+   "a": "Field Guide",
+   "aid": "3m8lmJWxlk9SPTFFCdxJVz",
+   "dag": "2026-12-21"
   }
  ],
  "eerder": {
@@ -1072,6 +1184,16 @@
    "ILA",
    "The Guru Guru",
    "B O I"
+  ],
+  "2026-12-21": [
+   "Acid Dad",
+   "Damaged Bug",
+   "Field Guide",
+   "Star Moles",
+   "The Gutter Twins",
+   "The Jeffrey Lee Pierce Sessions Project",
+   "Ugly (UK)",
+   "black midi"
   ]
  }
 }
