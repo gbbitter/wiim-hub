@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-21",
+ "datum": "2026-12-22",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -966,6 +966,181 @@
    "a": "Field Guide",
    "aid": "3m8lmJWxlk9SPTFFCdxJVz",
    "dag": "2026-12-21"
+  },
+  {
+   "u": "spotify:track:2FtDaTBmo9C3dqKidpGOkv",
+   "t": "Incomplete",
+   "a": "Sleeper",
+   "aid": "0NbfEPYRgMczimdfM3skmH",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:7pNpDn0UQ2D4ZPryynaim1",
+   "t": "End Of The World",
+   "a": "Sleeper",
+   "aid": "0NbfEPYRgMczimdfM3skmH",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:1pXWFijcRqjOJTDZAjF48n",
+   "t": "By Your Side",
+   "a": "Inspiral Carpets",
+   "aid": "66GWpx9iLxrvvfhDsG9STP",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:6UShsIFXJuHjwcToIylnVy",
+   "t": "Touching From A Distance Too Far",
+   "a": "Inspiral Carpets",
+   "aid": "66GWpx9iLxrvvfhDsG9STP",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:3vJWA1kuuRE6aPu9nIVgcg",
+   "t": "Smalltown Boy",
+   "a": "Birds on a Wire",
+   "aid": "3GKGEnbmQnaTNGJL6ZGryj",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:4sv7krZwuF2yXHrIJNRSRl",
+   "t": "La Jeunesse des morts",
+   "a": "Birds on a Wire",
+   "aid": "3GKGEnbmQnaTNGJL6ZGryj",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:4ucmK80LSs7bZDP2GdouJK",
+   "t": "Do You Believe in Me?",
+   "a": "Catatonia",
+   "aid": "4Bgfzia8wyaGaTn42egzTv",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:2Gop24x6Yc84jnbWVBhiql",
+   "t": "Jump or Be Sane",
+   "a": "Catatonia",
+   "aid": "4Bgfzia8wyaGaTn42egzTv",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:0rQYbLpx8JFfTPkJgiHdc5",
+   "t": "Sandblasted",
+   "a": "Swervedriver",
+   "aid": "0Sd7X8SxWV0AyDLbvd4uEu",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:4C8di55BYTi4MB1zUAEXv0",
+   "t": "Flawed",
+   "a": "Swervedriver",
+   "aid": "0Sd7X8SxWV0AyDLbvd4uEu",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:4h0TfSWGccc4kZVKmijWWX",
+   "t": "The Death Of The Punchline",
+   "a": "The Hold Steady",
+   "aid": "3qkZBMz5JgmRN9u5wwhRC6",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:6hOVfoLDEntkxImHGsu6sE",
+   "t": "Grand Junction",
+   "a": "The Hold Steady",
+   "aid": "3qkZBMz5JgmRN9u5wwhRC6",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:1AoSjGn4UxOoUnoDIfrq9V",
+   "t": "Should I Go Missing",
+   "a": "Jason Isbell",
+   "aid": "3Q8wgwyVVv0z4UEh1HB0KY",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:3szegj9WoDdLzt1fK1VZ2c",
+   "t": "Ride to Robert's",
+   "a": "Jason Isbell",
+   "aid": "3Q8wgwyVVv0z4UEh1HB0KY",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:3XOapyiO6vB1v6k9KqHz2O",
+   "t": "Why Do Men Sing",
+   "a": "Bill Callahan",
+   "aid": "7gqsi6aBSkRMJoL9psKqMr",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:4yxKooT0EhkBSWhnFzJ7MC",
+   "t": "The Man I'm Supposed To Be",
+   "a": "Bill Callahan",
+   "aid": "7gqsi6aBSkRMJoL9psKqMr",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:2zGpe3BVoLBZ4oIxGdOTKY",
+   "t": "spock culture",
+   "a": "Mclusky",
+   "aid": "3xA9AB0f4BVjsSlyQc12iE",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:26HNBGzYiMdeWyF5BuHCoW",
+   "t": "hi! we're on strike",
+   "a": "Mclusky",
+   "aid": "3xA9AB0f4BVjsSlyQc12iE",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:3JUefsAGJqU94oLtRwgj0S",
+   "t": "MUR",
+   "a": "Preoccupations",
+   "aid": "2bs3QE2ZMBjmb0QTqAjCj3",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:4bT5wkmbWCTzW5rMKCONYt",
+   "t": "Focus",
+   "a": "Preoccupations",
+   "aid": "2bs3QE2ZMBjmb0QTqAjCj3",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:0Fs1a9tXgyKScvNWqou1aG",
+   "t": "Some Sweet Day",
+   "a": "The Felice Brothers",
+   "aid": "4Ajgo7nAsTzjSFymIfBjZ1",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:6ofaAo0FYPcwgzjlJ6K4qv",
+   "t": "Crime Scene Queen",
+   "a": "The Felice Brothers",
+   "aid": "4Ajgo7nAsTzjSFymIfBjZ1",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:3ilbBkj25H8YvoDbVmo7gb",
+   "t": "Motherfucker",
+   "a": "Sarah Shook & the Disarmers",
+   "aid": "6ahZTaoJs2D0gcscsEx64r",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:1sL5CIV5NV0ss6mXiL83Qo",
+   "t": "Backsliders",
+   "a": "Sarah Shook & the Disarmers",
+   "aid": "6ahZTaoJs2D0gcscsEx64r",
+   "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:152KueYoEJ02k3OlH3Pv8y",
+   "t": "Helen Fry",
+   "a": "Hiss Golden Messenger",
+   "aid": "37eqxl8DyLd5sQN54wYJbE",
+   "dag": "2026-12-22"
   }
  ],
  "eerder": {
@@ -1194,6 +1369,22 @@
    "The Jeffrey Lee Pierce Sessions Project",
    "Ugly (UK)",
    "black midi"
+  ],
+  "2026-12-22": [
+   "Georgia Harmer",
+   "Sleeper",
+   "Inspiral Carpets",
+   "Birds on a Wire",
+   "Catatonia",
+   "Swervedriver",
+   "The Hold Steady",
+   "Jason Isbell",
+   "Bill Callahan",
+   "Mclusky",
+   "Preoccupations",
+   "The Felice Brothers",
+   "Sarah Shook & the Disarmers",
+   "Hiss Golden Messenger"
   ]
  }
 }
