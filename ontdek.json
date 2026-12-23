@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-22",
+ "datum": "2026-12-23",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1141,6 +1141,160 @@
    "a": "Hiss Golden Messenger",
    "aid": "37eqxl8DyLd5sQN54wYJbE",
    "dag": "2026-12-22"
+  },
+  {
+   "u": "spotify:track:7o49CS93R9xi3DB98cNct5",
+   "t": "Edie",
+   "a": "Paulie Swan",
+   "aid": "3gg7C3cr0fDp7MqpdZB9iQ",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:3gtnSElEFI1uGrIMflV6No",
+   "t": "You're Supposed to Get Old",
+   "a": "Paulie Swan",
+   "aid": "3gg7C3cr0fDp7MqpdZB9iQ",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:37s8XEmnZaCjt6KxkYGhnU",
+   "t": "Clouds",
+   "a": "THEATRE",
+   "aid": "3bkMM2QzmYCMgXvVGEzVTc",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:60B4gDxTwNn1DVfRLVQMTD",
+   "t": "Gaudete",
+   "a": "THEATRE",
+   "aid": "3bkMM2QzmYCMgXvVGEzVTc",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:4LBqo0UDUr4NrdHduqAzyn",
+   "t": "No Flowers",
+   "a": "Parts Work",
+   "aid": "1scGYI3EXwAbwPESPTqp1O",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:0tAz0AQy6w7tNTTGsfQxAi",
+   "t": "Clowd",
+   "a": "Parts Work",
+   "aid": "1scGYI3EXwAbwPESPTqp1O",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:3vFoiKbS6cHQQbWxV6OTIz",
+   "t": "Hell",
+   "a": "Jim Adkins",
+   "aid": "0Zh8szcqjar4shjPoWJHTc",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:4J2kpvKm5BlRl6qdZarKg4",
+   "t": "Girls Just Want To Have Fun",
+   "a": "Jim Adkins",
+   "aid": "0Zh8szcqjar4shjPoWJHTc",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:5EciWhKzQmkYuqWUwNaFNd",
+   "t": "Jesus, Take The Wheel",
+   "a": "two blinks, i love you",
+   "aid": "7M0eZqkYlAorKHENsgtgUO",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:6WEF6dzvWYB6rIcNqGfhoN",
+   "t": "I Just Wanna Know",
+   "a": "two blinks, i love you",
+   "aid": "7M0eZqkYlAorKHENsgtgUO",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:7zsiCG0hk9G7iQ5KnSPG7T",
+   "t": "How Simple",
+   "a": "Hop Along",
+   "aid": "3yYUV3hkJit05YIUEODqgp",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:5tTQ1kr4JtucrhUUpFMpHk",
+   "t": "Somewhere a Judge",
+   "a": "Hop Along",
+   "aid": "3yYUV3hkJit05YIUEODqgp",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:0BsFIzlsXRmseeQ44iHATK",
+   "t": "Deep Clay",
+   "a": "Pile",
+   "aid": "44pUNjqg4mExLyFHnB3Bqf",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:7wYXnLd38BUmwaFqem7Pdm",
+   "t": "Bouncing in Blue",
+   "a": "Pile",
+   "aid": "44pUNjqg4mExLyFHnB3Bqf",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:73OgPcKVKkjHPwbc9cYRy8",
+   "t": "Party At Monster Lake",
+   "a": "Strand of Oaks",
+   "aid": "0t4oHObO3FImWvIhMimaSL",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:4jajbOu8tYk0Sv6tCvTZVP",
+   "t": "Communication",
+   "a": "Strand of Oaks",
+   "aid": "0t4oHObO3FImWvIhMimaSL",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:778Ba04YtfRtsDkdrfQdrM",
+   "t": "Cry With Me",
+   "a": "Bonny Doon",
+   "aid": "0AL8XXRh7fUrHAMLoDv9rn",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:2r3GWUrN0W19r0k4k36QSk",
+   "t": "Lucky Ones",
+   "a": "Bonny Doon",
+   "aid": "0AL8XXRh7fUrHAMLoDv9rn",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:1SihatWFuoZVHpQAbo7jr8",
+   "t": "Fairweather Friend",
+   "a": "Sam Burton",
+   "aid": "38uF92nRI3YmOAeocf4D6J",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:1muHMAuJ6s4J2UW7LC4DeL",
+   "t": "I'm A Stranger",
+   "a": "Sam Burton",
+   "aid": "38uF92nRI3YmOAeocf4D6J",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:4K1cmpSUbAm4ToXFV1d9Et",
+   "t": "Have Heaven",
+   "a": "Florist",
+   "aid": "0VIiIxTNLeJOPoMLabwNtr",
+   "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:6BCjRxyPl0cJOS1ToklMWx",
+   "t": "Gloom Designs",
+   "a": "Florist",
+   "aid": "0VIiIxTNLeJOPoMLabwNtr",
+   "dag": "2026-12-23"
   }
  ],
  "eerder": {
@@ -1385,6 +1539,19 @@
    "The Felice Brothers",
    "Sarah Shook & the Disarmers",
    "Hiss Golden Messenger"
+  ],
+  "2026-12-23": [
+   "Bonny Doon",
+   "Florist",
+   "Hop Along",
+   "Jim Adkins",
+   "Parts Work",
+   "Paulie Swan",
+   "Pile",
+   "Sam Burton",
+   "Strand of Oaks",
+   "THEATRE",
+   "two blinks, i love you"
   ]
  }
 }
