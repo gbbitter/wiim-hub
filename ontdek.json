@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-23",
+ "datum": "2026-12-24",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1295,6 +1295,202 @@
    "a": "Florist",
    "aid": "0VIiIxTNLeJOPoMLabwNtr",
    "dag": "2026-12-23"
+  },
+  {
+   "u": "spotify:track:7An4sj4CVepwy7QqA3Yn2m",
+   "t": "Take It As It Is",
+   "a": "Skinshape",
+   "aid": "1itM5tXaK5THggpXA7ovAe",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:4NlnZzfiysA1uiE2UKQ1bN",
+   "t": "Spirit",
+   "a": "Skinshape",
+   "aid": "1itM5tXaK5THggpXA7ovAe",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:1fKb9I7iZBs9EVLA0wauXW",
+   "t": "Bar Fly",
+   "a": "The Orwells",
+   "aid": "7ia4FaCVsbXvhVwagCJk7l",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:3940r3RwNNaqb3erwpCzjd",
+   "t": "Amy",
+   "a": "The Orwells",
+   "aid": "7ia4FaCVsbXvhVwagCJk7l",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:13RDx7wZNINrti15UL116x",
+   "t": "Killing My Friends",
+   "a": "The Frights",
+   "aid": "2HSEdXKVq1WWtBbsIeNjRX",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:57dVPoVT5PxOz3v2GJ3zsz",
+   "t": "Wasted Mind",
+   "a": "The Frights",
+   "aid": "2HSEdXKVq1WWtBbsIeNjRX",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:3XIj1taCUO8rcjfS76j6Nu",
+   "t": "Party Boy",
+   "a": "Tijuana Panthers",
+   "aid": "5XGoUe0WjmbOtppHlB7Taf",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:5azhtuDKm8YUNfeKsWloBK",
+   "t": "NEW TATTOO",
+   "a": "FIDLAR",
+   "aid": "3P6duIn7oHeiBACZfYeNud",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:1KqP2zQgakX53g56bIfl2h",
+   "t": "FIX ME",
+   "a": "FIDLAR",
+   "aid": "3P6duIn7oHeiBACZfYeNud",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:4v1Dgl1PRQ6n36bWeVdlJx",
+   "t": "Apartment 3",
+   "a": "Naked Giants",
+   "aid": "4KhnLZjONKS3nuYzXoqoXi",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:5Eb3hHTGwKiKyEVDfHqaB3",
+   "t": "Bad Guys Win",
+   "a": "Naked Giants",
+   "aid": "4KhnLZjONKS3nuYzXoqoXi",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:3A4n5O330c9fX9bnFCxqSu",
+   "t": "High Resolution",
+   "a": "Mrs. Magician",
+   "aid": "7z1QgLoFoyVn2Ra22w8Wzo",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:2H0x2HI3TeMLKlAI1L2CjM",
+   "t": "Dead Alive",
+   "a": "Mrs. Magician",
+   "aid": "7z1QgLoFoyVn2Ra22w8Wzo",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:4AZvBBxDr5dreSvy4FKfez",
+   "t": "Girls Like You",
+   "a": "SKATERS",
+   "aid": "0bR9pq2yeL2sbCBA1Jt3WT",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:0mlYdJ06iD6Xx3SYbXIGwN",
+   "t": "RACER #23",
+   "a": "The High Curbs",
+   "aid": "10vRxHWrGthzWjNMCNvUHy",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:48F1xLtman0hOSW8PACPO7",
+   "t": "TIL THE END",
+   "a": "The High Curbs",
+   "aid": "10vRxHWrGthzWjNMCNvUHy",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:7CEKoIc42Or5lnH5MtJjer",
+   "t": "Closer To Me",
+   "a": "The Shivas",
+   "aid": "2OZfuhYQm8IY95egVPC1U9",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:4qRXjCvIyeZMI6R55otCfD",
+   "t": "If You Don't Love Me Anymore",
+   "a": "The Shivas",
+   "aid": "2OZfuhYQm8IY95egVPC1U9",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:5Dx5leLNJSOhqvq8FtO5ij",
+   "t": "All Night",
+   "a": "Jurassic Shark",
+   "aid": "21UAjUdm85WFNLL7EXISBn",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:1Jujbj1ZkRrflbhsFpu3Th",
+   "t": "Arrowhead",
+   "a": "Jurassic Shark",
+   "aid": "21UAjUdm85WFNLL7EXISBn",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:5y34P13HE3rdGskGBvCLi6",
+   "t": "Fades",
+   "a": "Modern Vices",
+   "aid": "3szt5IEIULBMIYoA4ndI2F",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:5QyzFjnSD3QEur0CuV4xkZ",
+   "t": "i",
+   "a": "Modern Vices",
+   "aid": "3szt5IEIULBMIYoA4ndI2F",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:3PPpW51jy5kjh5XKwWHzVF",
+   "t": "Sister and Suns",
+   "a": "Hooded Fang",
+   "aid": "4Qz9OgdlxVjgUPFHT2oGzR",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:28frfjFwLGW0YDzZkl3VnK",
+   "t": "Queen of Agusan Del Norte",
+   "a": "Hooded Fang",
+   "aid": "4Qz9OgdlxVjgUPFHT2oGzR",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:6nz5t5GAJXUngTydwJr04P",
+   "t": "Trust",
+   "a": "Fake Tides",
+   "aid": "4PzDj0lfYA0rvPnmTeDKHY",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:4NPQw13HL0XQqt55IUZWOi",
+   "t": "Not You",
+   "a": "Fake Tides",
+   "aid": "4PzDj0lfYA0rvPnmTeDKHY",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:18fg1soFz44rQIzvhtJ2rV",
+   "t": "Tone of The Blade",
+   "a": "Tommy Guerrero",
+   "aid": "5qnkHpjyS6CUxH1UUy82B7",
+   "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:3n6iZpBSwX7gA6RpJSIEUn",
+   "t": "Cryptic Signals",
+   "a": "Tommy Guerrero",
+   "aid": "5qnkHpjyS6CUxH1UUy82B7",
+   "dag": "2026-12-24"
   }
  ],
  "eerder": {
@@ -1552,6 +1748,23 @@
    "Strand of Oaks",
    "THEATRE",
    "two blinks, i love you"
+  ],
+  "2026-12-24": [
+   "Skinshape",
+   "The Orwells",
+   "The Frights",
+   "Tijuana Panthers",
+   "FIDLAR",
+   "Naked Giants",
+   "Mrs. Magician",
+   "SKATERS",
+   "The High Curbs",
+   "The Shivas",
+   "Jurassic Shark",
+   "Modern Vices",
+   "Hooded Fang",
+   "Fake Tides",
+   "Tommy Guerrero"
   ]
  }
 }
