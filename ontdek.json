@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-24",
+ "datum": "2026-12-25",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1491,6 +1491,62 @@
    "a": "Tommy Guerrero",
    "aid": "5qnkHpjyS6CUxH1UUy82B7",
    "dag": "2026-12-24"
+  },
+  {
+   "u": "spotify:track:5nLWAMyPMRlNwRthMW5t8N",
+   "t": "Amsterdam",
+   "a": "The Orchestra (For Now)",
+   "aid": "4M1DlOtwciPLmjRWBWOpFG",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:1R7Bg0csxc3PmbXEP6zEho",
+   "t": "Impatient",
+   "a": "The Orchestra (For Now)",
+   "aid": "4M1DlOtwciPLmjRWBWOpFG",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:5IbAS6wFwfQJkbDH9jMEba",
+   "t": "I Had A Dream",
+   "a": "Masters Of Reality",
+   "aid": "6I96egIonnFBY26MprKYKb",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:7C1J24K8BrZnOqd1FKkXnQ",
+   "t": "Mr. Tap n' Go",
+   "a": "Masters Of Reality",
+   "aid": "6I96egIonnFBY26MprKYKb",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:3OOEvE1nB4NcxVmKWAnPMo",
+   "t": "We're Gonna Be Okay",
+   "a": "Dari Bay",
+   "aid": "7iLbpRChR7nWCntgpuz7dC",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:6hP31SpyHBGWtc5nxTnxEH",
+   "t": "Finder",
+   "a": "Dari Bay",
+   "aid": "7iLbpRChR7nWCntgpuz7dC",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:1q2nv1YoGUXdK9hFVGoRYf",
+   "t": "This Love",
+   "a": "Tanzana",
+   "aid": "2mwOkIqXhMvuo4NIOf2vqQ",
+   "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:3ISEzy6QPcft1owu8WzRow",
+   "t": "Astar",
+   "a": "Tanzana",
+   "aid": "2mwOkIqXhMvuo4NIOf2vqQ",
+   "dag": "2026-12-25"
   }
  ],
  "eerder": {
@@ -1765,6 +1821,12 @@
    "Hooded Fang",
    "Fake Tides",
    "Tommy Guerrero"
+  ],
+  "2026-12-25": [
+   "Dari Bay",
+   "Masters Of Reality",
+   "Tanzana",
+   "The Orchestra (For Now)"
   ]
  }
 }
