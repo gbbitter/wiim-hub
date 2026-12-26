@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-25",
+ "datum": "2026-12-26",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1547,6 +1547,125 @@
    "a": "Tanzana",
    "aid": "2mwOkIqXhMvuo4NIOf2vqQ",
    "dag": "2026-12-25"
+  },
+  {
+   "u": "spotify:track:2i3PXCflprs5oVXVeFgwFH",
+   "t": "All The Beauty - Acoustic Version",
+   "a": "Pete Yorn",
+   "aid": "5l2EAkfckNPYZbEDbQtEkO",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:4Y7Y0XHWUXiRC2qZbNxueN",
+   "t": "Never Said No",
+   "a": "Pete Yorn",
+   "aid": "5l2EAkfckNPYZbEDbQtEkO",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:0dWf3aKVtIu6dxAHFcWlVu",
+   "t": "The Living End",
+   "a": "The Shins",
+   "aid": "4LG4Bs1Gadht7TCrMytQUO",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:3AxZ713oKWbwS2FHs66tuq",
+   "t": "New Slang (When You Notice The Stripes)",
+   "a": "The Shins",
+   "aid": "4LG4Bs1Gadht7TCrMytQUO",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:5vZfCMOekVEQlJHamVBnxO",
+   "t": "Out-Side (Radio Edit)",
+   "a": "The Beta Band",
+   "aid": "2LMR8u7DOMF0FBseDpTsRa",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:0VjvyzMoleGvCVtGnJQI6O",
+   "t": "Kick The Curb",
+   "a": "NewDad",
+   "aid": "1yz8XixOiIJJ9IxjbnfYV6",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:4y9M1xm6nZCTSyPwwmFOZp",
+   "t": "Everything I Wanted",
+   "a": "NewDad",
+   "aid": "1yz8XixOiIJJ9IxjbnfYV6",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:6NgR889pWoAtrAPtUtwGFd",
+   "t": "Watch You Walk Away",
+   "a": "Sunflower Bean",
+   "aid": "1xVcjJ5YsYOClO2Unt3Rm8",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:3ihwAm5w6fx1Z2njrmC9EM",
+   "t": "Crashing Highs",
+   "a": "Sunflower Bean",
+   "aid": "1xVcjJ5YsYOClO2Unt3Rm8",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:65FYifoevTTHKtMNRtov1U",
+   "t": "Save Me",
+   "a": "Katy J Pearson",
+   "aid": "6xBsaFua2lgAUlNv8Yh0nQ",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:1B5wd9qzqY0XQmAAe3ZxNC",
+   "t": "Maybe",
+   "a": "Katy J Pearson",
+   "aid": "6xBsaFua2lgAUlNv8Yh0nQ",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:0WvZ1ZpWrGYrRQ4H53liNv",
+   "t": "Kiss Kiss",
+   "a": "Pillow Queens",
+   "aid": "7BDvurihyagH0uSPNDJX7d",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:3tdBEe2FBbWJpWzaSyfKto",
+   "t": "Be A Big Girl",
+   "a": "Pillow Queens",
+   "aid": "7BDvurihyagH0uSPNDJX7d",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:0IoWtXaKnpT1BFEb39lSyb",
+   "t": "Chekhov",
+   "a": "Oral Habit",
+   "aid": "1mkHv2WCCqEfAbXCgoiTYN",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:2zzafM1C3JwqRrNqDPmkyl",
+   "t": "The Glove",
+   "a": "Oral Habit",
+   "aid": "1mkHv2WCCqEfAbXCgoiTYN",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:1eiAY1i7xY5o9bANSMuO66",
+   "t": "Go It Alone",
+   "a": "Alan Wass",
+   "aid": "6USMtbZ4WIDlhYKhzZEzYp",
+   "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:18Um47HJ0pA0MCumLlTxCJ",
+   "t": "Mother Mary",
+   "a": "Alan Wass",
+   "aid": "6USMtbZ4WIDlhYKhzZEzYp",
+   "dag": "2026-12-26"
   }
  ],
  "eerder": {
@@ -1827,6 +1946,17 @@
    "Masters Of Reality",
    "Tanzana",
    "The Orchestra (For Now)"
+  ],
+  "2026-12-26": [
+   "Alan Wass",
+   "Katy J Pearson",
+   "NewDad",
+   "Oral Habit",
+   "Pete Yorn",
+   "Pillow Queens",
+   "Sunflower Bean",
+   "The Beta Band",
+   "The Shins"
   ]
  }
 }
