@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-26",
+ "datum": "2026-12-27",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1666,6 +1666,167 @@
    "a": "Alan Wass",
    "aid": "6USMtbZ4WIDlhYKhzZEzYp",
    "dag": "2026-12-26"
+  },
+  {
+   "u": "spotify:track:1cAAhG3Uw5i4S6tVar5KVh",
+   "t": "No 1",
+   "a": "Jake Xerxes Fussell",
+   "aid": "40iG1d2wC4KdBLb8wXNq33",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:7f16y0Zt4O9LXlM7c4FVWS",
+   "t": "Boney",
+   "a": "Jake Xerxes Fussell",
+   "aid": "40iG1d2wC4KdBLb8wXNq33",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:5mrwE6QN1EqK5CEMTevOrY",
+   "t": "Happier Still",
+   "a": "Big Joanie",
+   "aid": "39cxr26gqrCiUgIkz4lA8j",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:0cK8bQa7Fr7O27VheEm52J",
+   "t": "In My Arms",
+   "a": "Big Joanie",
+   "aid": "39cxr26gqrCiUgIkz4lA8j",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:61nB7CJPJe4pCAo64Nw1W8",
+   "t": "Silver Birds",
+   "a": "Willie J Healey",
+   "aid": "4T4JE09FOmRgv2Wzb6JaOR",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4v7NvcYqZrlfmWmH8ZYUsz",
+   "t": "Benjamin",
+   "a": "Willie J Healey",
+   "aid": "4T4JE09FOmRgv2Wzb6JaOR",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4m2rUd06Xm6FkU1garphwr",
+   "t": "High Low",
+   "a": "The Delines",
+   "aid": "0SRMBXTBnSm9Jmy24gqggg",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:1i8VrB6Ij4ZTpQ6rQq04ox",
+   "t": "Can You Get Me Out Of Phoenix",
+   "a": "The Delines",
+   "aid": "0SRMBXTBnSm9Jmy24gqggg",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4UQB2TrNbjMsI1qi82WY9o",
+   "t": "Autopoiet",
+   "a": "Daniel Romano",
+   "aid": "2kTXvMOmrHVjVewErG5kHD",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:1LPOR7Vt0b91W8kORyhu81",
+   "t": "Unseeable Root",
+   "a": "Daniel Romano",
+   "aid": "2kTXvMOmrHVjVewErG5kHD",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4Mz5kmOjHQt59UnAgcIl5D",
+   "t": "Placeholder",
+   "a": "Gilla Band",
+   "aid": "7IdPmzvB3PugXieZE9vS4S",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4A0QHu28PMx55INweuMMN9",
+   "t": "The Angelus",
+   "a": "Gilla Band",
+   "aid": "7IdPmzvB3PugXieZE9vS4S",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:0lSs7sW1o12v8v1OXlNHnd",
+   "t": "Ghost Town",
+   "a": "Lankum",
+   "aid": "2zPm4XzwKuPidtfKh92H2Z",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:1vu8iNPpRT2FdH4nhFGxdv",
+   "t": "Take Guilt",
+   "a": "Junior Brother",
+   "aid": "2CdmJGEGEkzPZ966NCmtKz",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:0xPoYW5CuKG1P5VkkFMecu",
+   "t": "Welcome To My Mountain",
+   "a": "Junior Brother",
+   "aid": "2CdmJGEGEkzPZ966NCmtKz",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4d6C75m1z47cUlhQD0QA7K",
+   "t": "Cloud of Beaujolais",
+   "a": "Ryley Walker",
+   "aid": "7xwppARWdjgnJSKLhbGzFc",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:4HBTthwNOJPv6ZEJzhP8RL",
+   "t": "Carrier",
+   "a": "Ryley Walker",
+   "aid": "7xwppARWdjgnJSKLhbGzFc",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:5ArEw2BPOPCb1ogeo7vr36",
+   "t": "This Can’t Go On",
+   "a": "Bill Ryder-Jones",
+   "aid": "2E70ENJNHoACgzTkJ3QnO4",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:13mBzRFHs27qs0fPlGG2jd",
+   "t": "If Tomorrow Starts Without Me",
+   "a": "Bill Ryder-Jones",
+   "aid": "2E70ENJNHoACgzTkJ3QnO4",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:1wL1AO6iIAWu30dF7CfLG1",
+   "t": "To Be Young",
+   "a": "Chubby and the Gang",
+   "aid": "54owRfib7AwmLx1OEM1Apd",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:2qsCjKxSbyKskx1VACLOBO",
+   "t": "There's A Devil In The Jukebox",
+   "a": "Chubby and the Gang",
+   "aid": "54owRfib7AwmLx1OEM1Apd",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:5fZ4iIjYQp5KqIawFapuKL",
+   "t": "Forgive Yourself",
+   "a": "Lowertown",
+   "aid": "1yI0RRPnOA9BFJmiZ6cEzw",
+   "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:17ta3297vQQK8t6bgOMrqH",
+   "t": "Big Thumb",
+   "a": "Lowertown",
+   "aid": "1yI0RRPnOA9BFJmiZ6cEzw",
+   "dag": "2026-12-27"
   }
  ],
  "eerder": {
@@ -1957,6 +2118,20 @@
    "Sunflower Bean",
    "The Beta Band",
    "The Shins"
+  ],
+  "2026-12-27": [
+   "Big Joanie",
+   "Bill Ryder-Jones",
+   "Chubby and the Gang",
+   "Daniel Romano",
+   "Gilla Band",
+   "Jake Xerxes Fussell",
+   "Junior Brother",
+   "Lankum",
+   "Lowertown",
+   "Ryley Walker",
+   "The Delines",
+   "Willie J Healey"
   ]
  }
 }
