@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-27",
+ "datum": "2026-12-28",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1827,6 +1827,125 @@
    "a": "Lowertown",
    "aid": "1yI0RRPnOA9BFJmiZ6cEzw",
    "dag": "2026-12-27"
+  },
+  {
+   "u": "spotify:track:1CoZwAZBOWgaQjAVT96HjV",
+   "t": "Can't Get Away",
+   "a": "Rodríguez",
+   "aid": "5PrHzxc3kFm4hIrGNmelpX",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:16Jk6P7dqu1OxlwBgHu1Fg",
+   "t": "Street Boy",
+   "a": "Rodríguez",
+   "aid": "5PrHzxc3kFm4hIrGNmelpX",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:5BI7bKCEZiA0zod12yXe6S",
+   "t": "Nothing Compares 2 U",
+   "a": "Cat Power",
+   "aid": "6G7OerKc3eBO9sVkRNopFC",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:3m8tvy2W3aL2MbQQ0ziQh4",
+   "t": "Could We",
+   "a": "Cat Power",
+   "aid": "6G7OerKc3eBO9sVkRNopFC",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:5nqj3QJleVUn9vE5mwxuy4",
+   "t": "Rainy Days and Mondays (from \"The Chair Company\")",
+   "a": "Aimee Mann",
+   "aid": "3UpIbyXfGzmHG6TMH4dJEk",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:49O23tBAxmJTV9G49k8OwO",
+   "t": "Solitude",
+   "a": "The Spyrals",
+   "aid": "1jCVSnyE6YOGqiKJXVRj6q",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:7tG8nUCueBBF0BfPBCXGT4",
+   "t": "Could Go Wrong",
+   "a": "The Spyrals",
+   "aid": "1jCVSnyE6YOGqiKJXVRj6q",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:02Su1fmbRW1hNyVUsGzbBr",
+   "t": "Manipulation",
+   "a": "Los Tones",
+   "aid": "2gMiyv4kdNeLOjHbwP7dxO",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:69vib542ml2rZqp14BNiS2",
+   "t": "Battery Acid",
+   "a": "Los Tones",
+   "aid": "2gMiyv4kdNeLOjHbwP7dxO",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:66jn8YalRGgvaBJWAjkQ9B",
+   "t": "You Can't Lose A Broken Heart",
+   "a": "The Warlocks",
+   "aid": "3ihmiCsHK3zqlZRIZRubev",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:7B3ByxZqp5zfGymdOE1Z8N",
+   "t": "We Are All Lost",
+   "a": "The Warlocks",
+   "aid": "3ihmiCsHK3zqlZRIZRubev",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:6UmbTkPhdy9N6fXVSvnaSH",
+   "t": "All Night Long",
+   "a": "The Frowning Clouds",
+   "aid": "1jjeMkYEedNSLiVXxWfKsu",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:0fkKNa0RqQ0aqfmeQsvlTA",
+   "t": "The Grass Is Greener (Further Still)",
+   "a": "The Frowning Clouds",
+   "aid": "1jjeMkYEedNSLiVXxWfKsu",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:6nBU1k7hgNHhfsJBarirIo",
+   "t": "The Crescent Ship",
+   "a": "Bad Liquor Pond",
+   "aid": "7imW1gilHVtMtkH6WfLGhQ",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:0rPvNNB4IYOi4I4mBnga9l",
+   "t": "Electric Splash",
+   "a": "Bad Liquor Pond",
+   "aid": "7imW1gilHVtMtkH6WfLGhQ",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:5q28Oob94exi3DcdEiOBit",
+   "t": "Promise",
+   "a": "Nimbus Cart",
+   "aid": "2UyJCEIeoM1duXL0tFxLal",
+   "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:6Xjwy7Semp8LhnM88Kyuqc",
+   "t": "Foul Taste",
+   "a": "Nimbus Cart",
+   "aid": "2UyJCEIeoM1duXL0tFxLal",
+   "dag": "2026-12-28"
   }
  ],
  "eerder": {
@@ -2132,6 +2251,17 @@
    "Ryley Walker",
    "The Delines",
    "Willie J Healey"
+  ],
+  "2026-12-28": [
+   "Aimee Mann",
+   "Bad Liquor Pond",
+   "Cat Power",
+   "Los Tones",
+   "Nimbus Cart",
+   "Rodríguez",
+   "The Frowning Clouds",
+   "The Spyrals",
+   "The Warlocks"
   ]
  }
 }
