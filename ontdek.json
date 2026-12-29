@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-28",
+ "datum": "2026-12-29",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -1946,6 +1946,97 @@
    "a": "Nimbus Cart",
    "aid": "2UyJCEIeoM1duXL0tFxLal",
    "dag": "2026-12-28"
+  },
+  {
+   "u": "spotify:track:7IAzYh9xuD1oA9wvPEOBzO",
+   "t": "Deadlift",
+   "a": "Stuck",
+   "aid": "26NBM9MmocuhYDY4flth3a",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:1LiUDAItzQxk019rBiwaUp",
+   "t": "Totally Vexed",
+   "a": "Stuck",
+   "aid": "26NBM9MmocuhYDY4flth3a",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:0tpgBwAcizI4TgYhA5s3xb",
+   "t": "GOOD LUCK",
+   "a": "Sad Park",
+   "aid": "7jHnNNWDLa2ztggSp5Dsxf",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:0FkRtbGCeZAcomhQHSHqGf",
+   "t": "don't wait for me",
+   "a": "Sad Park",
+   "aid": "7jHnNNWDLa2ztggSp5Dsxf",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:2bHjNfdVnjQVlL6Utnz2z8",
+   "t": "Hole In My Heart",
+   "a": "Wyatt",
+   "aid": "4SLgQO3VSUSc9prFr4OEmU",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:6d0pu45A4glWeQ3brvXwSx",
+   "t": "Morning",
+   "a": "Wyatt",
+   "aid": "4SLgQO3VSUSc9prFr4OEmU",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:6dfJR3nbMqV3O1JwBqJ9DT",
+   "t": "Futuretripping",
+   "a": "Ganser",
+   "aid": "32ONqBogM4wH7VRbcMZYtE",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:16ysidiJTnN31NVTYToaXE",
+   "t": "Black Sand",
+   "a": "Ganser",
+   "aid": "32ONqBogM4wH7VRbcMZYtE",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:3TeE7eWPz7DoKFZXWuplLN",
+   "t": "Turn Out Right",
+   "a": "Honeyglaze",
+   "aid": "0IJZjR1tj2EudGR8jvxZtM",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:783zFsTSUcACm86tesNFQy",
+   "t": "Get Unjaded",
+   "a": "The Cool Greenhouse",
+   "aid": "3t1nM1F3Ynmt6Ft7ouWYmW",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:5gGhQ3v9UUKqLtWc2cKiRs",
+   "t": "Hard Rock Potato",
+   "a": "The Cool Greenhouse",
+   "aid": "3t1nM1F3Ynmt6Ft7ouWYmW",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:1Thv0AeFmUXAEiD6behMjU",
+   "t": "Danger in Fives",
+   "a": "Wombo",
+   "aid": "67GGyFejJ19UWUjJlLhJq4",
+   "dag": "2026-12-29"
+  },
+  {
+   "u": "spotify:track:2IP7FZDzBjl1Yi5Ivo7FjD",
+   "t": "S.T. Tilted",
+   "a": "Wombo",
+   "aid": "67GGyFejJ19UWUjJlLhJq4",
+   "dag": "2026-12-29"
   }
  ],
  "eerder": {
@@ -2262,6 +2353,15 @@
    "The Frowning Clouds",
    "The Spyrals",
    "The Warlocks"
+  ],
+  "2026-12-29": [
+   "Ganser",
+   "Honeyglaze",
+   "Sad Park",
+   "Stuck",
+   "The Cool Greenhouse",
+   "Wombo",
+   "Wyatt"
   ]
  }
 }
