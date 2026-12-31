@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-30",
+ "datum": "2026-12-31",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -2226,6 +2226,62 @@
    "a": "Lucinda Williams",
    "aid": "60ht0hWRy1yjUDfNsLuHuP",
    "dag": "2026-12-30"
+  },
+  {
+   "u": "spotify:track:5Ze73zHSeX0hKo16aQJf3n",
+   "t": "Highway 72",
+   "a": "Jolie Holland",
+   "aid": "2I75E6zjDObK1RcXUzpmSQ",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:4cUyweafoee6HlnJFnrIDN",
+   "t": "Orange Blossoms",
+   "a": "Jolie Holland",
+   "aid": "2I75E6zjDObK1RcXUzpmSQ",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:40caRFXUM3lJ44mKb61Ay8",
+   "t": "Ghost Song",
+   "a": "Jim White",
+   "aid": "3Rdkj77BOQHj5dTLveCJvI",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:4JW2enfyQor7ekimtijcHS",
+   "t": "Rushing In Waves",
+   "a": "Jim White",
+   "aid": "3Rdkj77BOQHj5dTLveCJvI",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:3ueHrV12nMO9NOyJh9azhl",
+   "t": "So Long",
+   "a": "Abigail Lapell",
+   "aid": "6HyT9nfsNKEtu76UKQBD5g",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:4WCcULIVijta1wPZWYUQ8E",
+   "t": "Mother Tongue",
+   "a": "Abigail Lapell",
+   "aid": "6HyT9nfsNKEtu76UKQBD5g",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:1TAVDOvlr1iNfR2TFzQFa0",
+   "t": "Fairytale - 2025 Version",
+   "a": "Cowboy Junkies",
+   "aid": "3CYSRCHfilgR8DSbkCMp5j",
+   "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:1tHDiLmRfddUehJPW076hE",
+   "t": "Angels In The Wilderness - 2025 Version",
+   "a": "Cowboy Junkies",
+   "aid": "3CYSRCHfilgR8DSbkCMp5j",
+   "dag": "2026-12-31"
   }
  ],
  "eerder": {
@@ -2567,6 +2623,12 @@
    "Shovels & Rope",
    "Lutalo",
    "Lucinda Williams"
+  ],
+  "2026-12-31": [
+   "Abigail Lapell",
+   "Cowboy Junkies",
+   "Jim White",
+   "Jolie Holland"
   ]
  }
 }
