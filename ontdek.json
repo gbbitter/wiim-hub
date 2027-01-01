@@ -1,5 +1,5 @@
 {
- "datum": "2026-12-31",
+ "datum": "2027-01-01",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -2282,6 +2282,167 @@
    "a": "Cowboy Junkies",
    "aid": "3CYSRCHfilgR8DSbkCMp5j",
    "dag": "2026-12-31"
+  },
+  {
+   "u": "spotify:track:1q3w3fMOw0DDfTqMDNzmZk",
+   "t": "Too Long Jane",
+   "a": "Bendricks",
+   "aid": "4d5d7E7H650ua5dtuKt5Ai",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:2h0O7p2RIOn7Dkl8LlGL0U",
+   "t": "Rise Above",
+   "a": "Bendricks",
+   "aid": "4d5d7E7H650ua5dtuKt5Ai",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:7lsa6nDSQg9XNDiP9owOOw",
+   "t": "Move And Keep Moving",
+   "a": "Afflecks Palace",
+   "aid": "4IPPxhNko81s8pZsgyYhYW",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:4Bi5sj5tFbEBIoB0pDiUVJ",
+   "t": "Hospital Sleep",
+   "a": "Afflecks Palace",
+   "aid": "4IPPxhNko81s8pZsgyYhYW",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:0ZHo3nQBTnCcXGE4nM1Cjo",
+   "t": "Georgie",
+   "a": "L'OBJECTIF",
+   "aid": "7dB5TtNG9BHNj4QCfS0SQg",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:4Tvvk5oXeCk0mIWrBb6Gwu",
+   "t": "Walking Home (From The City)",
+   "a": "L'OBJECTIF",
+   "aid": "7dB5TtNG9BHNj4QCfS0SQg",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:3bMpIvKoPyCOfkDYvMNlRq",
+   "t": "Put You in Your Place",
+   "a": "Hazy Sundays",
+   "aid": "5xhEAk28vRB2yEpFohw57w",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:2RytccTz1I8FOkrheR9yEB",
+   "t": "Hear The Truth",
+   "a": "Hazy Sundays",
+   "aid": "5xhEAk28vRB2yEpFohw57w",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:10lMBgzJcW2kAtbZEDZ1Sn",
+   "t": "Match My Rhythm",
+   "a": "The Love Buzz",
+   "aid": "103TWTu6vxVZ9g6eqA1ntP",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:1CK8kEeda3qdOLMHNEPXRe",
+   "t": "The Message",
+   "a": "The Love Buzz",
+   "aid": "103TWTu6vxVZ9g6eqA1ntP",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:2NgBkEyTUlMXRX3hy48zVm",
+   "t": "Last Of The Poets",
+   "a": "The Marra",
+   "aid": "7bwGctjYDC3ykLjp8GIVYc",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:276QQ6299ePmWuK7Uk9c0H",
+   "t": "This Lover Of Mine",
+   "a": "TIDETIED",
+   "aid": "2ghvnVPsPAAe21c1hBssBe",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:3admh5llYAYF9TeZ249Qno",
+   "t": "Valley",
+   "a": "TIDETIED",
+   "aid": "2ghvnVPsPAAe21c1hBssBe",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:35U536KGiFTKtd1RwGoRNx",
+   "t": "Got It Wrong",
+   "a": "Jamie Perrett",
+   "aid": "0SB1lWd5ljMK1KQuO0pAXl",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:7HaKxxbjFLkoffYmwgHvbR",
+   "t": "Lionshare",
+   "a": "Jamie Perrett",
+   "aid": "0SB1lWd5ljMK1KQuO0pAXl",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:3J9mvp2TyJWUFEuki6yZw3",
+   "t": "44 Miles",
+   "a": "Shale",
+   "aid": "0xHF1WsfkOmGD1ajOfbj60",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:3v3deBYzE6BEOg2Yq26UtA",
+   "t": "Red Wolf",
+   "a": "Shale",
+   "aid": "0xHF1WsfkOmGD1ajOfbj60",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:3k4LD4tt0LjufMQ2evPpHX",
+   "t": "Love You Better",
+   "a": "pyncher",
+   "aid": "66NBYDmR4OTIL8AuMvKTK7",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:4z7gaA4CBzYKLQbHFBiWCj",
+   "t": "Chums",
+   "a": "pyncher",
+   "aid": "66NBYDmR4OTIL8AuMvKTK7",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:1ZacK8NFZWC6NR4QJ1rFll",
+   "t": "Beg a Heart to Stay",
+   "a": "Ant Colony",
+   "aid": "04xFTZNwLYUAPZe7HZNFco",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:5PVtwOKctyIfS9Fl1edYJV",
+   "t": "She's So Right",
+   "a": "Ant Colony",
+   "aid": "04xFTZNwLYUAPZe7HZNFco",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:27jSCwfO0hkAi1sS2ZCjzq",
+   "t": "Deep Underground",
+   "a": "The Meltdown",
+   "aid": "6O0WkZMlHi7yqizwsA8uVf",
+   "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:6HECv52Baqyv63rl1uLzJF",
+   "t": "Ghost Of Love",
+   "a": "The Meltdown",
+   "aid": "6O0WkZMlHi7yqizwsA8uVf",
+   "dag": "2027-01-01"
   }
  ],
  "eerder": {
@@ -2629,6 +2790,20 @@
    "Cowboy Junkies",
    "Jim White",
    "Jolie Holland"
+  ],
+  "2027-01-01": [
+   "Afflecks Palace",
+   "Ant Colony",
+   "Bendricks",
+   "Hazy Sundays",
+   "Jamie Perrett",
+   "L'OBJECTIF",
+   "Shale",
+   "TIDETIED",
+   "The Love Buzz",
+   "The Marra",
+   "The Meltdown",
+   "pyncher"
   ]
  }
 }
