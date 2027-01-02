@@ -1,5 +1,5 @@
 {
- "datum": "2027-01-01",
+ "datum": "2027-01-02",
  "nummers": [
   {
    "u": "spotify:track:3BYggaWZLcxhdovJpFhyOF",
@@ -2443,6 +2443,139 @@
    "a": "The Meltdown",
    "aid": "6O0WkZMlHi7yqizwsA8uVf",
    "dag": "2027-01-01"
+  },
+  {
+   "u": "spotify:track:4PqXpb7p0xdLzpF9jpl63s",
+   "t": "Venice",
+   "a": "Kid Kapichi",
+   "aid": "2iwVdN0Geaw5Sn2Abeh9fB",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:76Ee0yeZge7u2tX5w3JzGr",
+   "t": "Leader Of The Free World",
+   "a": "Kid Kapichi",
+   "aid": "2iwVdN0Geaw5Sn2Abeh9fB",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:0W26OM8tvyiYQgRgC7muGW",
+   "t": "Say Something",
+   "a": "The Luka State",
+   "aid": "6DaXEbr3LdLNcui8pZf6AF",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:3CZAFg0QR6H8NedRDH0M63",
+   "t": "Give Me A Reason",
+   "a": "The Luka State",
+   "aid": "6DaXEbr3LdLNcui8pZf6AF",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:0ogZcOnfwAdQsMNqDrT9bW",
+   "t": "Float Away",
+   "a": "The Pale White",
+   "aid": "3uhfMjcE5HJqMIWh3Iolw0",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:0MvI4QtRL1XrgOmGaQNhSN",
+   "t": "Medusa",
+   "a": "The Pale White",
+   "aid": "3uhfMjcE5HJqMIWh3Iolw0",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:6WkgyTX4WYDBq1NZJeAQo8",
+   "t": "Selfish",
+   "a": "King Nun",
+   "aid": "0FHPAcPoHtExxmF68aEChO",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:5c6CSOZuOxZQ1SNGJK8vyR",
+   "t": "Sinking Feeling",
+   "a": "King Nun",
+   "aid": "0FHPAcPoHtExxmF68aEChO",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:1U5ssXXbZ6TfzBJQzqneZo",
+   "t": "Stadium",
+   "a": "Servo",
+   "aid": "6y5MFAfEupGez5ZLRYDHlN",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:55ufrVzCdV6595LgQUAXNF",
+   "t": "Island",
+   "a": "Servo",
+   "aid": "6y5MFAfEupGez5ZLRYDHlN",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:1UPJ0B5IcO03VnYKrBrol1",
+   "t": "Promised Land",
+   "a": "Sad Boys Klub",
+   "aid": "4ieAxsDBhkggZeel6hevoX",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:3ay1RlSLG2wJCl1ODINedn",
+   "t": "No Narrative",
+   "a": "Sad Boys Klub",
+   "aid": "4ieAxsDBhkggZeel6hevoX",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:2uhGoXA7wJ03xUY1amSDQ7",
+   "t": "Familiar Place",
+   "a": "Neighbours Burning Neighbours",
+   "aid": "4GQw6nVpgVMHCgUnEdUslh",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:1UOIHYyWyPEpJe1dnYxQu1",
+   "t": "Neil Young",
+   "a": "Neighbours Burning Neighbours",
+   "aid": "4GQw6nVpgVMHCgUnEdUslh",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:02VD1WFA8GO7Sk2SVUhfrk",
+   "t": "Always Bound",
+   "a": "Will Oldham",
+   "aid": "2EEw2tt8AJcH9qXUeB96Oc",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:48qly6UgWAduiWzfFL0e15",
+   "t": "The Way",
+   "a": "Will Oldham",
+   "aid": "2EEw2tt8AJcH9qXUeB96Oc",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:6rms8gXUxpg3GrRg0TX1gV",
+   "t": "Ocean",
+   "a": "Adrian Crowley",
+   "aid": "23lRs7WcUzcKrsbrHL2Z1y",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:7dmZr7VxSfYv3XIZSd3WUP",
+   "t": "The Partisan",
+   "a": "Adrian Crowley",
+   "aid": "23lRs7WcUzcKrsbrHL2Z1y",
+   "dag": "2027-01-02"
+  },
+  {
+   "u": "spotify:track:5hcLNkJuoTLpS8QJTvZtL4",
+   "t": "Take Me Back to Nowhere",
+   "a": "A.S. Fanning",
+   "aid": "7B3aF7cdDyAzyWVy7HXBKS",
+   "dag": "2027-01-02"
   }
  ],
  "eerder": {
@@ -2804,6 +2937,18 @@
    "The Marra",
    "The Meltdown",
    "pyncher"
+  ],
+  "2027-01-02": [
+   "Kid Kapichi",
+   "The Luka State",
+   "The Pale White",
+   "King Nun",
+   "Servo",
+   "Sad Boys Klub",
+   "Neighbours Burning Neighbours",
+   "Will Oldham",
+   "Adrian Crowley",
+   "A.S. Fanning"
   ]
  }
 }
